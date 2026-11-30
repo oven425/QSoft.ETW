@@ -1,10 +1,17 @@
-using System.Text;
-using System.Text.Json;
 using ConsoleApp_TaskManagerReplay;
 using QSoft.ETW;
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 Console.OutputEncoding = Encoding.UTF8;
 try
 {
+    var exitetl = Path.GetFullPath("replay-results\\20261120_162315\\capture.etl");
+    if(File.Exists(exitetl))
+    {
+        Build(exitetl, null);
+    }
     if (args is ["--self-test"])
     {
         SelfTests.Run();
@@ -83,11 +90,12 @@ try
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
         Console.WriteLine($"Reading callbacks into Lists: {input} ({new FileInfo(input).Length / 1048576.0:F0} MB)");
-        ReplayTrace trace = ReplayTrace.Read(input);
-        PrintCounts(trace);
-        Console.WriteLine($"Read took {watch.Elapsed.TotalSeconds:F1} s.");
-        watch.Restart();
-        ReplayModel model = ReplayBuilder.Build(trace);
+        //ReplayTrace trace = ReplayTrace.Read(input);
+        //PrintCounts(trace);
+        //Console.WriteLine($"Read took {watch.Elapsed.TotalSeconds:F1} s.");
+        //watch.Restart();
+        //ReplayModel model = ReplayBuilder.Build(trace);
+        var (trace, model) = Build(input, watch);
         Console.WriteLine($"Aggregation took {watch.Elapsed.TotalSeconds:F1} s. Seconds={model.Meta.Seconds}, processes={model.Processes.Count}");
 
         string json = JsonSerializer.Serialize(model, ReplayBuilder.JsonOptions);
@@ -111,6 +119,16 @@ catch (Exception ex)
 {
     Console.Error.WriteLine($"{ex.GetType().Name}: {ex.Message}");
     return 1;
+}
+
+static (ReplayTrace trace, ReplayModel model) Build(string input, Stopwatch? watch)
+{
+    ReplayTrace trace = ReplayTrace.Read(input);
+    PrintCounts(trace);
+    Console.WriteLine($"Read took {watch?.Elapsed.TotalSeconds:F1} s.");
+    watch?.Restart();
+    ReplayModel model = ReplayBuilder.Build(trace);
+    return (trace, model);
 }
 
 static void PrintCounts(ReplayTrace t)

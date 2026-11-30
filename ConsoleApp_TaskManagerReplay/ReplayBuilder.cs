@@ -53,10 +53,17 @@ internal static class ReplayBuilder
 
         // CPU: per-core run segments from CSwitch; DPC/ISR time is moved from the interrupted thread to "系統中斷".
         double[][] coreBusy = new double[t.Cores][];
-        for (int c = 0; c < t.Cores; c++) coreBusy[c] = new double[seconds];
-        double[] dpc = new double[seconds], isr = new double[seconds];
+        for (int c = 0; c < t.Cores; c++)
+        {
+            coreBusy[c] = new double[seconds];
+        }
+        var dpc = new double[seconds];
+        var isr = new double[seconds];
         foreach (IntStamp i in t.Interrupts)
+        {
             AddSpan(i.IsDpc ? dpc : isr, start, end, i.Start, i.End);
+        }
+            
         var switchesByCore = t.Switches.GroupBy(s => (int)s.Core).ToDictionary(g => g.Key, g => g.OrderBy(s => s.Time).ToList());
         var intsByCore = t.Interrupts.GroupBy(i => (int)i.Core).ToDictionary(g => g.Key, g => MergeIntervals(g.Select(i => (i.Start, i.End))));
         foreach ((int core, List<SwitchStamp> list) in switchesByCore)
@@ -490,9 +497,12 @@ internal static class ReplayBuilder
     /// <summary>Adds the overlap (in seconds) of [a,b) with each one-second bin.</summary>
     internal static void AddSpan(double[] bins, long start, long end, long a, long b, double sign = 1)
     {
-        a = Math.Max(a, start); b = Math.Min(b, end);
-        if (b <= a) return;
-        int first = (int)((a - start) / Tps), last = (int)Math.Min(bins.Length - 1, (b - 1 - start) / Tps);
+        a = Math.Max(a, start); 
+        b = Math.Min(b, end);
+        if (b <= a) 
+            return;
+        var first = (int)((a - start) / Tps);
+        var last = (int)Math.Min(bins.Length - 1, (b - 1 - start) / Tps);
         for (int k = first; k <= last; k++)
         {
             long bs = start + k * Tps;
