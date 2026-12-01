@@ -7,10 +7,11 @@ using System.Text.RegularExpressions;
 Console.OutputEncoding = Encoding.UTF8;
 try
 {
-    var exitetl = Path.GetFullPath("replay-results\\20261120_162315\\capture.etl");
+    var exitetl = Path.GetFullPath("capture.etl");
     if(File.Exists(exitetl))
     {
         Build(exitetl, null);
+        return 0;
     }
     if (args is ["--self-test"])
     {
