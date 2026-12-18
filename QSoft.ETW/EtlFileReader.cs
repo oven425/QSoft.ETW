@@ -1995,6 +1995,71 @@ public readonly record struct CSwitchEventInfo
     public int? NewThreadBamQosLevel { get; init; }
 }
 
+/// <summary>ReadyThread 旗標(Thread provider opcode 50 的 Flag 欄位)。</summary>
+[Flags]
+public enum ReadyThreadFlags : byte
+{
+    None = 0,
+    /// <summary>由 DPC/ISR 喚醒;此時事件標頭的執行緒只是被中斷的執行緒,不是真正的喚醒者。</summary>
+    ReadiedFromDpc = 0x1,
+    KernelStackSwappedOut = 0x2,
+    ProcessSwappedOut = 0x4,
+}
+
+/// <summary>
+/// Thread provider opcode 50(ReadyThread,需 EVENT_TRACE_FLAG_DISPATCHER):某執行緒從等待轉為可執行(Ready)。
+/// 搭配 CSwitch 可拆出「等待事件」與「等待 CPU(排程延遲)」兩段時間,並得知是誰喚醒了它。
+/// </summary>
+public readonly record struct ReadyThreadEventInfo
+{
+    public required DateTime Timestamp { get; init; }
+    /// <summary>執行喚醒動作的處理器。</summary>
+    public required byte ProcessorNumber { get; init; }
+    /// <summary>被喚醒(轉為 Ready)的執行緒。</summary>
+    public required uint ReadiedThreadId { get; init; }
+    /// <summary>喚醒者執行緒(事件標頭);未記錄時為 null。<see cref="ReadyThreadFlags.ReadiedFromDpc"/> 時是被中斷的執行緒。</summary>
+    public uint? ReadyingThreadId { get; init; }
+    /// <summary>喚醒者行程(事件標頭);未記錄時為 null。</summary>
+    public uint? ReadyingProcessId { get; init; }
+    public required sbyte AdjustReason { get; init; }
+    public required sbyte AdjustIncrement { get; init; }
+    public required ReadyThreadFlags Flags { get; init; }
+}
+
+/// <summary>
+/// StackWalk provider opcode 32:附屬於另一個核心事件(CSwitch、SampledProfile、ReadyThread…)的呼叫堆疊,
+/// 以 <see cref="EventTimestamp"/> 與 <see cref="ThreadId"/> 對應原事件。位址順序為由內(最新的框架)到外。
+/// </summary>
+public sealed class StackWalkEventInfo
+{
+    public required DateTime Timestamp { get; init; }
+    /// <summary>所屬事件的時間戳(原始時鐘值換算而來),與該事件的 Timestamp 相同。</summary>
+    public required DateTime EventTimestamp { get; init; }
+    public required ulong RawEventTimestamp { get; init; }
+    public required byte ProcessorNumber { get; init; }
+    public required uint ProcessId { get; init; }
+    public required uint ThreadId { get; init; }
+    public required ulong[] Addresses { get; init; }
+}
+
+/// <summary>
+/// PageFault provider opcode 32(HardFault,需 EVENT_TRACE_FLAG_MEMORY_HARD_FAULTS):
+/// 必須從磁碟讀回分頁的缺頁。<see cref="Timestamp"/> 為完成時間,<see cref="InitialTimestamp"/> 為開始時間。
+/// </summary>
+public readonly record struct HardFaultEventInfo
+{
+    public required DateTime Timestamp { get; init; }
+    public DateTime? InitialTimestamp { get; init; }
+    public required byte ProcessorNumber { get; init; }
+    /// <summary>發生缺頁(被阻塞)的執行緒。</summary>
+    public required uint ThreadId { get; init; }
+    public required ulong ReadOffset { get; init; }
+    public required ulong VirtualAddress { get; init; }
+    public required ulong FileObject { get; init; }
+    public required uint ByteCount { get; init; }
+    public double? ElapsedTimeMSec { get; init; }
+}
+
 public sealed class InterruptEventInfo
 {
     public required DateTime Timestamp { get; init; }
@@ -2303,7 +2368,12 @@ public sealed class EtlFileReader
     private readonly Guid s_perfInfoProviderId = new("ce1dbfb4-137e-4da6-87b0-3f59aa102cbc");
     private readonly Guid s_kernelMemoryProviderId = new("d1d93ef7-e1f2-4f45-9943-03d245fe6c00");
     private readonly Guid s_systemConfigProviderId = new("01853a65-418f-4f36-aefc-dc0f1d2fd235");
+    private readonly Guid s_stackWalkProviderId = new("def2fe46-7bd6-4b80-bd94-f57fe20d0ce3");
+    private const byte StackWalkOpcode = 32;
+    private readonly Guid s_pageFaultProviderId = new("3d6fa8d3-fe05-11d0-9dda-00c04fd7ba7c");
+    private const byte HardFaultOpcode = 32;
     private const byte CSwitchOpcode = 36;
+    private const byte ReadyThreadOpcode = 50;
     private const byte ThreadStartOpcode = 1;
     private const byte ThreadEndOpcode = 2;
     private const byte ThreadDCStartOpcode = 3;
@@ -2661,6 +2731,18 @@ public sealed class EtlFileReader
     public delegate void ThreadCSwitchEventHandler(in CSwitchEventInfo data);
     public event ThreadCSwitchEventHandler? ThreadCSwitch;
 
+    public delegate void ThreadReadyEventHandler(in ReadyThreadEventInfo data);
+    /// <summary>ReadyThread(opcode 50):執行緒被喚醒轉為 Ready。擷取需 EVENT_TRACE_FLAG_DISPATCHER。</summary>
+    public event ThreadReadyEventHandler? ThreadReady;
+
+    public delegate void StackWalkEventHandler(StackWalkEventInfo data);
+    /// <summary>核心事件附帶的呼叫堆疊;擷取需 <see cref="TraceSessionBuilder.WithKernelStackTracing"/>。</summary>
+    public event StackWalkEventHandler? StackWalk;
+
+    public delegate void HardFaultEventHandler(in HardFaultEventInfo data);
+    /// <summary>需從磁碟讀回分頁的缺頁;擷取需 EVENT_TRACE_FLAG_MEMORY_HARD_FAULTS。</summary>
+    public event HardFaultEventHandler? HardFault;
+
     public delegate void ThreadStartStopEventHandler(in ThreadStartStopEventInfo data);
     public event ThreadStartStopEventHandler? ThreadStart;
     public event ThreadStartStopEventHandler? ThreadStop;
@@ -2996,6 +3078,30 @@ public sealed class EtlFileReader
             return;
         }
 
+        if (eventRecordPtr->EventHeader.ProviderId == s_stackWalkProviderId)
+        {
+            if (StackWalk is not null &&
+                eventRecordPtr->EventHeader.EventDescriptor.Opcode == StackWalkOpcode &&
+                ParseStackWalkPayload(timestamp, eventRecordPtr->BufferContext.ProcessorNumber, in eventRecordPtr->EventHeader,
+                    eventRecordPtr->UserData, eventRecordPtr->UserDataLength) is { } stackEvent)
+            {
+                StackWalk(stackEvent);
+            }
+            return;
+        }
+
+        if (eventRecordPtr->EventHeader.ProviderId == s_pageFaultProviderId)
+        {
+            if (HardFault is not null &&
+                eventRecordPtr->EventHeader.EventDescriptor.Opcode == HardFaultOpcode &&
+                ParseHardFaultPayload(timestamp, eventRecordPtr->BufferContext.ProcessorNumber, in eventRecordPtr->EventHeader,
+                    eventRecordPtr->UserData, eventRecordPtr->UserDataLength) is { } hardFault)
+            {
+                HardFault(in hardFault);
+            }
+            return;
+        }
+
         if (eventRecordPtr->EventHeader.ProviderId == s_threadProviderId)
         {
             byte threadOpcode = eventRecordPtr->EventHeader.EventDescriptor.Opcode;
@@ -3025,6 +3131,17 @@ public sealed class EtlFileReader
                     {
                         ThreadCSwitch(in cswitchEventValue);
                     }
+                }
+                return;
+            }
+
+            if (threadOpcode == ReadyThreadOpcode)
+            {
+                if (ThreadReady is not null &&
+                    ParseReadyThreadPayload(timestamp, eventRecordPtr->BufferContext.ProcessorNumber, in eventRecordPtr->EventHeader,
+                        eventRecordPtr->UserData, eventRecordPtr->UserDataLength) is { } readyEvent)
+                {
+                    ThreadReady(in readyEvent);
                 }
                 return;
             }
@@ -5414,6 +5531,83 @@ public sealed class EtlFileReader
             NewThreadWaitTime = unchecked((int)raw.NewThreadWaitTime),
             OldThreadBamQosLevel = oldThreadBamQosLevel,
             NewThreadBamQosLevel = newThreadBamQosLevel,
+        };
+    }
+
+    private ReadyThreadEventInfo? ParseReadyThreadPayload(DateTime timestamp, byte processorNumber, in EVENT_HEADER header, nint userData, int userDataLength)
+    {
+        // TThreadId(uint32), AdjustReason(sint8), AdjustIncrement(sint8), Flag(sint8), Reserved(sint8)
+        if (userData == 0 || userDataLength < sizeof(uint) + 3)
+        {
+            return null;
+        }
+
+        return new ReadyThreadEventInfo
+        {
+            Timestamp = timestamp,
+            ProcessorNumber = processorNumber,
+            ReadiedThreadId = unchecked((uint)Marshal.ReadInt32(userData, 0)),
+            AdjustReason = unchecked((sbyte)Marshal.ReadByte(userData, 4)),
+            AdjustIncrement = unchecked((sbyte)Marshal.ReadByte(userData, 5)),
+            Flags = (ReadyThreadFlags)Marshal.ReadByte(userData, 6),
+            ReadyingThreadId = header.ThreadId == uint.MaxValue ? null : header.ThreadId,
+            ReadyingProcessId = header.ProcessId == uint.MaxValue ? null : header.ProcessId,
+        };
+    }
+
+    private HardFaultEventInfo? ParseHardFaultPayload(DateTime timestamp, byte processorNumber, in EVENT_HEADER header, nint userData, int userDataLength)
+    {
+        // InitialTime(uint64), ReadOffset(uint64), VirtualAddress(ptr), FileObject(ptr), TThreadId(uint32), ByteCount(uint32)
+        uint pointerSize = GetPointerSize(in header);
+        int pointersOffset = sizeof(ulong) * 2;
+        int threadOffset = pointersOffset + (int)pointerSize * 2;
+        if (userData == 0 || userDataLength < threadOffset + sizeof(uint) * 2)
+        {
+            return null;
+        }
+
+        long initialTimeRaw = Marshal.ReadInt64(userData, 0);
+        return new HardFaultEventInfo
+        {
+            Timestamp = timestamp,
+            InitialTimestamp = ConvertRawTimestamp(initialTimeRaw),
+            ProcessorNumber = processorNumber,
+            ReadOffset = unchecked((ulong)Marshal.ReadInt64(userData, sizeof(ulong))),
+            VirtualAddress = ReadPointer(userData, pointersOffset, pointerSize),
+            FileObject = ReadPointer(userData, pointersOffset + (int)pointerSize, pointerSize),
+            ThreadId = unchecked((uint)Marshal.ReadInt32(userData, threadOffset)),
+            ByteCount = unchecked((uint)Marshal.ReadInt32(userData, threadOffset + sizeof(uint))),
+            ElapsedTimeMSec = ComputeElapsedTimeMSec(initialTimeRaw, header.TimeStamp),
+        };
+    }
+
+    private StackWalkEventInfo? ParseStackWalkPayload(DateTime timestamp, byte processorNumber, in EVENT_HEADER header, nint userData, int userDataLength)
+    {
+        // EventTimeStamp(uint64), StackProcess(uint32), StackThread(uint32), Stack1..N(pointer)
+        const int FixedSize = sizeof(ulong) + sizeof(uint) + sizeof(uint);
+        uint pointerSize = GetPointerSize(in header);
+        if (userData == 0 || userDataLength < FixedSize)
+        {
+            return null;
+        }
+
+        long rawEventTimestamp = Marshal.ReadInt64(userData, 0);
+        int frameCount = (userDataLength - FixedSize) / (int)pointerSize;
+        ulong[] addresses = new ulong[frameCount];
+        for (int i = 0; i < frameCount; i++)
+        {
+            addresses[i] = ReadPointer(userData, FixedSize + i * (int)pointerSize, pointerSize);
+        }
+
+        return new StackWalkEventInfo
+        {
+            Timestamp = timestamp,
+            EventTimestamp = ConvertRawTimestamp(rawEventTimestamp),
+            RawEventTimestamp = unchecked((ulong)rawEventTimestamp),
+            ProcessorNumber = processorNumber,
+            ProcessId = unchecked((uint)Marshal.ReadInt32(userData, sizeof(ulong))),
+            ThreadId = unchecked((uint)Marshal.ReadInt32(userData, sizeof(ulong) + sizeof(uint))),
+            Addresses = addresses,
         };
     }
 

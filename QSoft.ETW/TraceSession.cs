@@ -835,6 +835,9 @@ namespace QSoft.ETW
 
         /// <summary>PerfInfo/SampledProfile (CPU sampling) events.</summary>
         Profile,
+
+        /// <summary>Thread/ReadyThread events (wake-up stacks; requires EVENT_TRACE_FLAG_DISPATCHER).</summary>
+        ReadyThread,
     }
 
     /// <summary>
@@ -1006,6 +1009,8 @@ namespace QSoft.ETW
         // STACK_TRACING_EVENT_ID，讓 Context Switch 事件附帶呼叫堆疊（見 WithKernelStackTracing）。
         public static readonly Guid ContextSwitchEventGuid = new("3d6fa8d1-fe05-11d0-9dda-00c04fd7ba7c");
         public const byte ContextSwitchEventType = 36;
+        // 同一 Thread Provider 的 Type 50 為 ReadyThread(EVENT_TRACE_FLAG_DISPATCHER)。
+        public const byte ReadyThreadEventType = 50;
 
         // PerfInfo Provider（EVENT_TRACE_FLAG_PROFILE 產生的 CPU 取樣事件）；Type 46 為 SampledProfile，用於
         // STACK_TRACING_EVENT_ID，讓取樣式效能分析事件附帶呼叫堆疊（見 WithKernelStackTracing）。
@@ -1373,6 +1378,7 @@ namespace QSoft.ETW
             {
                 KernelStackTraceTarget.ContextSwitch => (ContextSwitchEventGuid, ContextSwitchEventType),
                 KernelStackTraceTarget.Profile => (PerfInfoGuid, ProfileEventType),
+                KernelStackTraceTarget.ReadyThread => (ContextSwitchEventGuid, ReadyThreadEventType),
                 _ => throw new ArgumentOutOfRangeException(nameof(target), target, "未知的 KernelStackTraceTarget。"),
             };
 

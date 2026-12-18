@@ -1,0 +1,289 @@
+using QSoft.ETW;
+
+namespace ConsoleApp_SystemHealth;
+
+// 所有時間皆為 DateTime.Ticks(100 ns)。callback 只把值複製進 List,分析階段不再碰 reader。
+internal readonly record struct ProcRec(long Time, uint Pid, uint ParentPid, string Name, string CommandLine, bool Start, bool Rundown);
+internal readonly record struct ThreadRec(long Time, uint Tid, uint Pid, bool Start, bool Rundown);
+internal readonly record struct ThreadNameRec(uint Tid, uint Pid, string Name);
+// OldState/OldWaitReason:舊執行緒離開 CPU 的原因(KTHREAD_STATE / KWAIT_REASON)。
+internal readonly record struct SwitchRec(long Time, byte Core, uint OldTid, uint NewTid,
+    sbyte OldState, sbyte OldWaitReason, sbyte NewPriority, sbyte OldPriority);
+// WakerTid = uint.MaxValue 表示未知;FromDpc 時喚醒者是 DPC/ISR。
+internal readonly record struct ReadyRec(long Time, byte Core, uint Tid, uint WakerTid, uint WakerPid, bool FromDpc);
+internal readonly record struct InterruptRec(long Start, long End, byte Core, ulong Routine, bool IsDpc);
+internal readonly record struct DiskRec(long Start, long End, uint IssuingTid, uint Disk, uint Size, DiskIoKind Kind);
+internal readonly record struct NetRec(long Time, uint Pid, uint Size, bool Send);
+internal readonly record struct HardFaultRec(long Start, long End, uint Tid, uint Bytes);
+internal readonly record struct MemRec(long Time, long AvailablePages, long CommitPages, long ModifiedPages, long InUsePages);
+internal readonly record struct WmiRec(long Time, uint Pid, string Operation);
+internal readonly record struct ImageRec(long Time, uint Pid, ulong Base, ulong Size, string Name, bool Rundown);
+internal readonly record struct FreqRec(long Time, uint Cpu, uint FreqPercent);
+internal readonly record struct PowerRec(long Time, SystemPowerEventKind Kind, string Text);
+internal readonly record struct StackRec(long EventTime, uint Tid, ulong[] Addresses);
+
+internal sealed class TraceData
+{
+    public required EtlReadResult Metadata { get; init; }
+    public long Start { get; init; }
+    public long End { get; init; }
+    public int Cores { get; init; }
+    public List<ProcRec> Processes { get; init; } = [];
+    public List<ThreadRec> Threads { get; init; } = [];
+    public List<ThreadNameRec> ThreadNames { get; init; } = [];
+    public List<SwitchRec> Switches { get; init; } = [];
+    public List<ReadyRec> Readies { get; init; } = [];
+    public List<InterruptRec> Interrupts { get; init; } = [];
+    public List<DiskRec> Disk { get; init; } = [];
+    public List<NetRec> Net { get; init; } = [];
+    public List<HardFaultRec> HardFaults { get; init; } = [];
+    public List<MemRec> Memory { get; init; } = [];
+    public List<WmiRec> Wmi { get; init; } = [];
+    public List<ImageRec> Images { get; init; } = [];
+    public List<FreqRec> Frequency { get; init; } = [];
+    public List<PowerRec> Power { get; init; } = [];
+    public List<StackRec> Stacks { get; init; } = [];
+    public IGpuDataSource? Gpu { get; init; }
+    public int InvalidInterrupts { get; init; }
+
+    public double DurationSeconds => (End - Start) / (double)TimeSpan.TicksPerSecond;
+
+    public static TraceData Read(string path)
+    {
+        EtlFileReader reader = new();
+        List<ProcRec> processes = [];
+        List<ThreadRec> threads = [];
+        List<ThreadNameRec> names = [];
+        List<SwitchRec> switches = [];
+        List<ReadyRec> readies = [];
+        List<InterruptRec> interrupts = [];
+        List<DiskRec> disk = [];
+        List<NetRec> net = [];
+        List<HardFaultRec> faults = [];
+        List<MemRec> memory = [];
+        List<WmiRec> wmi = [];
+        List<ImageRec> images = [];
+        List<FreqRec> freq = [];
+        List<PowerRec> power = [];
+        List<StackRec> stacks = [];
+        int invalidInterrupts = 0;
+        long first = long.MaxValue, last = long.MinValue;
+        var gpu = reader.UseGpuData();
+
+        reader.ProcessStart += (in ProcessInfo x) => processes.Add(Proc(x, true, false));
+        reader.ProcessStop += (in ProcessInfo x) => processes.Add(Proc(x, false, false));
+        reader.ProcessDCStart += (in ProcessInfo x) => processes.Add(Proc(x, true, true));
+        reader.ProcessDCStop += (in ProcessInfo x) => processes.Add(Proc(x, true, true));
+        reader.ThreadStart += (in ThreadStartStopEventInfo x) => threads.Add(new(x.Timestamp.Ticks, x.ThreadId, x.ProcessId, true, false));
+        reader.ThreadStop += (in ThreadStartStopEventInfo x) => threads.Add(new(x.Timestamp.Ticks, x.ThreadId, x.ProcessId, false, false));
+        reader.ThreadDCStart += (in ThreadStartStopEventInfo x) => threads.Add(new(x.Timestamp.Ticks, x.ThreadId, x.ProcessId, true, true));
+        reader.ThreadDCStop += (in ThreadStartStopEventInfo x) => threads.Add(new(x.Timestamp.Ticks, x.ThreadId, x.ProcessId, true, true));
+        reader.ThreadSetName += (in ThreadSetNameEventInfo x) => names.Add(new(x.ThreadId, x.ProcessId, x.Name ?? ""));
+        reader.ThreadCSwitch += (in CSwitchEventInfo x) =>
+        {
+            long t = x.Timestamp.Ticks;
+            Track(t);
+            switches.Add(new(t, x.ProcessorNumber, x.OldThreadId, x.NewThreadId,
+                (sbyte)x.OldThreadState, (sbyte)x.OldThreadWaitReason,
+                (sbyte)Math.Clamp(x.NewThreadPriority, sbyte.MinValue, sbyte.MaxValue),
+                (sbyte)Math.Clamp(x.OldThreadPriority, sbyte.MinValue, sbyte.MaxValue)));
+        };
+        reader.ThreadReady += (in ReadyThreadEventInfo x) =>
+        {
+            bool fromDpc = (x.Flags & ReadyThreadFlags.ReadiedFromDpc) != 0;
+            readies.Add(new(x.Timestamp.Ticks, x.ProcessorNumber, x.ReadiedThreadId,
+                fromDpc ? uint.MaxValue : x.ReadyingThreadId ?? uint.MaxValue,
+                fromDpc ? uint.MaxValue : x.ReadyingProcessId ?? uint.MaxValue, fromDpc));
+        };
+        reader.StackWalk += x => stacks.Add(new(x.EventTimestamp.Ticks, x.ThreadId, x.Addresses));
+        reader.PerfInfoDPC += Dpc;
+        reader.PerfInfoThreadedDPC += Dpc;
+        reader.PerfInfoTimerDPC += Dpc;
+        reader.PerfInfoISR += (in InterruptEventInfo x) => Interrupt(x.InitialTimestamp, x.Timestamp, x.ProcessorNumber, x.Routine, false);
+        reader.DiskIoComplete += (in DiskIoCompleteEventInfo x) =>
+        {
+            if (x.ResponseTimeMSec is not { } ms || ms < 0) return;
+            long end = x.Timestamp.Ticks;
+            disk.Add(new(end - (long)(ms * TimeSpan.TicksPerMillisecond), end, x.IssuingThreadId ?? 0, x.DiskNumber, x.TransferSize, x.Kind));
+        };
+        reader.TcpIpTransfer += (in TcpIpTransferEventInfo x) =>
+            net.Add(new(x.Timestamp.Ticks, x.ProcessId, x.Size, x.Direction == NetworkDirection.Send));
+        reader.HardFault += (in HardFaultEventInfo x) =>
+        {
+            long end = x.Timestamp.Ticks;
+            long start = x.InitialTimestamp is { } s && s.Ticks <= end ? s.Ticks : end;
+            faults.Add(new(start, end, x.ThreadId, x.ByteCount));
+        };
+        reader.MemoryUtilization += (in MemoryUtilizationEventInfo x) =>
+            memory.Add(new(x.Timestamp.Ticks, x.ZeroPageCount + x.FreePageCount + x.StandbyTotalPageCount,
+                x.CommitPageCount, x.ModifiedPageCount, x.InUsePageCount));
+        reader.WmiActivity_11 += (in WmiActivityEventInfo_11 x) =>
+        {
+            if (x.IsLocal) wmi.Add(new(x.Timestamp.Ticks, x.ClientProcessId, x.Operation ?? ""));
+        };
+        reader.ImageLoad += (in ImageLoadEventInfo x) => Image(x, false);
+        reader.ImageDCStart += (in ImageLoadEventInfo x) => Image(x, true);
+        reader.ImageDCStop += (in ImageLoadEventInfo x) => Image(x, true);
+        reader.ImageUnload += (in ImageLoadEventInfo x) => Image(x, true);
+        reader.ProcessorDeliveredPerformance += (in ProcessorDeliveredPerformanceEventInfo x) =>
+            freq.Add(new(x.Timestamp.Ticks, x.Number, x.DeliveredFrequency));
+        reader.SystemPowerStateChange += (in SystemPowerEventInfo x) =>
+        {
+            if (x.Kind is SystemPowerEventKind.KernelTimerResolutionRequest) return;
+            power.Add(new(x.Timestamp.Ticks, x.Kind, SystemPowerEvents.Describe(x)));
+        };
+
+        reader.ProcessFile(path);
+        EtlReadResult meta = reader.Result;
+        long start = meta.TraceStartTime?.Ticks ?? first;
+        long end = meta.TraceEndTime?.Ticks ?? last;
+        // 檔頭時間可能涵蓋 session 啟動前的空檔;以實際排程事件為準較能代表觀測區間。
+        if (first != long.MaxValue) { start = Math.Max(start, first); end = Math.Min(end, last); }
+        if (end <= start) { start = first == long.MaxValue ? 0 : first; end = Math.Max(start + 1, last); }
+
+        switches.Sort((a, b) => a.Time.CompareTo(b.Time));
+        readies.Sort((a, b) => a.Time.CompareTo(b.Time));
+        interrupts.Sort((a, b) => a.Start.CompareTo(b.Start));
+        disk.Sort((a, b) => a.Start.CompareTo(b.Start));
+        faults.Sort((a, b) => a.Start.CompareTo(b.Start));
+        return new TraceData
+        {
+            Metadata = meta, Start = start, End = end,
+            Cores = (int)Math.Max(1, Math.Max(meta.ProcessorCount, switches.Count == 0 ? 1 : switches.Max(s => s.Core) + 1)),
+            Processes = processes, Threads = threads, ThreadNames = names, Switches = switches, Readies = readies,
+            Interrupts = interrupts, Disk = disk, Net = net, HardFaults = faults, Memory = memory, Wmi = wmi,
+            Images = images, Frequency = freq, Power = power, Stacks = stacks, Gpu = gpu.Result,
+            InvalidInterrupts = invalidInterrupts,
+        };
+
+        void Track(long t)
+        {
+            if (t < first) first = t;
+            if (t > last) last = t;
+        }
+
+        void Dpc(in DpcEventInfo x) => Interrupt(x.InitialTimestamp, x.Timestamp, x.ProcessorNumber, x.Routine, true);
+
+        void Interrupt(DateTime? begin, DateTime finish, byte core, ulong? routine, bool isDpc)
+        {
+            if (begin is not { } b || b > finish) { invalidInterrupts++; return; }
+            interrupts.Add(new(b.Ticks, finish.Ticks, core, routine ?? 0, isDpc));
+        }
+
+        void Image(in ImageLoadEventInfo x, bool rundown)
+        {
+            if (x.ImageBase is ulong b && x.ImageSize is ulong s && s > 0)
+                images.Add(new(x.Timestamp.Ticks, x.ProcessId, b, s,
+                    Path.GetFileName(x.FileName ?? "") is { Length: > 0 } n ? n : "(unnamed)", rundown));
+        }
+    }
+
+    private static ProcRec Proc(ProcessInfo x, bool start, bool rundown) =>
+        new(x.TimeStamp.Ticks, x.ProcessId, x.ParentId, x.ImageFileName ?? "(unknown)", x.CommandLine ?? "", start, rundown);
+}
+
+/// <summary>以時間解析 TID→PID 與 PID→名稱(PID/TID 會被重用)。</summary>
+internal sealed class Identity
+{
+    private readonly Dictionary<uint, List<(long Time, uint Pid)>> _threads = [];
+    private readonly Dictionary<uint, List<(long Time, string Name, string Cmd, bool Start)>> _processes = [];
+    private readonly Dictionary<uint, string> _threadNames = [];
+
+    public Identity(TraceData trace)
+    {
+        foreach (ThreadRec t in trace.Threads.OrderBy(t => t.Time))
+        {
+            if (!t.Start) continue;
+            if (!_threads.TryGetValue(t.Tid, out var list)) _threads[t.Tid] = list = [];
+            list.Add((t.Rundown ? long.MinValue : t.Time, t.Pid));
+        }
+        foreach (var list in _threads.Values) list.Sort((a, b) => a.Time.CompareTo(b.Time));
+        foreach (ProcRec p in trace.Processes.OrderBy(p => p.Time))
+        {
+            if (!_processes.TryGetValue(p.Pid, out var list)) _processes[p.Pid] = list = [];
+            list.Add((p.Rundown ? long.MinValue : p.Time, p.Name, p.CommandLine, p.Start || p.Rundown));
+        }
+        foreach (var list in _processes.Values) list.Sort((a, b) => a.Time.CompareTo(b.Time));
+        foreach (ThreadNameRec n in trace.ThreadNames)
+            if (n.Name.Length > 0) _threadNames[n.Tid] = n.Name;
+    }
+
+    public uint Pid(uint tid, long time)
+    {
+        if (tid == 0) return 0;
+        if (!_threads.TryGetValue(tid, out var list)) return uint.MaxValue;
+        uint pid = list[0].Pid;
+        foreach (var (t, p) in list)
+        {
+            if (t > time) break;
+            pid = p;
+        }
+        return pid;
+    }
+
+    public string ProcessName(uint pid, long time)
+    {
+        if (pid == 0) return "Idle";
+        if (pid == 4) return "System";
+        if (pid == uint.MaxValue || !_processes.TryGetValue(pid, out var list)) return "(unknown)";
+        string name = list[0].Name;
+        foreach (var e in list)
+        {
+            if (e.Time > time) break;
+            if (e.Start) name = e.Name;
+        }
+        return name;
+    }
+
+    public string? ThreadName(uint tid) => _threadNames.GetValueOrDefault(tid);
+
+    public string Label(uint pid, long time) => $"{ProcessName(pid, time)} ({pid})";
+}
+
+/// <summary>把位址對應到模組(核心映像共用,使用者映像依行程)。</summary>
+internal sealed class ModuleResolver
+{
+    private readonly (ulong Base, ulong End, string Name)[] _kernel;
+    private readonly Dictionary<uint, (ulong Base, ulong End, string Name)[]> _user = [];
+
+    public ModuleResolver(IEnumerable<ImageRec> images)
+    {
+        List<(ulong, ulong, string)> kernel = [];
+        Dictionary<uint, List<(ulong, ulong, string)>> user = [];
+        foreach (ImageRec i in images)
+        {
+            var entry = (i.Base, i.Base + i.Size, i.Name);
+            if (i.Base >= 0xFFFF_8000_0000_0000) kernel.Add(entry);
+            else
+            {
+                if (!user.TryGetValue(i.Pid, out var l)) user[i.Pid] = l = [];
+                l.Add(entry);
+            }
+        }
+        _kernel = [.. kernel.Distinct().OrderBy(e => e.Item1)];
+        foreach (var (pid, l) in user) _user[pid] = [.. l.Distinct().OrderBy(e => e.Item1)];
+    }
+
+    public bool HasKernelImages => _kernel.Length > 0;
+
+    public string? Resolve(ulong address, uint pid = uint.MaxValue)
+    {
+        if (address >= 0xFFFF_8000_0000_0000) return Find(_kernel, address);
+        return _user.TryGetValue(pid, out var l) ? Find(l, address) : null;
+    }
+
+    private static string? Find((ulong Base, ulong End, string Name)[] list, ulong address)
+    {
+        int lo = 0, hi = list.Length - 1, found = -1;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >>> 1;
+            if (list[mid].Base <= address) { found = mid; lo = mid + 1; }
+            else hi = mid - 1;
+        }
+        // 往回找:較早載入、範圍較大的映像可能涵蓋此位址(重疊僅在重新載入時發生)。
+        for (int i = found; i >= 0 && i > found - 4; i--)
+            if (address < list[i].End) return list[i].Name;
+        return null;
+    }
+}
