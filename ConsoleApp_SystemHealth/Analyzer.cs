@@ -272,9 +272,13 @@ internal sealed partial class Analyzer
         Dictionary<uint, List<RunnableSpan>>? runnableByTid = null;
         foreach (ThreadStats st in _m.Threads.Values)
         {
-            bool named = _id.ThreadName(st.Tid)?.Contains("audio", StringComparison.OrdinalIgnoreCase) ?? false;
+            string? tname = _id.ThreadName(st.Tid);
+            bool named = tname?.Contains("audio", StringComparison.OrdinalIgnoreCase) ?? false;
+            bool media = named || (tname is { } n0 && (n0.Contains("mmcss", StringComparison.OrdinalIgnoreCase) || n0.Contains("media", StringComparison.OrdinalIgnoreCase)));
             bool audio = audioPids.Contains(st.Pid) || (named && st.MaxPriority >= 16);
-            if (st.Activations.Count < 50 || st.Pid is 0 or 4 || (st.MaxPriority < 16 && !audio)) continue;
+            // 優先權 16-23 常見於一般程式的計時器/UI 執行緒,只有名稱表明是媒體工作或 ≥ 24(MMCSS Pro Audio 等)才視為即時工作。
+            bool realtime = audio || (media && st.MaxPriority >= 16) || st.MaxPriority >= 24;
+            if (st.Activations.Count < 50 || st.Pid is 0 or 4 || !realtime || IsSelf(st.Pid)) continue;
             int n = st.Activations.Count;
             double[] gaps = new double[n - 1];
             for (int i = 1; i < n; i++) gaps[i - 1] = Stats.TicksToMs(st.Activations[i] - st.Activations[i - 1]);
@@ -467,12 +471,13 @@ internal sealed partial class Analyzer
                 "?(I/O 錯誤未收集)", Grade(Stats.Percentile(_diskLatSorted, 95), 50, 200), $"{_t.Disk.Count / _dur:F1} IOPS"));
         else rows.Add(new("磁碟", "?", "?", "?", Status.Unknown, "需 DISK_IO 旗標"));
         rows.Add(_t.Net.Count > 0
-            ? new("網路", $"{_t.Net.Sum(n => (double)n.Size) / _dur / 1024 / 1024 * 8:F2} Mbps", "?(重傳未收集)", "?", Status.Ok, "僅 TCP/UDP 傳輸量")
+            ? new("網路", $"{_t.Net.Sum(n => (double)n.Size) / _dur / 1024 / 1024 * 8:F2} Mbps", NetSaturation(), NetErrors(), NetStatus(), "TCP/UDP 傳輸量;重傳 ÷ 送出事件")
             : new("網路", "?", "?", "?", Status.Unknown, "需 NETWORK_TCPIP 旗標"));
         rows.Add(_t.Gpu is { EngineExecutions.Count: > 0 }
             ? new("GPU", $"{_gpuTopEngine} {Stats.Pct(_gpuOverall)}(峰值 {Stats.Pct(_gpuBusy.Max())})", $"排隊 P95 {Stats.Ms(_gpuQueueP95Ms)}",
-                "?(TDR 未收集)", Grade(_gpuBusy.Max(), 0.9, 0.98), "")
+                TdrErrors(), Dev(DeviceSource.Gpu).Any() ? Status.Bad : Grade(_gpuBusy.Max(), 0.9, 0.98), "")
             : new("GPU", "?", "?", "?", Status.Unknown, "需 WithGpuMonitoring()"));
+        AddDeviceUse(rows);
         double lockMs = _m.Threads.Values.Sum(s => Stats.TicksToMs(s.Time[(int)TState.Lock]));
         rows.Add(new("鎖(軟體資源)", "—", $"鎖等待 {lockMs / _dur:F0} ms/s;some {Stats.Pct(_m.LockSome.Average())}", "—",
             _t.Switches.Count == 0 ? Status.Unknown : Grade(lockMs / _dur, 200, 1000), "核心鎖:KeyedEvent/Resource/PushLock/Mutex"));
@@ -532,6 +537,7 @@ internal sealed partial class Analyzer
                 Grade(Stats.Percentile(_diskLatSorted, 95), 50, 200), ""));
         if (_t.Wmi.Count > 0)
             rows.Add(new("WMI 查詢", $"{_t.Wmi.Count / _dur:F1}/s", "?", "?", _t.Wmi.Count / _dur > 20 ? Status.Warn : Status.Ok, "WMI-Activity 11(只有起點)"));
+        AddDeviceRed(rows);
         return rows;
     }
 
@@ -584,6 +590,15 @@ internal sealed partial class Analyzer
         foreach (ProcRec p in _t.Processes.Where(p => p.Start && !p.Rundown && p.Time >= _m.Start && p.Time <= _m.End))
             markers.Add(new(Sec(p.Time), "程式啟動", p.Name));
         foreach (PowerRec p in ThermalEvents()) markers.Add(new(Sec(p.Time), "散熱/降頻", p.Text));
+        foreach (AudioPump p in Pumps())
+            foreach (long t in p.LateTimes) markers.Add(new(Sec(t), "音訊 Pump 逾時", $"Pump {p.Instance}"));
+        foreach (DeviceEventRec e in Dev(DeviceSource.Win32k))
+            markers.Add(new(Sec(e.Time), "UI 延遲", $"{UiTarget(e)} {e.GetLong("DelayTimeMs")} ms ({e.Task})"));
+        foreach (DeviceEventRec e in _t.DeviceEvents.Where(e => e.Source != DeviceSource.Audio && (e.Source != DeviceSource.PnP
+                     || PnPFailureIds.Contains(e.EventId) || PnPSurpriseRemovalIds.Contains(e.EventId) || PnPWatchdogIds.Contains(e.EventId))))
+            markers.Add(new(Sec(e.Time), e.Source switch { DeviceSource.Gpu => "GPU TDR", DeviceSource.Wlan => "Wi-Fi", _ => "PnP" }, $"{e.EventId} {e.Task}"));
+        foreach (NetCtlRec r in _t.NetControl.Where(r => r.Kind == TcpIpControlKind.Retransmit).Take(300))
+            markers.Add(new(Sec(r.Time), "TCP 重傳", $"{P(r.Pid)} → {r.RemotePort}"));
         return markers;
     }
 
@@ -601,8 +616,12 @@ internal sealed partial class Analyzer
         if (_t.Gpu is not { EngineExecutions.Count: > 0 }) gaps.Add(new("GPU 與畫面 Present", "DxgKrnl", "WithGpuMonitoring()"));
         if (_t.Frequency.Count == 0) gaps.Add(new("CPU 實際頻率", "Processor-Power 111", "WithSystemPowerMonitoring(includeProcessorDeliveredFrequency: true)"));
         if (_t.Stacks.Count == 0) gaps.Add(new("呼叫堆疊(鎖/喚醒位置)", "StackWalk", "WithKernelStackTracing(ContextSwitch/ReadyThread),--stacks"));
-        gaps.Add(new("UI 無回應", "Win32k 訊息迴圈", "尚未支援(需 Microsoft-Windows-Win32k 事件)"));
-        gaps.Add(new("音訊緩衝區欠載", "Audio 引擎事件", "尚未支援;目前以音訊執行緒週期逾時間接推論"));
+        if (!_t.Win32kMonitoringEnabled && !Dev(DeviceSource.Win32k).Any())
+            gaps.Add(new("UI 延遲", "Win32k UIUnresponsiveness 事件", "WithWin32kUiMonitoring()"));
+        if (_t.Usb is not { Transfers.Count: > 0 }) gaps.Add(new("USB", "UCX/USBHUB3", "WithUsbMonitoring()"));
+        if (_t.NetControl.Count == 0) gaps.Add(new("網路重傳/連線失敗", "TcpIp 控制事件", "EVENT_TRACE_FLAG_NETWORK_TCPIP"));
+        if (!Dev(DeviceSource.Audio).Any()) gaps.Add(new("音訊引擎 Pump/glitch", "Microsoft-Windows-Audio", "WithAudioGlitchMonitoring()(需有播放音訊)"));
+        gaps.Add(new("儲存/網卡硬體錯誤", "WHEA、Storport 重設、NDIS", "尚未支援"));
         return gaps;
     }
 }

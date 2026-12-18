@@ -15,16 +15,16 @@ internal sealed record TimeWindow(double StartSec, double EndSec, string Note);
 /// </summary>
 internal sealed class Finding
 {
-    public required string Id { get; init; }
+    public required string Id { get; set; }
     public required Severity Severity { get; set; }
     public double Score { get; set; }
-    public required string Title { get; init; }
-    public required string Symptom { get; init; }
+    public required string Title { get; set; }
+    public required string Symptom { get; set; }
     public required string Resource { get; init; }
     public required string Mechanism { get; init; }
     public required Confidence Confidence { get; set; }
     public string ConfidenceReason { get; set; } = "";
-    public required string Summary { get; init; }
+    public required string Summary { get; set; }
     public List<string> Evidence { get; init; } = [];
     public List<Party> Culprits { get; init; } = [];
     public List<Party> Victims { get; init; } = [];

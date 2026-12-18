@@ -29,6 +29,21 @@ internal sealed partial class Analyzer
 
     private string P(uint pid) => _id.Label(pid, _m.End);
 
+    private HashSet<uint>? _self;
+
+    /// <summary>本工具(與啟動它的 dotnet 主機)自身的行程:擷取期間讀寫 ETW 緩衝區的負載不應列為加害者。</summary>
+    private bool IsSelf(uint pid)
+    {
+        if (_self is null)
+        {
+            var tool = _t.Processes.Where(p => p.Name.StartsWith("ConsoleApp_SystemHealth", StringComparison.OrdinalIgnoreCase)).ToList();
+            _self = [.. tool.Select(p => p.Pid)];
+            foreach (ProcRec p in tool)
+                if (_t.Processes.Any(x => x.Pid == p.ParentPid && x.Name.Equals("dotnet.exe", StringComparison.OrdinalIgnoreCase))) _self.Add(p.ParentPid);
+        }
+        return _self.Contains(pid);
+    }
+
     private void Rules(List<Finding> findings, List<Check> healthy)
     {
         RuleRealtime(findings, healthy);
@@ -41,11 +56,51 @@ internal sealed partial class Analyzer
         RuleLocks(findings, healthy);
         RuleThrottle(findings, healthy);
         RuleGpu(findings, healthy);
+        RuleTdr(findings, healthy);
+        RuleAudioEngine(findings, healthy);
+        RuleUsb(findings, healthy);
+        RuleNetwork(findings, healthy);
+        RuleWlan(findings, healthy);
+        RulePnP(findings, healthy);
+        RuleUiResponsiveness(findings, healthy);
         RuleFrequency(findings, healthy);
         RuleProcessStarts(findings, healthy);
         RuleWakeStorms(findings, healthy);
         RuleWmi(findings, healthy);
+        MergeCpuSpike(findings);
         RuleQuality(findings);
+    }
+
+    private static bool Overlaps(TimeWindow a, TimeWindow b) => a.StartSec <= b.EndSec + 0.5 && b.StartSec <= a.EndSec + 0.5;
+
+    /// <summary>
+    /// 同一次 CPU 尖峰常同時觸發「CPU 飽和」、「程式啟動衝擊」與「即時逾時(原因=CPU)」三個發現,
+    /// 重複扣分且讓報告看起來有三個問題。若後兩者的時間窗大多落在 CPU 飽和時段內,併入同一個發現。
+    /// </summary>
+    private static void MergeCpuSpike(List<Finding> findings)
+    {
+        Finding? cpu = findings.FirstOrDefault(f => f.Id == "cpu-saturation");
+        if (cpu is null || cpu.Windows.Count == 0) return;
+        bool Inside(Finding f) => f.Windows.Count > 0 && f.Windows.Count(w => cpu.Windows.Any(c => Overlaps(w, c))) * 2 >= f.Windows.Count;
+        List<string> merged = [];
+        foreach (Finding f in findings.Where(f => f != cpu && (f.Id == "process-start"
+                     || (f.Id.StartsWith("rt-", StringComparison.Ordinal) && f.Resource.Contains("CPU", StringComparison.Ordinal)))).ToList())
+        {
+            if (!Inside(f)) continue;
+            findings.Remove(f);
+            merged.Add(f.Title);
+            cpu.Severity = (Severity)Math.Max((int)cpu.Severity, (int)f.Severity);
+            cpu.Score += f.Score;
+            cpu.Evidence.Add($"同一尖峰的連帶影響:{f.Title}");
+            cpu.Evidence.AddRange(f.Evidence.Take(4).Select(e => "  " + e));
+            foreach (Party c in f.Culprits.Where(c => !cpu.Culprits.Any(x => x.Name == c.Name))) cpu.Culprits.Add(c with { Note = $"{c.Note}(來自:{f.Title})".TrimStart() });
+            cpu.Victims.AddRange(f.Victims);
+        }
+        if (merged.Count == 0) return;
+        cpu.Id = "cpu-spike";
+        cpu.Title = $"CPU 尖峰:{cpu.Title.Replace("CPU 飽和:", "")},連帶 {merged.Count} 項影響";
+        cpu.Symptom = "整體變慢" + (merged.Any(m => m.Contains("音訊")) ? "、聲音斷續" : "") + (merged.Any(m => m.Contains("啟動")) ? "、開程式時卡頓" : "");
+        cpu.Summary += $" 同時段的 {string.Join("、", merged)} 已合併到此發現(同一原因,只算一次)。";
     }
 
     // 1. RED:即時週期工作(音訊)逾時
@@ -178,8 +233,10 @@ internal sealed partial class Analyzer
             Summary = $"CPU 壓力(some)平均 {Stats.Pct(some)},共 {windows.Count} 個飽和時段合計 {badSec:F1} 秒。",
             Recommendation = "檢查加害行程是否為預期工作;背景工作可降低優先權或改到閒置時段。",
         };
-        foreach (var (pid, ticks) in culprit.OrderByDescending(kv => kv.Value).Take(5))
+        foreach (var (pid, ticks) in culprit.Where(kv => !IsSelf(kv.Key)).OrderByDescending(kv => kv.Value).Take(5))
             f.Culprits.Add(new(P(pid), "行程", Stats.TicksToMs((long)ticks) / 1000, "CPU 秒"));
+        if (_t.Stacks.Count > 0)
+            f.Evidence.Add("擷取時開啟了呼叫堆疊(--stacks):System 行程與本工具的 CPU 含堆疊回溯與事件寫入的追蹤開銷,本工具已從加害者排除。");
         foreach (var ((victim, c), ticks) in _m.OccupantBlame.Where(kv => kv.Key.Culprit != 0).GroupBy(kv => kv.Key.Victim)
                      .Select(g => ((g.Key, 0u), g.Sum(kv => kv.Value))).OrderByDescending(x => x.Item2).Take(5))
             f.Victims.Add(new(P(victim), "行程", Stats.TicksToMs(ticks), "ms 等 CPU"));
@@ -513,7 +570,7 @@ internal sealed partial class Analyzer
 
     private void RuleProcessStarts(List<Finding> findings, List<Check> healthy)
     {
-        var starts = _t.Processes.Where(p => p.Start && !p.Rundown && p.Time > _m.Start && p.Time < _m.End).ToList();
+        var starts = _t.Processes.Where(p => p.Start && !p.Rundown && p.Time > _m.Start && p.Time < _m.End && !IsSelf(p.Pid)).ToList();
         if (starts.Count == 0) return;
         var symptoms = _periodic.SelectMany(p => p.Misses.Select(m => (m.Start, Kind: p.AudioLike ? "音訊逾時" : "即時逾時")))
             .Concat(_frames.SelectMany(f => f.Hitches.Select(h => (h.Start, Kind: "畫面卡頓")))).ToList();
@@ -531,7 +588,8 @@ internal sealed partial class Analyzer
             int b0 = _m.Bin(p.Time), b1 = _m.Bin(w1);
             double some = Range(_m.CpuSome, b0, b1).Average();
             double cpu = _m.ProcessCpuPerBin.TryGetValue(p.Pid, out var arr) ? Range(arr, b0, b1).Sum() : 0;
-            if (hits > 0 && hits >= baselinePer3s * 3) impacts.Add((p, hits, Stats.TicksToMs((long)cpu), some));
+            // 啟動後 3 秒內幾乎沒用 CPU 的程式(例如 conhost、短命的輔助程式)不可能造成負載,只是時間上巧合。
+            if (hits > 0 && hits >= baselinePer3s * 3 && Stats.TicksToMs((long)cpu) >= 50) impacts.Add((p, hits, Stats.TicksToMs((long)cpu), some));
         }
         if (impacts.Count == 0)
         {
@@ -555,7 +613,7 @@ internal sealed partial class Analyzer
             Summary = $"以下程式啟動後 3 秒內的症狀數,達非啟動時段基線({baselinePer3s:F2} 個/3 秒)的 3 倍以上。",
             Recommendation = "對照「即時逾時」發現中的原因欄;若為 DPC 則與啟動程式無直接關係,而是驅動程式在同時段被觸發(例如防毒、網路)。",
         };
-        foreach (var i in impacts.OrderByDescending(i => i.Hits).ThenByDescending(i => i.Some).Take(10))
+        foreach (var i in impacts.OrderByDescending(i => i.Cpu).ThenByDescending(i => i.Hits).Take(10))
         {
             f.Culprits.Add(new($"{i.P.Name} ({i.P.Pid})", "行程", i.Hits, "個症狀", $"啟動後 3 秒 CPU {i.Cpu:F0} ms,CPU 壓力 {Stats.Pct(i.Some)}"));
             f.Windows.Add(new(Sec(i.P.Time), Sec(i.P.Time) + 3, $"{i.P.Name} 啟動"));
@@ -566,7 +624,7 @@ internal sealed partial class Analyzer
     // 13. 效率:喚醒風暴
     private void RuleWakeStorms(List<Finding> findings, List<Check> healthy)
     {
-        var storms = _m.Threads.Values.Where(t => t.Pid != 0 && t.Pid != 4).GroupBy(t => t.Pid)
+        var storms = _m.Threads.Values.Where(t => t.Pid != 0 && t.Pid != 4 && !IsSelf(t.Pid)).GroupBy(t => t.Pid)
             .Select(g => (Pid: g.Key, Rate: g.Sum(t => t.SwitchIns) / _dur)).Where(x => x.Rate >= 2000).OrderByDescending(x => x.Rate).ToList();
         if (storms.Count == 0) { healthy.Add(new("喚醒頻率", "沒有行程超過 2000 次/秒")); return; }
         Finding f = new()

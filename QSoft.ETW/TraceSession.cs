@@ -39,6 +39,12 @@ namespace QSoft.ETW
 
         public string? SessionName => sessionName;
 
+        /// <summary>ETW session counters populated by <see cref="Stop"/>; ETL readers may not retain session-only loss counters.</summary>
+        public uint BuffersWritten { get; private set; }
+        public uint EventsLost { get; private set; }
+        public uint LogBuffersLost { get; private set; }
+        public uint RealTimeBuffersLost { get; private set; }
+
         /// <summary>停止後 metadata merge 的結果；未啟用時狀態為 <see cref="TraceMetadataMergeStatus.NotRequested"/>。</summary>
         public TraceMetadataMergeResult SymbolMetadataMergeResult { get; private set; } =
             new(TraceMetadataMergeStatus.NotRequested);
@@ -130,6 +136,10 @@ namespace QSoft.ETW
             {
                 CaptureProvidersStateOnStop(sessionHandle);
                 int stopError = ControlTraceW(sessionHandle, null, ref sessionProps.Properties, EVENT_TRACE_CONTROL_STOP);
+                BuffersWritten = sessionProps.Properties.BuffersWritten;
+                EventsLost = sessionProps.Properties.EventsLost;
+                LogBuffersLost = sessionProps.Properties.LogBuffersLost;
+                RealTimeBuffersLost = sessionProps.Properties.RealTimeBuffersLost;
                 ReportTraceStatistics("Session", in sessionProps.Properties);
                 Status.WriteLine($"追蹤檔案：{logFilePath}");
 
@@ -1005,6 +1015,55 @@ namespace QSoft.ETW
             UsbDeviceKeyword |
             UsbHubKeyword;
 
+        /// <summary>Microsoft-Windows-Kernel-PnP(裝置啟動/列舉/移除、問題碼、Watchdog、意外移除)。</summary>
+        public static readonly Guid KernelPnPProviderGuid = new("9c205a39-1250-487d-abd7-e831c6290539");
+
+        /// <summary>
+        /// Kernel-PnP 的裝置健康 keyword(已用 wevtutil gp /ge 查證):DriverLoad(0x2000)/DriverUnload(0x4000)/DeviceStart(0x8000)/
+        /// DeviceEnum(0x10000)/DeviceEject(0x40000)/DeviceConfig(0x80000)/Enumeration(0x800000),
+        /// 以及 410/411 已啟動/啟動失敗、902/904 Watchdog、1010/1011 意外移除所在的 channel keyword;不含 DevQuery/CfgMgr/SwDevice 等高頻事件。
+        /// </summary>
+        public const ulong KernelPnPDeviceHealthKeywords =
+            0x2000UL | 0x4000UL | 0x8000UL | 0x10000UL | 0x40000UL | 0x80000UL | 0x800000UL |
+            0x0100000000000000UL | 0x0200000000000000UL | 0x1000000000000000UL | 0x4000000000000000UL | 0x8000000000000000UL;
+
+        /// <summary>Microsoft-Windows-WLAN-AutoConfig(8000 開始連線、8001 已連線、8002 連線失敗、8003 中斷、8004 封鎖)。</summary>
+        public static readonly Guid WlanAutoConfigProviderGuid = new("9580d7dd-0379-4658-9870-d5be7d52d6de");
+
+        /// <summary>WLAN-AutoConfig 的 WlanConnect(0x200)與 LwtDiagnostic(0x400)keyword。</summary>
+        public const ulong WlanConnectionKeywords = 0x200UL | 0x400UL;
+
+        /// <summary>Microsoft-Windows-Audio(音訊引擎 / audiodg;18 glitch 門檻、26-49 各類 glitch、142 AE glitch)。</summary>
+        public static readonly Guid AudioProviderGuid = new("ae4bd3be-f36f-45b6-8d21-bdd6fb832853");
+
+        /// <summary>Microsoft-Windows-Audio glitch 事件所在的 channel keyword(此 provider 沒有一般 keyword)。</summary>
+        public const ulong AudioGlitchKeywords =
+            0x0200000000000000UL | 0x0400000000000000UL | 0x1000000000000000UL | 0x4000000000000000UL;
+
+        /// <summary>
+        /// Audio provider 在 glitch keyword 下仍會送出的高頻診斷事件(AE Data、APO、Pump 細節等,實測每秒上萬筆),
+        /// 由 <see cref="WithAudioGlitchMonitoring"/> 以 EVENT_ID 過濾排除;保留 18/19/26-49/142 glitch 與 116/135/140 pump 計時。
+        /// </summary>
+        public static readonly IReadOnlyList<ushort> AudioNoisyEventIds =
+        [
+            50, 119, 120, 123, 124, 125, 126, 127, 128, 129, 130, 136, 137, 138, 139, 145, 146, 148, 151, 152,
+            154, 155, 156, 158, 160, 162, 163, 164, 165, 166, 167, 168, 169,
+        ];
+
+        /// <summary>音訊引擎 glitch 事件:18 門檻超過、19 計數、26-49 各類 glitch(Device Starved 等)、142 AE glitch。</summary>
+        public static readonly IReadOnlyList<ushort> AudioGlitchEventIds =
+            [18, 19, .. Enumerable.Range(26, 24).Select(i => (ushort)i), 142];
+
+        /// <summary>DxgKrnl TDR 事件(Base keyword):540 Engine timeout、541 VSync timeout、547/548 TDR dump 開始/結束。</summary>
+        public static readonly IReadOnlyList<ushort> DxgKrnlTdrEventIds = [540, 541, 547, 548];
+
+        /// <summary>Microsoft-Windows-Win32k provider，事件 37/38 與 172/173 回報桌面/沉浸式 UI 輸入或訊息處理延遲。</summary>
+        public static readonly Guid Win32kProviderGuid = new("8c416c79-d49b-4f01-a467-e56d3aa8234c");
+
+        /// <summary>Win32k UIUnresponsiveness keyword；不啟用高頻 MessagePump / PointerInput 事件。</summary>
+        public const ulong Win32kUiUnresponsivenessKeyword = 0x0000000000040000UL;
+        public static readonly IReadOnlyList<ushort> Win32kUiDelayEventIds = [37, 38, 172, 173];
+
         // Thread Provider（NT Kernel Logger 的 Thread/CSwitch 事件）；Type 36 為 CSwitch，用於
         // STACK_TRACING_EVENT_ID，讓 Context Switch 事件附帶呼叫堆疊（見 WithKernelStackTracing）。
         public static readonly Guid ContextSwitchEventGuid = new("3d6fa8d1-fe05-11d0-9dda-00c04fd7ba7c");
@@ -1318,6 +1377,22 @@ namespace QSoft.ETW
             => WithUsbMonitoring(transfers, includeStateMachine)
                 .WithProvider(UsbVideoProviderGuid, TraceLevelVerbose, 0xFFFFFFFFFFFFFFFF)
                 .WithProvider(CameraFrameServerProviderGuid, TraceLevelVerbose, 0xFFFFFFFFFFFFFFFF);
+
+        /// <summary>啟用 Kernel-PnP 裝置健康事件(<see cref="KernelPnPDeviceHealthKeywords"/>):裝置啟動耗時/失敗、列舉、移除、問題碼、Watchdog。</summary>
+        public TraceSessionBuilder WithPnPMonitoring()
+            => WithProvider(KernelPnPProviderGuid, TraceLevelVerbose, KernelPnPDeviceHealthKeywords);
+
+        /// <summary>啟用 WLAN-AutoConfig 連線事件(<see cref="WlanConnectionKeywords"/>):Wi-Fi 連線、失敗、中斷。</summary>
+        public TraceSessionBuilder WithWlanMonitoring()
+            => WithProvider(WlanAutoConfigProviderGuid, TraceLevelVerbose, WlanConnectionKeywords);
+
+        /// <summary>啟用 Microsoft-Windows-Audio 的 glitch 事件(<see cref="AudioGlitchKeywords"/>,Verbose)。</summary>
+        public TraceSessionBuilder WithAudioGlitchMonitoring()
+            => WithProvider(AudioProviderGuid, TraceLevelVerbose, AudioGlitchKeywords, excludedEventIds: [.. AudioNoisyEventIds]);
+
+        /// <summary>啟用 Win32k UI 輸入/訊息處理延遲事件(37/38/172/173)。</summary>
+        public TraceSessionBuilder WithWin32kUiMonitoring()
+            => WithProvider(Win32kProviderGuid, TraceLevelVerbose, Win32kUiUnresponsivenessKeyword);
 
         /// <summary>
         /// Sets where the recorded ETL is written. If <paramref name="path"/> is (or looks like) a directory, only

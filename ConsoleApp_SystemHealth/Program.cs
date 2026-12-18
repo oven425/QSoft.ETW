@@ -35,18 +35,24 @@ try
     Directory.CreateDirectory(output);
     DateTime runAt = DateTime.Now;
     bool captured = input is null;
+    (uint EventsLost, uint BuffersLost) captureLoss = default;
 
     if (input is null)
     {
         input = Path.Combine(output, "capture.etl");
         if (File.Exists(input)) throw new IOException($"Refusing to overwrite an existing trace: {input}");
-        Capture(input, seconds, stacks);
+        captureLoss = Capture(input, seconds, stacks);
     }
     else if (!File.Exists(input)) throw new FileNotFoundException("ETL not found.", input);
 
     Console.WriteLine($"讀取 {input}");
     var watch = System.Diagnostics.Stopwatch.StartNew();
-    TraceData trace = TraceData.Read(input);
+    TraceData trace = TraceData.Read(input, win32kMonitoringEnabled: captured);
+    if (captured)
+    {
+        trace.Metadata.EventsLost = Math.Max(trace.Metadata.EventsLost, captureLoss.EventsLost);
+        trace.Metadata.BuffersLost = Math.Max(trace.Metadata.BuffersLost, captureLoss.BuffersLost);
+    }
     double readSeconds = watch.Elapsed.TotalSeconds;
     Console.WriteLine($"  {trace.DurationSeconds:F1} 秒;CSwitch {trace.Switches.Count:N0}、ReadyThread {trace.Readies.Count:N0}、DPC/ISR {trace.Interrupts.Count:N0}、" +
                       $"Disk {trace.Disk.Count:N0}、HardFault {trace.HardFaults.Count:N0}、Stack {trace.Stacks.Count:N0}(讀取 {readSeconds:F1} 秒)");
@@ -54,6 +60,7 @@ try
     HealthReport report = new Analyzer(trace).Run(input);
     double analyzeSeconds = watch.Elapsed.TotalSeconds;
     Console.WriteLine($"  分析 {analyzeSeconds:F1} 秒");
+    if (Environment.GetEnvironmentVariable("SYSTEMHEALTH_DUMP_DEVICES") == "1") DumpDevices(trace);
 
     RunRecord run = new()
     {
@@ -74,6 +81,13 @@ try
             ["Disk"] = trace.Disk.Count,
             ["HardFault"] = trace.HardFaults.Count,
             ["Stack"] = trace.Stacks.Count,
+            ["USB URB"] = trace.Usb?.Transfers.Count ?? 0,
+            ["TCP 連線/重傳"] = trace.NetControl.Count,
+            ["PnP"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.PnP),
+            ["WLAN"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.Wlan),
+            ["Audio"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.Audio),
+            ["GPU TDR"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.Gpu),
+            ["Win32k UI"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.Win32k),
         },
         ReadSeconds = readSeconds,
         AnalyzeSeconds = analyzeSeconds,
@@ -110,7 +124,25 @@ catch (Exception ex)
     return 1;
 }
 
-static void Capture(string path, int seconds, bool stacks)
+static void DumpDevices(TraceData trace)
+{
+    foreach (var g in trace.DeviceEvents.GroupBy(e => (e.Source, e.EventId, e.Opcode)).OrderBy(g => g.Key.Source).ThenBy(g => g.Key.EventId))
+    {
+        DeviceEventRec x = g.First();
+        Console.WriteLine($"[{g.Key.Source}] id={g.Key.EventId} op={g.Key.Opcode} lvl={x.Level} n={g.Count()} pid={x.Pid} tid={x.Tid} task={x.Task} :: " +
+            string.Join("; ", x.Fields.Select(f => $"{f.Key}={(f.Value.Length > 60 ? f.Value[..60] : f.Value)}")));
+    }
+    foreach (var g in trace.NetControl.GroupBy(n => n.Kind)) Console.WriteLine($"[TCP] {g.Key} n={g.Count()}");
+    if (trace.Usb is { } u)
+    {
+        Console.WriteLine($"[USB] devices={u.Devices.Count} transfers={u.Transfers.Count} failed={u.Transfers.Count(t => !t.IsSuccess)} errors={u.Errors.Count} power={u.PowerTransitions.Count} port={u.PortStatusChanges.Count}");
+        foreach (var d in u.Devices) Console.WriteLine($"   dev {d.Handle:X} {d.HardwareId} {d.Description} port={d.PortPath} root={d.IsRootHub}");
+        foreach (var e in u.Errors.Take(10)) Console.WriteLine($"   err {e.Provider} id={e.EventId} {e.TaskName} {e.Details[..Math.Min(150, e.Details.Length)]}");
+        foreach (var c in u.EventCounts.OrderByDescending(c => c.Count).Take(12)) Console.WriteLine($"   cnt {c.Provider} id={c.EventId} {c.TaskName}/{c.OpcodeName} n={c.Count}");
+    }
+}
+
+static (uint EventsLost, uint BuffersLost) Capture(string path, int seconds, bool stacks)
 {
     TraceSessionBuilder builder = new TraceSessionBuilder()
         .WithConfig(KernelTraceFlags.EVENT_TRACE_FLAG_PROCESS)
@@ -127,6 +159,11 @@ static void Capture(string path, int seconds, bool stacks)
         .WithProvider(TraceSessionBuilder.KernelMemoryProviderGuid, TraceSessionBuilder.KernelMemoryMemInfoKeyword)
         .WithGpuMonitoring()
         .WithSystemPowerMonitoring(includeProcessorDeliveredFrequency: true)
+        .WithUsbMonitoring(UsbTransferTraceLevel.Headers)
+        .WithPnPMonitoring()
+        .WithWlanMonitoring()
+        .WithAudioGlitchMonitoring()
+        .WithWin32kUiMonitoring()
         .WithSessionNamePrefix("SystemHealth")
         .WithOutputPath(path);
     if (stacks)
@@ -153,4 +190,5 @@ static void Capture(string path, int seconds, bool stacks)
         session.Stop();
         Console.CancelKeyPress -= handler;
     }
+    return (session.EventsLost, session.LogBuffersLost + session.RealTimeBuffersLost);
 }

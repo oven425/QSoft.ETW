@@ -21,6 +21,16 @@ internal readonly record struct ImageRec(long Time, uint Pid, ulong Base, ulong 
 internal readonly record struct FreqRec(long Time, uint Cpu, uint FreqPercent);
 internal readonly record struct PowerRec(long Time, SystemPowerEventKind Kind, string Text);
 internal readonly record struct StackRec(long EventTime, uint Tid, ulong[] Addresses);
+internal readonly record struct NetCtlRec(long Time, TcpIpControlKind Kind, uint Pid, ushort RemotePort, uint FailureCode);
+internal enum DeviceSource { PnP, Wlan, Audio, Gpu, Win32k }
+// manifest 事件的欄位(名稱→字串值);數量少(每分鐘數百筆以內),直接複製保存。
+internal sealed record DeviceEventRec(long Time, DeviceSource Source, ushort EventId, byte Level, byte Opcode, uint Pid, string Task,
+    IReadOnlyDictionary<string, string> Fields, uint Tid = 0)
+{
+    public string Get(string name) => Fields.TryGetValue(name, out string? v) ? v : "";
+    public long GetLong(string name) => long.TryParse(Get(name), out long v) ? v
+        : Get(name) is { Length: > 2 } h && h.StartsWith("0x") && long.TryParse(h[2..], System.Globalization.NumberStyles.HexNumber, null, out v) ? v : 0;
+}
 
 internal sealed class TraceData
 {
@@ -43,12 +53,16 @@ internal sealed class TraceData
     public List<FreqRec> Frequency { get; init; } = [];
     public List<PowerRec> Power { get; init; } = [];
     public List<StackRec> Stacks { get; init; } = [];
+    public List<NetCtlRec> NetControl { get; init; } = [];
+    public List<DeviceEventRec> DeviceEvents { get; init; } = [];
     public IGpuDataSource? Gpu { get; init; }
+    public IUsbDataSource? Usb { get; init; }
+    public bool Win32kMonitoringEnabled { get; init; }
     public int InvalidInterrupts { get; init; }
 
     public double DurationSeconds => (End - Start) / (double)TimeSpan.TicksPerSecond;
 
-    public static TraceData Read(string path)
+    public static TraceData Read(string path, bool win32kMonitoringEnabled = false)
     {
         EtlFileReader reader = new();
         List<ProcRec> processes = [];
@@ -66,9 +80,30 @@ internal sealed class TraceData
         List<FreqRec> freq = [];
         List<PowerRec> power = [];
         List<StackRec> stacks = [];
+        List<NetCtlRec> netControl = [];
+        List<DeviceEventRec> deviceEvents = [];
         int invalidInterrupts = 0;
         long first = long.MaxValue, last = long.MinValue;
         var gpu = reader.UseGpuData();
+        var usb = reader.UseUsbData();
+        reader.SubscribeManifestEvents(TraceSessionBuilder.KernelPnPProviderGuid);
+        reader.SubscribeManifestEvents(TraceSessionBuilder.WlanAutoConfigProviderGuid);
+        reader.SubscribeManifestEvents(TraceSessionBuilder.AudioProviderGuid, [.. TraceSessionBuilder.AudioGlitchEventIds, 135, 140]);
+        reader.SubscribeManifestEvents(TraceSessionBuilder.DxgKrnlProviderGuid, [.. TraceSessionBuilder.DxgKrnlTdrEventIds]);
+        reader.SubscribeManifestEvents(TraceSessionBuilder.Win32kProviderGuid, [.. TraceSessionBuilder.Win32kUiDelayEventIds]);
+        reader.ManifestEvent += (in ManifestEventInfo x) =>
+        {
+            DeviceSource source = x.ProviderId == TraceSessionBuilder.KernelPnPProviderGuid ? DeviceSource.PnP
+                : x.ProviderId == TraceSessionBuilder.WlanAutoConfigProviderGuid ? DeviceSource.Wlan
+                : x.ProviderId == TraceSessionBuilder.AudioProviderGuid ? DeviceSource.Audio
+                : x.ProviderId == TraceSessionBuilder.Win32kProviderGuid ? DeviceSource.Win32k
+                : DeviceSource.Gpu;
+            Dictionary<string, string> fields = new(StringComparer.Ordinal);
+            foreach (var (k, v) in x.Fields) fields[k] = v.ToString();
+            deviceEvents.Add(new(x.Timestamp.Ticks, source, x.EventId, x.Level, x.Opcode, x.ProcessId, x.TaskName, fields, x.ThreadId));
+        };
+        reader.TcpIpControl += (in TcpIpControlEventInfo x) =>
+            netControl.Add(new(x.Timestamp.Ticks, x.Kind, x.ProcessId, x.DestinationPort, x.FailureCode));
 
         reader.ProcessStart += (in ProcessInfo x) => processes.Add(Proc(x, true, false));
         reader.ProcessStop += (in ProcessInfo x) => processes.Add(Proc(x, false, false));
@@ -152,7 +187,8 @@ internal sealed class TraceData
             Cores = (int)Math.Max(1, Math.Max(meta.ProcessorCount, switches.Count == 0 ? 1 : switches.Max(s => s.Core) + 1)),
             Processes = processes, Threads = threads, ThreadNames = names, Switches = switches, Readies = readies,
             Interrupts = interrupts, Disk = disk, Net = net, HardFaults = faults, Memory = memory, Wmi = wmi,
-            Images = images, Frequency = freq, Power = power, Stacks = stacks, Gpu = gpu.Result,
+            Images = images, Frequency = freq, Power = power, Stacks = stacks, Gpu = gpu.Result, Usb = usb.Result,
+            NetControl = netControl, DeviceEvents = deviceEvents, Win32kMonitoringEnabled = win32kMonitoringEnabled,
             InvalidInterrupts = invalidInterrupts,
         };
 

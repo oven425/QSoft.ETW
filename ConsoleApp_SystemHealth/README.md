@@ -36,17 +36,33 @@ dotnet run --project ConsoleApp_SystemHealth -- --self-test
 
 1. **TSA 狀態機**（`Scheduling.cs`）：合併 CSwitch 與 ReadyThread 事件，把每個執行緒的時間拆成 Running／Interrupted（被 DPC/ISR 搶走）／Runnable（排程延遲）／Preempted／Paging／DiskIO／Lock／Ipc／Sleep／Throttled／Suspended／Waiting。等待原因依 KWAIT_REASON 分類；一般等待期間若有自己發出的磁碟 I/O 或 hard fault，改歸到 DiskIO／Paging。System（PID 4）工作執行緒的分頁／鎖待命不算停頓。
 2. **歸咎**：Runnable 期間歸咎給當時佔用該核心的行程；核心閒置卻仍延遲則歸咎給電源管理（C-state／核心停駐）。鎖等待歸咎給喚醒者（釋放者，需要 ReadyThread）。
-3. **USE**：CPU（使用率、some 壓力，相當於 PSI 概念）、DPC/ISR（單核佔比）、記憶體（分頁停頓、可用記憶體）、磁碟、網路、GPU、CPU 頻率、散熱節流、鎖。
+3. **USE**：CPU（使用率、some 壓力，相當於 PSI 概念）、DPC/ISR（單核佔比）、記憶體（分頁停頓、可用記憶體）、磁碟、網路（TCP 重傳率、連線重試／失敗）、GPU（含 TDR）、USB、PnP 裝置、Wi-Fi、音訊引擎、CPU 頻率、散熱節流、鎖。
 4. **RED 路徑自動辨識**：
-   - 週期執行緒：優先權 ≥ 16 或屬於 audiodg，且至少 50 次啟動、中位週期在 0.5–100 ms、規律度 ≥ 0.6。
+   - 週期執行緒：屬於 audiodg；或執行緒名稱含 audio／mmcss／media 且優先權 ≥ 16；或優先權 ≥ 24。另需至少 50 次啟動、中位週期在 0.5–100 ms、規律度 ≥ 0.6。一般程式在優先權 16–23 的計時器執行緒不算，避免誤判。
    - **間隔逾時**只用在音訊執行緒，判定條件：間隔 > max(1.8×週期, 週期+3 ms)，且同一時段能找到直接原因（長 DPC/ISR、本執行緒在排隊、分頁）。否則多半只是串流暫停，不計入。
    - **喚醒延遲逾時**需要 ReadyThread：延遲 > max(0.5×週期, 2 ms)。
    - 畫面：依行程統計 Present 間隔，卡頓定義為間隔 > max(2×中位數, 中位數+8 ms)。
-5. **時間窗關聯**：程式啟動後 3 秒內的症狀密度，至少要是「非啟動時段」基線的 3 倍，才列為「程式啟動伴隨卡頓／斷音」。
+   - 音訊引擎 Pump（Microsoft-Windows-Audio 135／140）：間隔 `TimeDelta` > 1.5×`DevicePeriod` 算逾時，超過 50 個週期則視為串流重新開始；`WorkDuration` > `MaxWorkDuration` 算超時。glitch 事件（18、19、26–49、142）直接計為錯誤。
+   - UI 訊息/輸入處理（Microsoft-Windows-Win32k 37／38／172／173）：以 `DelayTimeMs` 計數與排序，並在事件延遲區間對應目標 TID 的 Running／Runnable／資源等待狀態。事件測得的延遲不等同視窗整段無回應時間；TSA 是時間窗關聯，不單獨證明因果。
+   - USB URB 與 TCP 連線建立。
+5. **時間窗關聯**：程式啟動後 3 秒內的症狀密度，至少要是「非啟動時段」基線的 3 倍，且該程式在這 3 秒內用了 ≥ 50 ms CPU，才列為「程式啟動伴隨卡頓／斷音」。加害者依實際 CPU 時間排序。
+6. **合併同一原因**：「程式啟動衝擊」與「即時逾時（原因為 CPU）」的時間窗若有一半以上落在「CPU 飽和」時段內，會併成同一個「CPU 尖峰」發現，只扣一次分。本工具自身（以及啟動它的 dotnet）不列為加害者。
+7. **裝置層規則**（`Devices.cs`）：
+   - USB：URB 失敗（排除正常的取消）、錯誤事件、連接埠斷線、D0 喚醒 ≥ 500 ms。
+   - 網路：重傳 ≥ 20 次且 ≥ 送出事件的 2%；連線重試偏多。
+   - Wi-Fi：8002 連線失敗、8003 中斷、8004 封鎖。
+   - PnP：219／401／411／860 啟動失敗、1010／1011 意外移除、902／904 Watchdog、216→218 啟動 ≥ 2 秒、810 重新列舉風暴。
+   - GPU：540／541 TDR。
+   - Win32k UI：37／38 桌面輸入/訊息延遲、172／173 沉浸式應用程式輸入/訊息延遲；Severity 依事件延遲與次數分級。
 
 ## 資料需求
 
-擷取模式會自動開啟以下來源：`PROCESS`、`THREAD`、`IMAGE_LOAD`、`CSWITCH`、`DISPATCHER`（ReadyThread）、`DPC`、`INTERRUPT`、`DISK_IO`、`NETWORK_TCPIP`、`MEMORY_HARD_FAULTS`、Kernel-Memory MemInfo、WMI-Activity、DxgKrnl（GPU）、Processor-Power（頻率／散熱）；加上 `--stacks` 時另外收集 CSwitch 與 ReadyThread 的呼叫堆疊。分析既有 ETL 時，缺少的來源會列在報告的「未涵蓋範圍」。
+擷取模式會自動開啟以下來源：
+
+- Kernel 旗標：`PROCESS`、`THREAD`、`IMAGE_LOAD`、`CSWITCH`、`DISPATCHER`（ReadyThread）、`DPC`、`INTERRUPT`、`DISK_IO`、`NETWORK_TCPIP`、`MEMORY_HARD_FAULTS`
+- Provider：Kernel-Memory MemInfo、WMI-Activity、DxgKrnl（GPU 與 TDR）、Processor-Power（頻率／散熱）、USB（UCX／USBHUB3，Headers 層級）、Kernel-PnP、WLAN-AutoConfig、Microsoft-Windows-Audio（已排除高頻診斷事件）、Microsoft-Windows-Win32k（UIUnresponsiveness keyword）
+
+加上 `--stacks` 時，另外收集 CSwitch 與 ReadyThread 的呼叫堆疊。分析既有 ETL 時，缺少的來源會列在報告的「未涵蓋範圍」。
 
 ## QSoft.ETW 擴充
 
@@ -55,7 +71,14 @@ dotnet run --project ConsoleApp_SystemHealth -- --self-test
 - `ThreadReady`（ReadyThread，opcode 50）
 - `StackWalk`（StackWalk provider，opcode 32）
 - `HardFault`（PageFault provider，opcode 32）
+- `TcpIpControl`：TCP 連線、中斷、重傳、接受、重試、失敗（Kernel TcpIp opcode 12–17／28–32）
+- `ManifestEvent`：搭配 `SubscribeManifestEvents(providerId, eventIds)`，用 TDH 解碼任何 manifest provider 的事件。欄位只在回呼期間有效。
 
-`TraceSession` 的 `KernelStackTraceTarget` 也新增了 `ReadyThread`。
+`TraceSession` 的 `KernelStackTraceTarget` 新增了 `ReadyThread`。`TraceSessionBuilder` 也新增了以下方法與常數：
 
-> 注意：這三種事件的 payload 版本差異，目前只依照公開 MOF 定義實作，尚未用含有這些事件的真實追蹤驗證。
+- 方法：`WithPnPMonitoring()`、`WithWlanMonitoring()`、`WithAudioGlitchMonitoring()`、`WithWin32kUiMonitoring()`
+- 常數：Kernel-PnP、WLAN、Audio、Win32k 的 provider GUID 與 keyword、`AudioGlitchEventIds`、`AudioNoisyEventIds`、`DxgKrnlTdrEventIds`、`Win32kUiDelayEventIds`
+
+除錯時可設定環境變數 `SYSTEMHEALTH_DUMP_DEVICES=1`，把裝置事件的 ID 與欄位印到主控台。
+
+> Win32k UI 延遲 payload 已在測試視窗上驗證：事件 38 `MessageCheckDelay` 解出 `DelayTimeMs`、`ImagePath`、PID 與 TID，且能與排程狀態關聯。其他 provider 的不同 OS／事件版本仍需更多實際追蹤驗證。

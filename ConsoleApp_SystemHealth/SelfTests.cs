@@ -19,6 +19,8 @@ internal static class SelfTests
             ("DPC 從執行時間扣除", InterruptDeduction),
             ("音訊週期逾時 → 長 DPC 驅動程式 + 程式啟動關聯", AudioMissFromDpc),
             ("健康追蹤不產生發現", HealthyTrace),
+            ("音訊 Pump 逾時與 TCP 重傳", DeviceRules),
+            ("Win32k UI 延遲與 TSA 執行緒歸因", UiResponsiveness),
         })
         {
             try { test(); Console.WriteLine($"PASS {name}"); }
@@ -100,11 +102,14 @@ internal static class SelfTests
             sw.Add(new(Ms(t + 0.1), 1, 0, 500, 0, 0, 24, 0));
             sw.Add(new(Ms(t + 1), 1, 500, 0, 5, 6, 0, 24));
         }
+        // chrome 啟動後在核心 0 執行 80 ms(實際負載);conhost 同時啟動但沒用 CPU,不應被列為加害者。
+        sw.Add(new(Ms(905), 0, 0, 700, 0, 0, 8, 0));
+        sw.Add(new(Ms(985), 0, 700, 0, 5, 6, 0, 8));
         const ulong badBase = 0xFFFF_F800_0010_0000;
         var trace = Trace(2000, sw, rd,
             interrupts: [new(Ms(1001), Ms(1007), 1, badBase + 0x100, true)],
-            processes: [Pr(50, "audiodg.exe"), new ProcRec(Ms(900), 77, 1, "chrome.exe", "", true, false)],
-            threads: [Th(500, 50)],
+            processes: [Pr(50, "audiodg.exe"), new ProcRec(Ms(900), 77, 1, "chrome.exe", "", true, false), new ProcRec(Ms(950), 78, 1, "conhost.exe", "", true, false)],
+            threads: [Th(500, 50), Th(700, 77)],
             images: [new(T0, 0, badBase, 0x10000, "badnet.sys", true)]);
         HealthReport report = new Analyzer(trace).Run("synthetic.etl");
         Finding rt = report.Findings.FirstOrDefault(f => f.Id == "rt-50") ?? throw new Exception("no realtime finding");
@@ -113,6 +118,7 @@ internal static class SelfTests
         if (rt.Culprits.FirstOrDefault()?.Name != "badnet.sys") throw new Exception($"culprit {rt.Culprits.FirstOrDefault()?.Name}");
         Finding start = report.Findings.FirstOrDefault(f => f.Id == "process-start") ?? throw new Exception("no process-start finding");
         if (!start.Culprits.Any(c => c.Name.StartsWith("chrome.exe"))) throw new Exception("chrome start not correlated");
+        if (start.Culprits.Any(c => c.Name.StartsWith("conhost.exe"))) throw new Exception("idle conhost start blamed");
         if (report.Findings.FirstOrDefault(f => f.Id == "dpc-isr") is not { } dpc || dpc.Culprits[0].Name != "badnet.sys")
             throw new Exception("dpc finding missing");
         if (report.Findings[0].Id != "rt-50") throw new Exception($"ranking: first is {report.Findings[0].Id}");
@@ -132,5 +138,78 @@ internal static class SelfTests
         HealthReport report = new Analyzer(trace).Run("healthy.etl");
         if (report.Findings.Count != 0) throw new Exception("unexpected: " + string.Join(", ", report.Findings.Select(f => f.Id)));
         if (report.HealthScore != 100) throw new Exception($"score {report.HealthScore}");
+    }
+
+    private static void DeviceRules()
+    {
+        // 音訊 Pump 每 10 ms 一次;3 次間隔 30 ms(逾時),1 次間隔 1 秒(串流重新開始,不算)。
+        // app.exe 送出 600 個封包、重傳 30 次(5%)。
+        List<SwitchRec> sw = [];
+        for (int k = 0; k < 300; k++)
+        {
+            sw.Add(new(Ms(k * 10), 0, 0, 100, 0, 0, 8, 0));
+            sw.Add(new(Ms(k * 10 + 1), 0, 100, 0, 5, 6, 0, 8));
+        }
+        List<DeviceEventRec> dev = [];
+        for (int k = 0; k < 300; k++)
+        {
+            long delta = k is 50 or 120 or 200 ? 300000 : k == 250 ? 10_000_000 : 100000;
+            dev.Add(new(Ms(k * 10), DeviceSource.Audio, 135, 5, 0, 0, "Pump: Correct Position",
+                new Dictionary<string, string> { ["PumpInstance"] = "0x1", ["TimeDelta"] = delta.ToString(), ["DevicePeriod"] = "100000" }));
+            dev.Add(new(Ms(k * 10), DeviceSource.Audio, 140, 5, 0, 0, "Pump: ProcPassDuration",
+                new Dictionary<string, string> { ["PumpInstance"] = "0x1", ["WorkDuration"] = "9000", ["MaxWorkDuration"] = "40000" }));
+        }
+        TraceData trace = new()
+        {
+            Metadata = new EtlReadResult(),
+            Start = T0, End = Ms(3000), Cores = 2,
+            Switches = [.. sw.OrderBy(s => s.Time)],
+            Threads = [Th(100, 10)], Processes = [Pr(10, "app.exe")],
+            DeviceEvents = dev,
+            Net = [.. Enumerable.Range(0, 600).Select(i => new NetRec(Ms(i * 5), 10, 1400, true))],
+            NetControl = [.. Enumerable.Range(0, 30).Select(i => new NetCtlRec(Ms(i * 100), TcpIpControlKind.Retransmit, 10, 443, 0))],
+        };
+        HealthReport report = new Analyzer(trace).Run("devices.etl");
+        Finding audio = report.Findings.FirstOrDefault(f => f.Id == "audio-engine") ?? throw new Exception("no audio-engine finding");
+        if (!audio.Title.Contains("3 次")) throw new Exception($"audio title: {audio.Title}");
+        Finding net = report.Findings.FirstOrDefault(f => f.Id == "net-retransmit") ?? throw new Exception("no net-retransmit finding");
+        if (net.Severity != Severity.High || !net.Culprits[0].Name.StartsWith("app.exe")) throw new Exception($"net {net.Severity} {net.Culprits.FirstOrDefault()?.Name}");
+    }
+
+    private static void UiResponsiveness()
+    {
+        List<SwitchRec> sw = [];
+        for (int k = 0; k < 100; k++)
+        {
+            sw.Add(new(Ms(k * 10), 0, 0, 100, 0, 0, 8, 0));
+            sw.Add(new(Ms(k * 10 + 1), 0, 100, 0, 5, 6, 0, 8));
+        }
+        TraceData trace = new()
+        {
+            Metadata = new EtlReadResult(),
+            Start = T0,
+            End = Ms(1000),
+            Cores = 2,
+            Switches = [.. sw],
+            Processes = [Pr(10, "ui-test.exe")],
+            Threads = [Th(100, 10)],
+            Win32kMonitoringEnabled = true,
+            DeviceEvents =
+            [
+                new(Ms(900), DeviceSource.Win32k, 38, 4, 0, 10, "MessageCheckDelay",
+                    new Dictionary<string, string>
+                    {
+                        ["DelayTimeMs"] = "219",
+                        ["ImagePath"] = @"C:\test\ui-test.exe",
+                        ["TimeSinceOldestInputMs"] = "16",
+                    }, 100),
+            ],
+        };
+        HealthReport report = new Analyzer(trace).Run("ui.etl");
+        Finding ui = report.Findings.FirstOrDefault(f => f.Id == "ui-responsiveness") ?? throw new Exception("no UI delay finding");
+        if (ui.Severity != Severity.Low || !ui.Title.Contains("219 ms")) throw new Exception($"UI severity/title: {ui.Severity} {ui.Title}");
+        if (!ui.Victims.Any(v => v.Name == "ui-test.exe (10)")) throw new Exception("UI process not identified");
+        if (!ui.Evidence.Any(e => e.Contains("TSA("))) throw new Exception("no TSA context");
+        if (report.Gaps.Any(g => g.Area.Contains("UI"))) throw new Exception("UI coverage still listed as missing");
     }
 }

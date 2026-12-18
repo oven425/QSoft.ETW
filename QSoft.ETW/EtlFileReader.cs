@@ -1250,6 +1250,34 @@ public readonly record struct TcpIpTransferEventInfo
     public ushort DestinationPort { get; init; }
 }
 
+public enum TcpIpControlKind : byte
+{
+    Connect,
+    Disconnect,
+    Retransmit,
+    Accept,
+    Reconnect,
+
+    /// <summary>opcode 17 TcpIp/Fail;只有 <see cref="TcpIpControlEventInfo.FailureCode"/>,沒有 PID 與連接埠。</summary>
+    Fail,
+}
+
+/// <summary>
+/// Kernel TcpIp 連線控制事件(EVENT_TRACE_FLAG_NETWORK_TCPIP):opcode 12/28 Connect、13/29 Disconnect、
+/// 14/30 Retransmit、15/31 Accept、16/32 Reconnect、17 Fail(IPv6 為後者)。連接埠已轉為主機順序。
+/// </summary>
+public readonly record struct TcpIpControlEventInfo
+{
+    public DateTime Timestamp { get; init; }
+    public TcpIpControlKind Kind { get; init; }
+    public bool IsIPv6 { get; init; }
+    public byte Opcode { get; init; }
+    public uint ProcessId { get; init; }
+    public ushort SourcePort { get; init; }
+    public ushort DestinationPort { get; init; }
+    public uint FailureCode { get; init; }
+}
+
 /// <summary>
 /// NT Kernel Logger 自動產生的 SystemConfig rundown 事件(CPU、Processors、PhyDisk、LogDisk、NIC、Video、
 /// Platform、Virtualization 等)。<see cref="Properties"/> 為 TDH 解出的純量欄位(字串或十進位數字字串)。
@@ -2907,6 +2935,10 @@ public sealed class EtlFileReader
     public delegate void TcpIpTransferEventHandler(in TcpIpTransferEventInfo data);
     public event TcpIpTransferEventHandler? TcpIpTransfer;
 
+    /// <summary>Kernel TcpIp 連線/重傳事件,需以 EVENT_TRACE_FLAG_NETWORK_TCPIP 擷取。</summary>
+    public delegate void TcpIpControlEventHandler(in TcpIpControlEventInfo data);
+    public event TcpIpControlEventHandler? TcpIpControl;
+
     /// <summary>所有 SystemConfig rundown 事件(不論 opcode),欄位以名稱→字串提供。</summary>
     public delegate void SystemConfigRecordEventHandler(in SystemConfigEventInfo data);
     public event SystemConfigRecordEventHandler? SystemConfigRecord;
@@ -2946,7 +2978,34 @@ public sealed class EtlFileReader
     public delegate void SystemConfigPnPEventHandler(in SystemConfigPnPEventInfo data);
     public event SystemConfigPnPEventHandler? SystemConfigPnP;
 
+    /// <summary>
+    /// 以 <see cref="SubscribeManifestEvents"/> 訂閱的 manifest-based provider 事件，欄位以 TDH manifest 解碼（含 struct 成員）。
+    /// 不影響同一事件原本的分派（例如 DxgKrnl 事件仍會送到 <see cref="DxgKrnl"/>）。
+    /// </summary>
+    public delegate void ManifestEventHandler(in ManifestEventInfo data);
+    public event ManifestEventHandler? ManifestEvent;
 
+    private readonly Dictionary<Guid, HashSet<ushort>?> _manifestSubscriptions = [];
+
+    /// <summary>
+    /// 讓 <see cref="ManifestEvent"/> 收到 <paramref name="providerId"/> 的事件；<paramref name="eventIds"/> 為空代表全部事件。
+    /// 只解碼訂閱的事件，因此 DxgKrnl 這類大量 provider 請指定 event ID。
+    /// </summary>
+    public void SubscribeManifestEvents(Guid providerId, params ushort[] eventIds)
+    {
+        if (eventIds.Length == 0)
+        {
+            _manifestSubscriptions[providerId] = null;
+            return;
+        }
+
+        if (!_manifestSubscriptions.TryGetValue(providerId, out HashSet<ushort>? ids))
+        {
+            _manifestSubscriptions[providerId] = ids = [];
+        }
+
+        ids?.UnionWith(eventIds);
+    }
 
     private unsafe void OnEventRecord(EVENT_RECORD* eventRecordPtr)
     {
@@ -2954,6 +3013,13 @@ public sealed class EtlFileReader
 
         long rawTimestamp = eventRecordPtr->EventHeader.TimeStamp;
         DateTime timestamp = ConvertRawTimestamp(rawTimestamp);
+
+        if (ManifestEvent is not null && _manifestSubscriptions.Count > 0 &&
+            _manifestSubscriptions.TryGetValue(eventRecordPtr->EventHeader.ProviderId, out HashSet<ushort>? manifestIds) &&
+            (manifestIds is null || manifestIds.Contains(eventRecordPtr->EventHeader.EventDescriptor.Id)))
+        {
+            DispatchManifestEvent(timestamp, rawTimestamp, eventRecordPtr);
+        }
 
         //Console.WriteLine(
         //    $"[{s_eventCount}] ProviderId={record.EventHeader.ProviderId} " +
@@ -3305,6 +3371,29 @@ public sealed class EtlFileReader
             {
                 TcpIpTransferEventInfo netEvent = ParseTcpIpTransferPayload(timestamp, opcode, eventRecordPtr, cache);
                 TcpIpTransfer(in netEvent);
+            }
+            else if (TcpIpControl is not null && eventRecordPtr->EventHeader.ProviderId == s_tcpIpProviderId &&
+                     TryGetTcpIpControlKind(opcode, out TcpIpControlKind controlKind))
+            {
+                TcpIpControlEventInfo controlEvent = controlKind == TcpIpControlKind.Fail
+                    ? new TcpIpControlEventInfo
+                    {
+                        Timestamp = timestamp,
+                        Kind = controlKind,
+                        Opcode = opcode,
+                        FailureCode = GetRawProperty<uint>(eventRecordPtr, "FailureCode", cache),
+                    }
+                    : new TcpIpControlEventInfo
+                    {
+                        Timestamp = timestamp,
+                        Kind = controlKind,
+                        IsIPv6 = opcode >= 28,
+                        Opcode = opcode,
+                        ProcessId = GetRawProperty<uint>(eventRecordPtr, "PID", cache),
+                        SourcePort = BinaryPrimitives.ReverseEndianness(GetRawProperty<ushort>(eventRecordPtr, "sport", cache)),
+                        DestinationPort = BinaryPrimitives.ReverseEndianness(GetRawProperty<ushort>(eventRecordPtr, "dport", cache)),
+                    };
+                TcpIpControl(in controlEvent);
             }
         }
         //else if (eventRecordPtr->EventHeader.ProviderId == s_diskIoProviderId)
@@ -4848,6 +4937,49 @@ public sealed class EtlFileReader
         Usb!(in info);
     }
 
+    private unsafe void DispatchManifestEvent(DateTime timestamp, long rawTimestamp, EVENT_RECORD* eventRecordPtr)
+    {
+        ref readonly EVENT_HEADER header = ref eventRecordPtr->EventHeader;
+        var key = new SchemaKey(header.ProviderId, header.EventDescriptor.Id, header.EventDescriptor.Version, header.EventDescriptor.Opcode);
+        if (!_usbSchemaCache.TryGetValue(key, out UsbEventSchema? schema))
+        {
+            nint infoPtr = GetOrAddSchema((nint)eventRecordPtr, in header);
+            schema = infoPtr == 0 ? null : UsbEventSchema.Create(infoPtr);
+            _usbSchemaCache[key] = schema;
+        }
+
+        int pointerSize = (int)GetPointerSize(in header);
+        ReadOnlySpan<byte> payload = eventRecordPtr->UserData == 0
+            ? default
+            : new ReadOnlySpan<byte>((void*)eventRecordPtr->UserData, eventRecordPtr->UserDataLength);
+
+        _usbFields.Clear();
+        bool decoded = schema is not null && schema.Decode(payload, pointerSize, _usbFields);
+
+        ManifestEventInfo info = new()
+        {
+            Timestamp = timestamp,
+            RawTimestamp = rawTimestamp,
+            ProviderId = header.ProviderId,
+            ProcessId = header.ProcessId,
+            ThreadId = header.ThreadId,
+            EventId = header.EventDescriptor.Id,
+            Version = header.EventDescriptor.Version,
+            Opcode = header.EventDescriptor.Opcode,
+            Level = header.EventDescriptor.Level,
+            Task = header.EventDescriptor.Task,
+            Keyword = header.EventDescriptor.Keyword,
+            TaskName = schema?.TaskName ?? string.Empty,
+            OpcodeName = schema?.OpcodeName ?? string.Empty,
+            IsFullyDecoded = decoded,
+            Fields = _usbFields,
+            Payload = payload,
+        };
+
+        ManifestEvent!(in info);
+        _usbFields.Clear();
+    }
+
     private unsafe void DispatchDxgKrnlEvent(DateTime timestamp, long rawTimestamp, EVENT_RECORD* eventRecordPtr)
     {
         ref readonly EVENT_HEADER header = ref eventRecordPtr->EventHeader;
@@ -5304,6 +5436,20 @@ public sealed class EtlFileReader
             ResponseTimeMSec = _perfFrequency > 0 ? responseRaw * 1000.0 / _perfFrequency : null,
             IssuingThreadId = issuingThreadId == uint.MaxValue ? null : issuingThreadId,
         };
+    }
+
+    private static bool TryGetTcpIpControlKind(byte opcode, out TcpIpControlKind kind)
+    {
+        switch (opcode)
+        {
+            case 12 or 28: kind = TcpIpControlKind.Connect; return true;
+            case 13 or 29: kind = TcpIpControlKind.Disconnect; return true;
+            case 14 or 30: kind = TcpIpControlKind.Retransmit; return true;
+            case 15 or 31: kind = TcpIpControlKind.Accept; return true;
+            case 16 or 32: kind = TcpIpControlKind.Reconnect; return true;
+            case 17: kind = TcpIpControlKind.Fail; return true;
+            default: kind = default; return false;
+        }
     }
 
     private unsafe TcpIpTransferEventInfo ParseTcpIpTransferPayload(DateTime timestamp, byte opcode, EVENT_RECORD* eventRecordPtr, CachedSchema cache)
