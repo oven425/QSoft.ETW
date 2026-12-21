@@ -15,6 +15,9 @@ internal static class SelfTests
         var bins = new double[3];
         ReplayBuilder.AddSpan(bins, s0, s0 + 3 * T, s0 + T / 2, s0 + 2 * T + T / 4);
         Check("AddSpan splits across bins", Near(bins[0], 0.5) && Near(bins[1], 1) && Near(bins[2], 0.25));
+        var fineBins = new double[10];
+        ReplayBuilder.AddSpan(fineBins, s0, s0 + T, s0 + T / 4, s0 + T / 2, intervalTicks: T / 10);
+        Check("AddSpan supports 100 ms bins", Near(fineBins[2], 0.05) && Near(fineBins[3], 0.1) && Near(fineBins[4], 0.1));
 
         var merged = ReplayBuilder.MergeIntervals([(10, 20), (15, 30), (40, 50), (50, 55)]);
         Check("MergeIntervals unions overlaps", merged is [(10, 30), (40, 55)]);
@@ -140,6 +143,16 @@ internal static class SelfTests
         Check("Disk model and letter", m.Disks[0].Model == "Fast SSD" && m.Disks[0].Letters == "C:");
         Check("Virtualization from SystemConfig; no local topology for other machine",
             m.Meta.Hardware.Virtualization == true && !m.Meta.Hardware.LocalInfo && m.Meta.Hardware.L1Bytes is null);
+
+        ReplayModel fine = ReplayBuilder.Build(trace, 100);
+        ProcessModel fineA = fine.Processes.Single(p => p.Name == "a.exe");
+        Check("100 ms resolution records interval and sample count", fine.Meta.IntervalMs == 100 && fine.Meta.Seconds == 20);
+        Check("100 ms CPU bins preserve the one-second CPU averages",
+            Near(fine.System.Cpu.Take(10).Average(), 75) && Near(fine.System.Cpu.Skip(10).Average(), 100));
+        Check("100 ms process start is represented as a sample index", fine.Processes.Single(p => p.Name == "child.exe").StartSec == 15);
+        Check("100 ms disk and network values remain per-second rates",
+            fine.Disks[0].ReadBps[5] == 40960 && fine.System.NetSend[10] == 15000);
+
         LocalCpuTopology? topo = LocalCpuTopology.Query();
         Console.WriteLine($"  local topology: {topo}");
         Check("Local topology readable", topo is { Sockets: > 0, Cores: > 0, L1: > 0, L2: > 0 });

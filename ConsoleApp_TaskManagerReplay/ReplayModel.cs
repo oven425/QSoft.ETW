@@ -9,14 +9,16 @@ internal sealed record ReplayModel(
     List<SystemEventModel> SystemEvents);
 
 /// <summary>
-/// A system power/thermal/timer state change. Sec = replay second (clamped); Rundown = state snapshot taken when
-/// the provider was enabled/disabled rather than a change that happened at that time.
+/// A system power/thermal/timer state change. Sec = sample index (clamped); use ReplayMeta.IntervalMs to convert it
+/// to an offset. Rundown = state snapshot taken when the provider was enabled/disabled rather than a change at that time.
 /// </summary>
 internal sealed record SystemEventModel(int Sec, double OffsetSec, string Category, string Kind, int EventId, string Text, bool Rundown);
 
+/// <summary>Seconds is the number of samples; each sample covers IntervalMs milliseconds.</summary>
 internal sealed record ReplayMeta(
     string StartLocal,
     int Seconds,
+    int IntervalMs,
     double DurationSec,
     int Cores,
     string CpuName,
@@ -48,7 +50,7 @@ internal sealed record HardwareModel(
     string? Platform,
     bool LocalInfo);
 
-/// <summary>Per-second system series. CPU values are percentages; memory in bytes; rates in bytes/s.</summary>
+/// <summary>Per-sample system series. CPU values are percentages; memory in bytes; rates in bytes/s.</summary>
 internal sealed record SystemSeries(
     double[] Cpu,
     double[][] CoreCpu,
@@ -89,7 +91,7 @@ internal sealed record GpuAdapterModel(
     List<GpuEngineModel> Engines);
 
 /// <summary>
-/// One process instance (PID reuse creates a new instance). Per-second arrays are null when always zero.
+/// One process instance (PID reuse creates a new instance). Arrays are per sample and null when always zero.
 /// Cpu = % of whole machine; Ws/PrivateWs in KB; Disk*/Net* in bytes/s; Gpu = % (max engine, Task Manager style).
 /// </summary>
 internal sealed record ProcessModel(

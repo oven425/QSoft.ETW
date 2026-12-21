@@ -36,14 +36,21 @@ internal static class ReplayBuilder
         WriteIndented = true
     };
 
-    public static ReplayModel Build(ReplayTrace t)
+    public static ReplayModel Build(ReplayTrace t, int intervalMs = 1000)
     {
+        if (intervalMs <= 0)
+            throw new ArgumentOutOfRangeException(nameof(intervalMs), "The analysis interval must be positive.");
+        long intervalTicks = checked(intervalMs * TimeSpan.TicksPerMillisecond);
         long start = t.StartTicks;
         long end = Math.Max(t.EndTicks, start + 1);
-        int seconds = (int)((end - start + Tps - 1) / Tps);
+        long durationTicks = end - start;
+        long sampleCount = 1 + (durationTicks - 1) / intervalTicks;
+        if (sampleCount > 100_000)
+            throw new ArgumentOutOfRangeException(nameof(intervalMs), "The selected interval would create more than 100,000 samples.");
+        int seconds = (int)sampleCount;
         double[] width = new double[seconds];
         for (int k = 0; k < seconds; k++)
-            width[k] = Math.Min(Tps, end - (start + k * Tps)) / (double)Tps;
+            width[k] = Math.Min(intervalTicks, end - (start + k * intervalTicks)) / (double)Tps;
         List<string> notes = [];
 
         var procs = new ProcessTable(t.Processes, start, end);
@@ -61,7 +68,7 @@ internal static class ReplayBuilder
         var isr = new double[seconds];
         foreach (IntStamp i in t.Interrupts)
         {
-            AddSpan(i.IsDpc ? dpc : isr, start, end, i.Start, i.End);
+            AddSpan(i.IsDpc ? dpc : isr, start, end, i.Start, i.End, intervalTicks: intervalTicks);
         }
             
         var switchesByCore = t.Switches.GroupBy(s => (int)s.Core).ToDictionary(g => g.Key, g => g.OrderBy(s => s.Time).ToList());
@@ -90,8 +97,8 @@ internal static class ReplayBuilder
             {
                 inst = threads.Lookup(tid, a) is uint pid ? procs.Lookup(pid, a) : unknown;
                 inst.Cpu ??= new double[seconds];
-                AddSpan(inst.Cpu, start, end, a, b);
-                AddSpan(coreBusy[core], start, end, a, b);
+                AddSpan(inst.Cpu, start, end, a, b, intervalTicks: intervalTicks);
+                AddSpan(coreBusy[core], start, end, a, b, intervalTicks: intervalTicks);
             }
             while (j < ints.Count && ints[j].End <= a) j++;
             for (int k = j; k < ints.Count && ints[k].Start < b; k++)
@@ -99,9 +106,9 @@ internal static class ReplayBuilder
                 long oa = Math.Max(a, ints[k].Start), ob = Math.Min(b, ints[k].End);
                 if (ob <= oa) continue;
                 sysInterrupts.Cpu ??= new double[seconds];
-                AddSpan(sysInterrupts.Cpu, start, end, oa, ob);
-                if (inst is null) AddSpan(coreBusy[core], start, end, oa, ob);
-                else AddSpan(inst.Cpu!, start, end, oa, ob, -1);
+                AddSpan(sysInterrupts.Cpu, start, end, oa, ob, intervalTicks: intervalTicks);
+                if (inst is null) AddSpan(coreBusy[core], start, end, oa, ob, intervalTicks: intervalTicks);
+                else AddSpan(inst.Cpu!, start, end, oa, ob, -1, intervalTicks);
             }
         }
 
@@ -111,13 +118,13 @@ internal static class ReplayBuilder
         {
             ProcInst inst = procs.Lookup(pid, a);
             inst.ThreadDelta ??= new int[seconds + 1];
-            AddAlive(inst.ThreadDelta, start, seconds, a, b);
-            AddAliveTotal(threadCount, start, seconds, a, b);
+            AddAlive(inst.ThreadDelta, start, seconds, a, b, intervalTicks);
+            AddAliveTotal(threadCount, start, seconds, a, b, intervalTicks);
         }
         PrefixSum(threadCount);
         int[] processCount = new int[seconds];
         foreach (ProcInst p in procs.All.Where(p => !p.Synthetic))
-            AddAliveTotal(processCount, start, seconds, p.Start, p.End);
+            AddAliveTotal(processCount, start, seconds, p.Start, p.End, intervalTicks);
         PrefixSum(processCount);
 
         // Disk: bytes credited at completion; active time = union of [complete - response, complete].
@@ -130,7 +137,7 @@ internal static class ReplayBuilder
             int[] count = new int[seconds];
             foreach (DiskStamp d in group)
             {
-                int k = Bin(start, seconds, d.Time);
+                int k = Bin(start, seconds, d.Time, intervalTicks);
                 if (d.Kind == DiskIoKind.Read) read[k] += d.Bytes; else if (d.Kind == DiskIoKind.Write) write[k] += d.Bytes;
                 respSum[k] += d.ResponseMs; count[k]++;
                 uint? pid = d.IssuingTid is uint tid ? threads.Lookup(tid, d.Time) : null;
@@ -143,7 +150,7 @@ internal static class ReplayBuilder
                 }
             }
             foreach (var iv in MergeIntervals(group.Select(d => (d.Time - (long)(d.ResponseMs * TimeSpan.TicksPerMillisecond), d.Time))))
-                AddSpan(active, start, end, iv.Start, iv.End);
+                AddSpan(active, start, end, iv.Start, iv.End, intervalTicks: intervalTicks);
             disks.Add(new DiskModel((int)group.Key, PerSecond(read, width), PerSecond(write, width),
                 Percent(active, width), [.. respSum.Select((s, k) => count[k] > 0 ? Round(s / count[k], 2) : 0)], group.LongCount(),
                 cfg.DiskModels.GetValueOrDefault((int)group.Key), cfg.DiskLetters.GetValueOrDefault((int)group.Key)));
@@ -153,7 +160,7 @@ internal static class ReplayBuilder
         long[] netSend = new long[seconds], netRecv = new long[seconds];
         foreach (NetStamp n in t.Net)
         {
-            int k = Bin(start, seconds, n.Time);
+            int k = Bin(start, seconds, n.Time, intervalTicks);
             (n.Send ? netSend : netRecv)[k] += n.Bytes;
             ProcInst inst = procs.Lookup(n.Pid, n.Time);
             long[] arr = n.Send ? (inst.NetSend ??= new long[seconds]) : (inst.NetRecv ??= new long[seconds]);
@@ -173,7 +180,7 @@ internal static class ReplayBuilder
             if (totalPages > 0) memInUse = new long[seconds];
             for (int k = 0; k < seconds; k++)
             {
-                MemStamp m = mem[LatestIndex(mem, x => x.Time, Sample(start, k))];
+                MemStamp m = mem[LatestIndex(mem, x => x.Time, Sample(start, k, intervalTicks))];
                 long availablePages = m.Zero + m.Free + m.Standby;
                 if (memInUse is not null) memInUse[k] = Math.Max(0, totalPages - availablePages) * PageSize;
                 memAvail[k] = availablePages * PageSize;
@@ -201,14 +208,14 @@ internal static class ReplayBuilder
             var mapped = new Dictionary<int, List<(ProcInst Inst, long Ws, long Priv)>>();
             for (int k = 0; k < seconds; k++)
             {
-                int idx = LatestIndex(ws, x => x.Time, Sample(start, k));
+                int idx = LatestIndex(ws, x => x.Time, Sample(start, k, intervalTicks));
                 if (!mapped.TryGetValue(idx, out var entries))
                 {
                     entries = [.. ws[idx].Entries.Select(e => (procs.Lookup(e.ProcessId, ws[idx].Time),
                         e.WorkingSetPageCount * PageSize / 1024, e.PrivateWorkingSetPageCount * PageSize / 1024))];
                     mapped[idx] = entries;
                 }
-                long sample = Sample(start, k);
+                long sample = Sample(start, k, intervalTicks);
                 foreach (var (inst, w, priv) in entries)
                 {
                     if (sample < inst.Start || sample >= inst.End) continue;
@@ -223,7 +230,7 @@ internal static class ReplayBuilder
         var gpus = new List<GpuAdapterModel>();
         var engineNames = new List<string>();
         if (t.Gpu is { } gpu && gpu.Nodes.Count > 0)
-            BuildGpu(gpu, start, end, seconds, width, procs, gpus, engineNames);
+            BuildGpu(gpu, start, end, seconds, width, intervalTicks, procs, gpus, engineNames);
         else notes.Add("沒有 DxgKrnl GPU 節點資料。");
 
         // Assemble.
@@ -252,10 +259,10 @@ internal static class ReplayBuilder
             {
                 long a = Math.Max(start, f.Time - f.DurUs * (Tps / 1_000_000)), b = Math.Min(end, f.Time);
                 if (b <= a) continue;
-                for (int k = Bin(start, seconds, a); k <= Bin(start, seconds, b - 1); k++)
+                for (int k = Bin(start, seconds, a, intervalTicks); k <= Bin(start, seconds, b - 1, intervalTicks); k++)
                 {
-                    long bs = start + k * Tps;
-                    double ov = Math.Min(b, bs + Tps) - Math.Max(a, bs);
+                    long bs = start + k * intervalTicks;
+                    double ov = Math.Min(b, bs + intervalTicks) - Math.Max(a, bs);
                     if (ov <= 0) continue;
                     sum[k] += ov * f.Pct; weight[k] += ov;
                 }
@@ -301,8 +308,8 @@ internal static class ReplayBuilder
                     }
                 }
             }
-            int? startSec = p.Start <= start ? null : Bin(start, seconds, p.Start);
-            int? endSec = p.End >= end ? null : Bin(start, seconds, p.End);
+            int? startSec = p.Start <= start ? null : Bin(start, seconds, p.Start, intervalTicks);
+            int? endSec = p.End >= end ? null : Bin(start, seconds, p.End, intervalTicks);
             ProcInst? parent = p.Synthetic ? null : procs.Lookup(p.ParentPid, Math.Max(p.Start, start), create: false);
             models.Add(new ProcessModel(
                 p.Id, p.Synthetic ? -1 - (uint.MaxValue - p.Pid) : p.Pid, p.ParentPid,
@@ -332,10 +339,10 @@ internal static class ReplayBuilder
         if (handleTotal is not null) notes.Add("控制代碼只有擷取結束時的 rundown 有實際值(處理程序結束事件回報 0),因此只顯示結束時的數量。");
         var hardware = new HardwareModel(baseMHz, t.Cores, topo?.Sockets, topo?.Cores, cfg.HypervisorEnabled,
             topo?.L1, topo?.L2, topo?.L3, t.BootTime?.ToLocalTime().ToString("yyyy-MM-ddTHH:mm:ss"), handleTotal, cfg.Platform, local);
-        List<SystemEventModel> systemEvents = BuildSystemEvents(t.Power, start, seconds, notes);
+        List<SystemEventModel> systemEvents = BuildSystemEvents(t.Power, start, seconds, notes, intervalTicks);
 
         var meta = new ReplayMeta(
-            t.StartLocal.ToString("yyyy-MM-ddTHH:mm:ss.fff"), seconds, Round((end - start) / (double)Tps, 3), t.Cores,
+            t.StartLocal.ToString("yyyy-MM-ddTHH:mm:ss.fff"), seconds, intervalMs, Round((end - start) / (double)Tps, 3), t.Cores,
             cfg.CpuName ?? CpuName(), machine, t.TotalMemoryBytes, t.EventsLost, t.BuffersLost, engineNames,
             new Dictionary<string, long>
             {
@@ -353,7 +360,8 @@ internal static class ReplayBuilder
         return new ReplayModel(meta, system, disks, gpus, models, systemEvents);
     }
 
-    internal static List<SystemEventModel> BuildSystemEvents(IReadOnlyList<SystemPowerEventInfo> power, long start, int seconds, List<string> notes)
+    internal static List<SystemEventModel> BuildSystemEvents(IReadOnlyList<SystemPowerEventInfo> power, long start, int seconds,
+        List<string> notes, long intervalTicks = Tps)
     {
         var result = new List<SystemEventModel>(power.Count);
         // Old captures (before the event-ID filter) can carry ~7,000/s Kernel-Power 557 and ~65/s 95 events.
@@ -368,7 +376,7 @@ internal static class ReplayBuilder
             long ticks = e.Timestamp.Ticks;
             bool rundown = e.Kind is SystemPowerEventKind.TimerResolutionRundown or SystemPowerEventKind.TimerResolutionRequestRundown
                 or SystemPowerEventKind.AcpiDeviceCoolingRundown;
-            result.Add(new SystemEventModel(Bin(start, seconds, ticks), Round((ticks - start) / (double)Tps, 3),
+            result.Add(new SystemEventModel(Bin(start, seconds, ticks, intervalTicks), Round((ticks - start) / (double)Tps, 3),
                 e.Category.ToString(), e.Kind.ToString(), e.EventId, SystemPowerEvents.Describe(e), rundown));
         }
 
@@ -399,7 +407,7 @@ internal static class ReplayBuilder
 
     internal const int MaxTimerChangeEvents = 200;
 
-    private static void BuildGpu(IGpuDataSource gpu, long start, long end, int seconds, double[] width,
+    private static void BuildGpu(IGpuDataSource gpu, long start, long end, int seconds, double[] width, long intervalTicks,
         ProcessTable procs, List<GpuAdapterModel> gpus, List<string> engineNames)
     {
         var engineIndex = new Dictionary<(int Adapter, uint Node), int>();
@@ -423,13 +431,13 @@ internal static class ReplayBuilder
             if (!engineIndex.TryGetValue(g.Key, out int ei)) continue;
             var busy = new double[seconds];
             foreach (var iv in MergeIntervals(g.Select(e => (e.SubmitTime.Ticks, (e.CompleteTime ?? new DateTime(end)).Ticks))))
-                AddSpan(busy, start, end, iv.Start, iv.End);
+                AddSpan(busy, start, end, iv.Start, iv.End, intervalTicks: intervalTicks);
             engineBusy[ei] = busy;
             foreach (var pg in g.Where(e => e.ProcessId is not null).GroupBy(e => procs.Lookup(e.ProcessId!.Value, e.SubmitTime.Ticks)))
             {
                 var pbusy = new double[seconds];
                 foreach (var iv in MergeIntervals(pg.Select(e => (e.SubmitTime.Ticks, (e.CompleteTime ?? new DateTime(end)).Ticks))))
-                    AddSpan(pbusy, start, end, iv.Start, iv.End);
+                    AddSpan(pbusy, start, end, iv.Start, iv.End, intervalTicks: intervalTicks);
                 (pg.Key.GpuEngines ??= [])[ei] = pbusy;
             }
         }
@@ -450,7 +458,7 @@ internal static class ReplayBuilder
         int ci = 0, ri = 0;
         for (int k = 0; k < seconds; k++)
         {
-            long sample = Sample(start, k);
+            long sample = Sample(start, k, intervalTicks);
             for (; ci < changes.Count && changes[ci].Timestamp.Ticks <= sample; ci++)
             {
                 var c = changes[ci];
@@ -489,24 +497,25 @@ internal static class ReplayBuilder
 
     // ---------- helpers ----------
 
-    internal static int Bin(long start, int seconds, long t) => (int)Math.Clamp((t - start) / Tps, 0, seconds - 1);
+    internal static int Bin(long start, int seconds, long t, long intervalTicks = Tps) =>
+        (int)Math.Clamp((t - start) / intervalTicks, 0, seconds - 1);
 
-    /// <summary>Sample time of second k = last tick of that second.</summary>
-    internal static long Sample(long start, int k) => start + (k + 1) * Tps - 1;
+    /// <summary>Sample time of bucket k = last tick of that bucket.</summary>
+    internal static long Sample(long start, int k, long intervalTicks = Tps) => start + (k + 1) * intervalTicks - 1;
 
-    /// <summary>Adds the overlap (in seconds) of [a,b) with each one-second bin.</summary>
-    internal static void AddSpan(double[] bins, long start, long end, long a, long b, double sign = 1)
+    /// <summary>Adds the overlap (in seconds) of [a,b) with each time bucket.</summary>
+    internal static void AddSpan(double[] bins, long start, long end, long a, long b, double sign = 1, long intervalTicks = Tps)
     {
         a = Math.Max(a, start); 
         b = Math.Min(b, end);
         if (b <= a) 
             return;
-        var first = (int)((a - start) / Tps);
-        var last = (int)Math.Min(bins.Length - 1, (b - 1 - start) / Tps);
+        var first = (int)((a - start) / intervalTicks);
+        var last = (int)Math.Min(bins.Length - 1, (b - 1 - start) / intervalTicks);
         for (int k = first; k <= last; k++)
         {
-            long bs = start + k * Tps;
-            long ov = Math.Min(b, bs + Tps) - Math.Max(a, bs);
+            long bs = start + k * intervalTicks;
+            long ov = Math.Min(b, bs + intervalTicks) - Math.Max(a, bs);
             if (ov > 0) bins[k] += sign * ov / (double)Tps;
         }
     }
@@ -524,24 +533,24 @@ internal static class ReplayBuilder
     }
 
     /// <summary>First second whose sample time is at or after t.</summary>
-    private static int FirstSampleAtOrAfter(long start, long t)
+    private static int FirstSampleAtOrAfter(long start, long t, long intervalTicks)
     {
         if (t <= start) return 0;
         long d = t - start + 1;
-        return (int)Math.Min(int.MaxValue, (d + Tps - 1) / Tps - 1);
+        return (int)Math.Min(int.MaxValue, (d + intervalTicks - 1) / intervalTicks - 1);
     }
 
-    private static void AddAlive(int[] delta, long start, int seconds, long a, long b)
+    private static void AddAlive(int[] delta, long start, int seconds, long a, long b, long intervalTicks)
     {
-        int ks = FirstSampleAtOrAfter(start, a), ke = b == long.MaxValue ? seconds : FirstSampleAtOrAfter(start, b);
+        int ks = FirstSampleAtOrAfter(start, a, intervalTicks), ke = b == long.MaxValue ? seconds : FirstSampleAtOrAfter(start, b, intervalTicks);
         if (ks >= seconds || ke <= ks) return;
         delta[ks]++;
         if (ke < delta.Length) delta[ke]--;
     }
 
-    private static void AddAliveTotal(int[] counts, long start, int seconds, long a, long b)
+    private static void AddAliveTotal(int[] counts, long start, int seconds, long a, long b, long intervalTicks)
     {
-        int ks = FirstSampleAtOrAfter(start, a), ke = b == long.MaxValue ? seconds : FirstSampleAtOrAfter(start, b);
+        int ks = FirstSampleAtOrAfter(start, a, intervalTicks), ke = b == long.MaxValue ? seconds : FirstSampleAtOrAfter(start, b, intervalTicks);
         if (ks >= seconds || ke <= ks) return;
         counts[ks]++;
         if (ke < seconds) counts[ke]--;

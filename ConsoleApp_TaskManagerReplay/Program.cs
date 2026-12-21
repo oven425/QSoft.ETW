@@ -20,8 +20,9 @@ try
     }
     if (args is ["--help"] or ["-h"])
     {
-        Console.WriteLine("TaskManagerReplay [--seconds N] [--output DIR] | --analyze FILE.etl [--output DIR] | --probe FILE.etl | --self-test");
+        Console.WriteLine("TaskManagerReplay [--seconds N] [--output DIR] | --analyze FILE.etl [--output DIR] [--analysis-intervals-ms LIST] | --probe FILE.etl | --self-test");
         Console.WriteLine("Default: capture 300 seconds (Administrator required), then write replay.json and taskmanager-replay.html.");
+        Console.WriteLine("Analysis intervals example: --analysis-intervals-ms 100,1000,10000 (writes analysis-<interval>ms.json; 1000 ms is replay.json).");
         return 0;
     }
     if (args is ["--probe", var probePath])
@@ -34,11 +35,23 @@ try
     string? input = null;
     int seconds = 300;
     string output = Path.Combine(Environment.CurrentDirectory, "replay-results", DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+    List<int>? analysisIntervalsMs = null;
     for (int i = 0; i < args.Length; i++)
     {
         if (args[i] == "--analyze" && i + 1 < args.Length) input = Path.GetFullPath(args[++i]);
         else if (args[i] == "--output" && i + 1 < args.Length) output = Path.GetFullPath(args[++i]);
         else if (args[i] == "--seconds" && i + 1 < args.Length && int.TryParse(args[++i], out int s) && s > 0) seconds = s;
+        else if (args[i] == "--analysis-intervals-ms" && i + 1 < args.Length)
+        {
+            string value = args[++i];
+            string[] parts = value.Split(',', StringSplitOptions.TrimEntries);
+            int[] intervals = parts
+                .Select(x => int.TryParse(x, out int ms) ? ms : 0).ToArray();
+            if (parts.Length == 0 || parts.Length > 8 || parts.Any(string.IsNullOrWhiteSpace)
+                || intervals.Any(ms => ms <= 0 || ms > 60_000) || intervals.Distinct().Count() != intervals.Length)
+                throw new ArgumentException("Specify up to 8 unique analysis intervals from 1 to 60000 ms.");
+            analysisIntervalsMs = [.. intervals];
+        }
         else throw new ArgumentException($"Unknown or incomplete option: {args[i]}. Use --help.");
     }
     Directory.CreateDirectory(output);
@@ -107,6 +120,17 @@ try
         File.WriteAllText(htmlPath, template.Replace("/*__REPLAY_DATA__*/null", json.Replace("</", "<\\/")), new UTF8Encoding(false));
         Console.WriteLine($"JSON: {jsonPath}");
         Console.WriteLine($"HTML: {htmlPath}");
+        if (analysisIntervalsMs is not null)
+        {
+            foreach (int intervalMs in analysisIntervalsMs.Where(ms => ms != 1000))
+            {
+                watch.Restart();
+                ReplayModel analysis = ReplayBuilder.Build(trace, intervalMs);
+                string analysisPath = Path.Combine(output, $"analysis-{intervalMs}ms.json");
+                File.WriteAllText(analysisPath, JsonSerializer.Serialize(analysis, ReplayBuilder.JsonOptions), new UTF8Encoding(false));
+                Console.WriteLine($"Analysis ({intervalMs} ms): {analysisPath} ({watch.Elapsed.TotalSeconds:F1} s)");
+            }
+        }
         return 0;
     }
     finally { Console.CancelKeyPress -= handler; }
