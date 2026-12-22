@@ -68,10 +68,89 @@ internal sealed partial class Analyzer
         RuleWakeStorms(findings, healthy);
         RuleWmi(findings, healthy);
         MergeCpuSpike(findings);
+        MergeCausalChains(findings);
         RuleQuality(findings);
     }
 
     private static bool Overlaps(TimeWindow a, TimeWindow b) => a.StartSec <= b.EndSec + 0.5 && b.StartSec <= a.EndSec + 0.5;
+    internal static double RetransmitPerSendEvent(int retransmits, int sends) =>
+        sends <= 0 ? 0 : retransmits / (double)sends;
+
+    internal static double ActiveSeconds(IEnumerable<IEnumerable<long>> activationGroups, long traceStart, long traceEnd)
+    {
+        List<(long Start, long End)> intervals = [];
+        foreach (IEnumerable<long> activation in activationGroups)
+        {
+            long[] times = activation.OrderBy(t => t).ToArray();
+            if (times.Length == 0) continue;
+            intervals.Add((Math.Max(traceStart, times[0]), Math.Min(traceEnd, times[^1])));
+        }
+        intervals = intervals.Where(i => i.End > i.Start).OrderBy(i => i.Start).ToList();
+        long union = 0;
+        long start = long.MinValue, end = long.MinValue;
+        foreach (var (s, e) in intervals)
+        {
+            if (start == long.MinValue) { start = s; end = e; }
+            else if (s <= end) end = Math.Max(end, e);
+            else { union += end - start; start = s; end = e; }
+        }
+        if (start != long.MinValue) union += end - start;
+        return union <= 0 ? 0 : union / (double)TimeSpan.TicksPerSecond;
+    }
+
+    private static bool MostWindowsOverlap(Finding finding, Finding root)
+    {
+        if (finding.Windows.Count == 0 || root.Windows.Count == 0) return false;
+        int overlap = finding.Windows.Count(w => root.Windows.Any(r => Overlaps(w, r)));
+        return overlap * 2 >= finding.Windows.Count;
+    }
+
+    private static void MergeFinding(Finding root, Finding finding)
+    {
+        if ((int)finding.Severity > (int)root.Severity) root.Severity = finding.Severity;
+        root.Score += finding.Score;
+        root.Evidence.Add($"因果鏈合併:{finding.Title}");
+        root.Evidence.AddRange(finding.Evidence.Take(4).Select(e => "  " + e));
+        foreach (Party culprit in finding.Culprits)
+            if (!root.Culprits.Any(c => c.Name == culprit.Name && c.Kind == culprit.Kind))
+                root.Culprits.Add(culprit with { Note = $"{culprit.Note}(來自:{finding.Title})".TrimStart() });
+        foreach (Party victim in finding.Victims)
+            if (!root.Victims.Any(v => v.Name == victim.Name && v.Kind == victim.Kind))
+                root.Victims.Add(victim);
+    }
+
+    private static void MergeCausalChains(List<Finding> findings)
+    {
+        Finding? dpc = findings.FirstOrDefault(f => f.Id == "dpc-isr");
+        if (dpc is not null)
+        {
+            foreach (Finding rt in findings.Where(f => f.Id.StartsWith("rt-", StringComparison.Ordinal)
+                         && f.Resource.Contains("DPC/ISR", StringComparison.Ordinal)
+                         && (dpc.Windows.Count == 0 || MostWindowsOverlap(f, dpc))).ToList())
+            {
+                MergeFinding(dpc, rt);
+                findings.Remove(rt);
+            }
+            foreach (Finding audio in findings.Where(f => f.Id == "audio-engine" && MostWindowsOverlap(f, dpc)).ToList())
+            {
+                MergeFinding(dpc, audio);
+                findings.Remove(audio);
+            }
+            if (findings.Contains(dpc) && dpc.Severity >= Severity.High)
+                dpc.Title = dpc.Title.Contains("連帶音訊斷續")
+                    ? dpc.Title
+                    : dpc.Title + (dpc.Victims.Any(v => v.Name.Contains("audio", StringComparison.OrdinalIgnoreCase) || v.Name.Contains("audiodg", StringComparison.OrdinalIgnoreCase))
+                        ? "、連帶音訊斷續" : "");
+        }
+
+        Finding? rtAudio = findings.FirstOrDefault(f => f.Id.StartsWith("rt-", StringComparison.Ordinal) && f.Symptom.Contains("斷"));
+        Finding? audioEngine = findings.FirstOrDefault(f => f.Id == "audio-engine");
+        if (rtAudio is not null && audioEngine is not null && MostWindowsOverlap(rtAudio, audioEngine))
+        {
+            MergeFinding(rtAudio, audioEngine);
+            findings.Remove(audioEngine);
+        }
+    }
 
     /// <summary>
     /// 同一次 CPU 尖峰常同時觸發「CPU 飽和」、「程式啟動衝擊」與「即時逾時(原因=CPU)」三個發現,
@@ -115,7 +194,12 @@ internal sealed partial class Analyzer
         {
             var misses = group.SelectMany(p => p.Misses).OrderBy(m => m.Start).ToList();
             bool audio = group.Any(p => p.AudioLike);
-            double perMin = misses.Count / (_dur / 60);
+            double activeSeconds = ActiveSeconds(group.Select(p => p.ActivationTimes), _m.Start, _m.End);
+            if (activeSeconds <= 0)
+                activeSeconds = misses.Min(m => m.Start) == misses.Max(m => m.End)
+                    ? _dur
+                    : Math.Max(1, (misses.Max(m => m.End) - misses.Min(m => m.Start)) / (double)TimeSpan.TicksPerSecond);
+            double perMin = misses.Count / Math.Max(activeSeconds, 1) * 60;
             Severity sev = audio
                 ? (misses.Count >= 10 || perMin >= 3 ? Severity.Critical : misses.Count >= 2 ? Severity.High : Severity.Medium)
                 : (perMin >= 5 ? Severity.High : Severity.Medium);
@@ -134,7 +218,7 @@ internal sealed partial class Analyzer
                 ConfidenceReason = _m.HasReady ? "TSA:每次逾時都拆解出等待/排程/中斷狀態" : "未開 DISPATCHER:只能用時間窗關聯推論原因",
                 Method = "RED(Errors=逾時) + TSA + 時間窗關聯",
                 Summary = $"偵測到 {group.Count()} 條週期執行緒(週期約 {group.First().PeriodMs:F1} ms),共 {misses.Count} 次超過期限({perMin:F1} 次/分)。" +
-                          $"主要原因:{string.Join("、", causes.Take(3).Select(c => $"{c.Key} {c.Count()} 次"))}。",
+                          $"活躍期間約 {activeSeconds:F1} 秒;主要原因:{string.Join("、", causes.Take(3).Select(c => $"{c.Key} {c.Count()} 次"))}。",
                 Recommendation = causes[0].Key switch
                 {
                     "DPC/ISR 過長" => "更新或停用列出的驅動程式(網路/儲存/ACPI 常見);用 LatencyMon 交叉確認。",
@@ -168,7 +252,8 @@ internal sealed partial class Analyzer
         foreach (FrameStream f in _frames)
         {
             if (f.Hitches.Count == 0) { healthy.Add(new($"畫面:{f.Label}", $"{1000 / f.MedianMs:F0} fps,無卡頓")); continue; }
-            double perMin = f.Hitches.Count / (_dur / 60);
+            double activeSeconds = Math.Max(1, (f.LastFrameTicks - f.FirstFrameTicks) / (double)TimeSpan.TicksPerSecond);
+            double perMin = f.Hitches.Count / activeSeconds * 60;
             bool dwm = f.Label.StartsWith("dwm.exe", StringComparison.OrdinalIgnoreCase);
             Finding x = new()
             {
@@ -182,7 +267,7 @@ internal sealed partial class Analyzer
                 Confidence = Confidence.Medium,
                 ConfidenceReason = "以 Present 間隔偵測症狀,原因以時間窗關聯推論",
                 Method = "RED(Duration=Present 間隔) + 時間窗關聯",
-                Summary = $"正常約 {1000 / f.MedianMs:F0} fps(P50 {Stats.Ms(f.MedianMs)}),有 {f.Hitches.Count} 次間隔超過 {Math.Max(f.MedianMs * 2, f.MedianMs + 8):F0} ms,最長 {Stats.Ms(f.Hitches.Max(h => h.Ms))}。",
+                Summary = $"正常約 {1000 / f.MedianMs:F0} fps(P50 {Stats.Ms(f.MedianMs)}),有 {f.Hitches.Count} 次間隔超過 {Math.Max(f.MedianMs * 2, f.MedianMs + 8):F0} ms,最長 {Stats.Ms(f.Hitches.Max(h => h.Ms))};串流活躍約 {activeSeconds:F1} 秒。",
                 Recommendation = "對照下方時間窗的 CPU/DPC/GPU 壓力;若 GPU 引擎接近滿載,降低畫質或關閉其他 GPU 工作。",
             };
             foreach (var h in f.Hitches.OrderByDescending(h => h.Ms).Take(6))
@@ -207,6 +292,10 @@ internal sealed partial class Analyzer
     {
         if (_t.Switches.Count == 0) return;
         var windows = Windows(b => _m.CpuSome[b] >= 0.5 && _cpuUtil[b] >= 0.85);
+        bool singleCoreSaturated = _m.CoreBusyTicks.Any(t => t / (double)(_m.End - _m.Start) >= 0.85)
+            && _m.CpuSome.Max() >= 0.2;
+        if (singleCoreSaturated && windows.Count == 0)
+            windows = Windows(b => _m.InterruptMaxCore[b] < 0.95 && _m.CpuSome[b] >= 0.2);
         double badSec = windows.Sum(w => w.To - w.From + 1) * _m.BinTicks / (double)TimeSpan.TicksPerSecond;
         double some = _m.CpuSome.Average();
         if (badSec < 1 && some < 0.2)
@@ -272,7 +361,7 @@ internal sealed partial class Analyzer
                 Summary = $"執行緒被喚醒後等了 ≥ 2 ms 才執行,但當時接手的核心是閒置的,共 {idleDelays.Count} 次(最長 {Stats.Ms(idleDelays.Max(r => Stats.TicksToMs(r.End - r.Start)))})。",
                 Recommendation = "切換到「最佳效能」電源模式比較;檢查 BIOS C-state 與電源計畫的核心停駐設定。",
             };
-            foreach (var g in idleDelays.GroupBy(r => _m.Threads[r.Tid].Pid).OrderByDescending(g => g.Count()).Take(5))
+            foreach (var g in idleDelays.GroupBy(r => _m.ThreadAt(r.Tid, r.Start)?.Pid ?? uint.MaxValue).Where(g => g.Key != uint.MaxValue).OrderByDescending(g => g.Count()).Take(5))
                 f.Victims.Add(new(P(g.Key), "行程", g.Count(), "次"));
             findings.Add(f);
         }
@@ -345,9 +434,10 @@ internal sealed partial class Analyzer
         if (_t.Memory.Count > 0 && _t.Metadata.UsableMemorySizeBytes > 0)
             availMin = _t.Memory.Min(m => m.AvailablePages) / (_t.Metadata.UsableMemorySizeBytes / 4096.0);
         bool lowMem = !double.IsNaN(availMin) && availMin < 0.1;
-        if (some < 0.02 && peak < 0.3 && faultRate < 50 && !lowMem)
+        if (some < 0.02 && peak < 0.3 && !lowMem)
         {
-            healthy.Add(new("記憶體", $"分頁停頓 {Stats.Pct(some)},hard fault {faultRate:F1}/s" + (double.IsNaN(availMin) ? "" : $",可用最低 {Stats.Pct(availMin)}")));
+            if (_t.MemoryMonitoringEnabled || _t.Memory.Count > 0 || _t.HardFaults.Count > 0)
+                healthy.Add(new("記憶體", $"分頁停頓 {Stats.Pct(some)},hard fault {faultRate:F1}/s" + (double.IsNaN(availMin) ? "" : $",可用最低 {Stats.Pct(availMin)}")));
             return;
         }
         Finding f = new()
@@ -391,7 +481,7 @@ internal sealed partial class Analyzer
             Title = $"磁碟延遲偏高:P95 {Stats.Ms(p95)}、P99 {Stats.Ms(p99)}",
             Symptom = "開啟檔案/程式緩慢、短暫凍結",
             Resource = "磁碟",
-            Mechanism = busy.Count > 0 ? "佇列飽和" : "單次 I/O 回應慢",
+            Mechanism = busy.Count > 0 ? "裝置忙碌/並行度飽和" : "單次 I/O 回應慢",
             Confidence = Confidence.High,
             ConfidenceReason = "DiskIo 完成事件的回應時間",
             Method = "USE(Saturation) + RED(Duration)",
@@ -431,8 +521,8 @@ internal sealed partial class Analyzer
                 Symptom = "程式反應慢但 CPU 不高",
                 Resource = "核心鎖(軟體資源)",
                 Mechanism = "多執行緒爭用同一鎖,持有者釋放才喚醒",
-                Confidence = _m.HasReady ? Confidence.High : Confidence.Medium,
-                ConfidenceReason = _m.HasReady ? "TSA + ReadyThread 喚醒者即鎖釋放者" : "只有 wait reason,無法回推持有者",
+                Confidence = Confidence.Medium,
+                ConfidenceReason = "TSA 偵測鎖等待;ReadyThread 喚醒者是近似持有者,未直接驗證 lock owner",
                 Method = "TSA(Lock 狀態)+ 喚醒鏈",
                 Summary = $"整段追蹤共等鎖 {Stats.Ms(ms)}。",
                 Recommendation = "若持有者為其他行程(如防毒、檔案系統過濾驅動),檢查其活動;同行程則是程式本身的鎖設計。",
@@ -462,7 +552,7 @@ internal sealed partial class Analyzer
                 .FirstOrDefault(m => m is not null && !m.Equals("ntoskrnl.exe", StringComparison.OrdinalIgnoreCase)
                     && !m.Equals("ntdll.dll", StringComparison.OrdinalIgnoreCase));
             if (module is null) continue;
-            uint victim = _m.Threads.TryGetValue(w.Tid, out var st) ? st.Pid : 0;
+            uint victim = _m.ThreadAt(w.Tid, w.Start)?.Pid ?? 0;
             if (!result.TryGetValue(victim, out var map)) result[victim] = map = [];
             map[module] = map.GetValueOrDefault(module) + 1;
         }

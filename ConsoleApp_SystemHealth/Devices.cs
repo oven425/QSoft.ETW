@@ -65,17 +65,18 @@ internal sealed partial class Analyzer
 
     private string UiTsaContext(DeviceEventRec e, double delayMs)
     {
-        if (e.Tid == 0 || !_m.Threads.TryGetValue(e.Tid, out ThreadStats? thread) || (e.Pid != 0 && thread.Pid != e.Pid))
+        if (e.Tid == 0 || _m.ThreadAt(e.Tid, e.Time) is not { } thread || (e.Pid != 0 && thread.Pid != e.Pid))
             return "Win32k 事件未對應到核心排程執行緒;只有 UI 延遲量測,無法做 TSA 歸因";
 
         long to = e.Time;
         long from = Math.Max(_m.Start, to - (long)(delayMs * TimeSpan.TicksPerMillisecond));
         if (to <= from) return "事件延遲區間超出追蹤範圍";
 
-        long running = _m.Slices.Where(s => s.Tid == e.Tid).Sum(s => SpanOverlap(s.Start, s.End, from, to));
-        var runnable = _m.Runnable.Where(s => s.Tid == e.Tid)
+        ThreadIdentity identity = thread.Identity;
+        long running = _m.Slices.Where(s => s.Identity == identity).Sum(s => SpanOverlap(s.Start, s.End, from, to));
+        var runnable = _m.Runnable.Where(s => s.Identity == identity)
             .Select(s => (Span: s, Ticks: SpanOverlap(s.Start, s.End, from, to))).Where(x => x.Ticks > 0).ToList();
-        var waits = _m.ResourceWaits.Where(w => w.Tid == e.Tid)
+        var waits = _m.ResourceWaits.Where(w => w.Identity == identity)
             .Select(w => (Span: w, Ticks: SpanOverlap(w.Start, w.End, from, to))).Where(x => x.Ticks > 0).ToList();
 
         List<string> states = [];
@@ -328,7 +329,7 @@ internal sealed partial class Analyzer
         if (_t.Net.Count == 0 && _t.NetControl.Count == 0) return;
         var retrans = _t.NetControl.Where(n => n.Kind == TcpIpControlKind.Retransmit).ToList();
         int sends = _t.Net.Count(n => n.Send);
-        double ratio = sends == 0 ? 0 : retrans.Count / (double)sends;
+        double ratio = Analyzer.RetransmitPerSendEvent(retrans.Count, sends);
         int connects = _t.NetControl.Count(n => n.Kind == TcpIpControlKind.Connect);
         var retry = _t.NetControl.Where(n => n.Kind == TcpIpControlKind.Reconnect).ToList();
         var fails = _t.NetControl.Where(n => n.Kind == TcpIpControlKind.Fail).ToList();
@@ -336,7 +337,7 @@ internal sealed partial class Analyzer
         bool badConnect = (retry.Count >= 30 && retry.Count >= connects * 0.3) || fails.Count >= 30;
         if (!badRetrans && !badConnect)
         {
-            healthy.Add(new("網路連線", $"TCP 重傳 {retrans.Count} 次({Stats.Pct(ratio)} 的送出),連線 {connects} 次、重試 {retry.Count} 次"));
+            healthy.Add(new("網路連線", $"TCP 重傳 {retrans.Count} 次({Stats.Pct(ratio)} 每送出事件),連線 {connects} 次、重試 {retry.Count} 次"));
             return;
         }
         if (badRetrans)
@@ -348,14 +349,14 @@ internal sealed partial class Analyzer
                 Id = "net-retransmit",
                 Severity = ratio >= 0.05 ? Severity.High : Severity.Medium,
                 Score = ratio * 1000 + retrans.Count / 10.0,
-                Title = $"TCP 重傳率 {Stats.Pct(ratio)}:{retrans.Count} 次({retrans.Count / _dur:F1}/s)",
+                Title = $"TCP 重傳(代理比率) {Stats.Pct(ratio)}:{retrans.Count} 次/{sends} 送出事件",
                 Symptom = "網頁/串流卡頓、視訊會議斷續、下載變慢",
                 Resource = "網路",
                 Mechanism = "封包遺失或延遲(Wi-Fi 訊號、壅塞、遠端伺服器)",
                 Confidence = Confidence.High,
-                ConfidenceReason = "Kernel TcpIp 重傳事件 ÷ 送出事件",
+                ConfidenceReason = "Kernel TcpIp 重傳事件 ÷ 送出事件(代理比率,非精確封包遺失率)",
                 Method = "USE(Errors=重傳)",
-                Summary = "健康的有線網路重傳率通常 < 1%;持續 > 2% 代表網路品質不佳。",
+                Summary = "目前分母是送出事件數,不是 segment/封包總數;>2% 為自訂代理門檻,不宣稱精確遺失率。",
                 Recommendation = "比較有線與 Wi-Fi;檢查 Wi-Fi 訊號與頻段;若集中在單一遠端連接埠則可能是對方伺服器問題。",
             };
             foreach (var g in retrans.GroupBy(r => r.Pid).OrderByDescending(g => g.Count()).Take(5))
@@ -395,7 +396,8 @@ internal sealed partial class Analyzer
         var drops = wlan.Where(e => e.EventId is 8002 or 8003 or 8004).ToList();
         if (drops.Count == 0)
         {
-            if (wlan.Count > 0 || _t.Net.Count > 0) healthy.Add(new("Wi-Fi", wlan.Count == 0 ? "期間沒有連線狀態變化" : $"{wlan.Count} 個連線事件,無中斷/失敗"));
+            if (_t.WlanMonitoringEnabled && wlan.Count > 0) healthy.Add(new("Wi-Fi", $"{wlan.Count} 個連線事件,無中斷/失敗"));
+            else if (_t.WlanMonitoringEnabled && wlan.Count == 0) healthy.Add(new("Wi-Fi", "provider 已啟用且期間沒有連線變化"));
             return;
         }
         Finding f = new()
@@ -442,7 +444,8 @@ internal sealed partial class Analyzer
         bool storm = reenum >= Math.Max(10, _dur / 30);
         if (failures.Count == 0 && removals.Count == 0 && watchdog.Count == 0 && slow.Count == 0 && !storm)
         {
-            healthy.Add(new("裝置(PnP)", pnp.Count == 0 ? "期間沒有裝置變化" : $"{pnp.Count} 個 PnP 事件,無啟動失敗/意外移除"));
+            if (_t.PnPMonitoringEnabled)
+                healthy.Add(new("裝置(PnP)", pnp.Count == 0 ? "provider 已啟用且期間沒有裝置變化" : $"{pnp.Count} 個 PnP 事件,無啟動失敗/意外移除"));
             return;
         }
         if (failures.Count > 0 || watchdog.Count > 0 || removals.Count > 0)
@@ -561,11 +564,14 @@ internal sealed partial class Analyzer
         }
         var pnp = Dev(DeviceSource.PnP).ToList();
         int pnpErr = pnp.Count(e => PnPFailureIds.Contains(e.EventId) || PnPSurpriseRemovalIds.Contains(e.EventId) || PnPWatchdogIds.Contains(e.EventId));
-        rows.Add(new("裝置(PnP)", $"{pnp.Count} 個事件", $"Watchdog {pnp.Count(e => PnPWatchdogIds.Contains(e.EventId))}、重新列舉 {pnp.Count(e => e.EventId == 810)}",
-            $"失敗/意外移除 {pnpErr}", pnp.Any(e => PnPWatchdogIds.Contains(e.EventId)) ? Status.Bad : pnpErr > 0 ? Status.Warn : Status.Ok, "Kernel-PnP"));
+        rows.Add(new("裝置(PnP)", _t.PnPMonitoringEnabled || pnp.Count > 0 ? $"{pnp.Count} 個事件" : "?",
+            _t.PnPMonitoringEnabled || pnp.Count > 0 ? $"Watchdog {pnp.Count(e => PnPWatchdogIds.Contains(e.EventId))}、重新列舉 {pnp.Count(e => e.EventId == 810)}" : "?",
+            _t.PnPMonitoringEnabled || pnp.Count > 0 ? $"失敗/意外移除 {pnpErr}" : "?",
+            !_t.PnPMonitoringEnabled && pnp.Count == 0 ? Status.Unknown : pnp.Any(e => PnPWatchdogIds.Contains(e.EventId)) ? Status.Bad : pnpErr > 0 ? Status.Warn : Status.Ok, "Kernel-PnP"));
         var wlan = Dev(DeviceSource.Wlan).ToList();
         int wdrop = wlan.Count(e => e.EventId is 8002 or 8003 or 8004);
-        rows.Add(new("Wi-Fi", "—", "—", $"中斷/失敗 {wdrop}", wdrop >= 2 ? Status.Bad : wdrop > 0 ? Status.Warn : Status.Ok, "WLAN-AutoConfig"));
+        rows.Add(new("Wi-Fi", "?", "?", $"中斷/失敗 {(_t.WlanMonitoringEnabled || wlan.Count > 0 ? wdrop : 0)}",
+            !_t.WlanMonitoringEnabled && wlan.Count == 0 ? Status.Unknown : wdrop >= 2 ? Status.Bad : wdrop > 0 ? Status.Warn : Status.Ok, "WLAN-AutoConfig"));
         var pumps = Pumps();
         int glitch = Dev(DeviceSource.Audio).Count(e => e.EventId is not (135 or 140));
         if (pumps.Count > 0 || glitch > 0)
@@ -578,7 +584,7 @@ internal sealed partial class Analyzer
     {
         int retrans = _t.NetControl.Count(n => n.Kind == TcpIpControlKind.Retransmit);
         int sends = _t.Net.Count(n => n.Send);
-        return $"TCP 重傳 {retrans}({Stats.Pct(sends == 0 ? 0 : retrans / (double)sends)})";
+        return $"? (TCP backlog/drop 未收集)";
     }
 
     private string NetErrors() =>
@@ -588,7 +594,7 @@ internal sealed partial class Analyzer
     {
         int retrans = _t.NetControl.Count(n => n.Kind == TcpIpControlKind.Retransmit);
         int sends = _t.Net.Count(n => n.Send);
-        double ratio = sends == 0 ? 0 : retrans / (double)sends;
+        double ratio = Analyzer.RetransmitPerSendEvent(retrans, sends);
         return retrans >= 20 && ratio >= 0.05 ? Status.Bad : retrans >= 20 && ratio >= 0.02 ? Status.Warn : Status.Ok;
     }
 

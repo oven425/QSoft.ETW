@@ -41,6 +41,7 @@ internal sealed class PeriodicThread
     public required int Priority { get; init; }
     public required bool AudioLike { get; init; }
     public double LatencyP99Ms { get; init; } = double.NaN;
+    public List<long> ActivationTimes { get; } = [];
     public List<DeadlineMiss> Misses { get; } = [];
 }
 
@@ -51,6 +52,8 @@ internal sealed class FrameStream
     public required double MedianMs { get; init; }
     public required double P99Ms { get; init; }
     public required int Frames { get; init; }
+    public required long FirstFrameTicks { get; init; }
+    public required long LastFrameTicks { get; init; }
     public List<(long Start, long End, double Ms)> Hitches { get; } = [];
 }
 
@@ -74,7 +77,7 @@ internal sealed partial class Analyzer
     private double[] _wakeLatSorted = [];
     private double[] _hiPriWakeLatSorted = [];
     private readonly List<PeriodicThread> _periodic = [];
-    private Dictionary<uint, List<WaitSpan>>? _pagingByTid;
+    private Dictionary<ThreadIdentity, List<WaitSpan>>? _pagingByTid;
     private List<ProcRec>? _starts;
     private readonly List<FrameStream> _frames = [];
     private readonly List<DriverRow> _drivers = [];
@@ -125,7 +128,7 @@ internal sealed partial class Analyzer
         {
             Severity.Critical => 25, Severity.High => 15, Severity.Medium => 7, Severity.Low => 2, _ => 0,
         });
-        bool scorable = _t.Switches.Count > 0;
+        bool scorable = _t.Switches.Count > 0 && !degraded;
         HealthReport report = new()
         {
             TracePath = path,
@@ -137,8 +140,8 @@ internal sealed partial class Analyzer
             EventsLost = _t.Metadata.EventsLost,
             BuffersLost = _t.Metadata.BuffersLost,
             HealthScore = scorable ? Math.Max(0, 100 - penalty) : null,
-            ScoreNote = !scorable ? "缺少 CSwitch 事件,無法評分"
-                : degraded ? "追蹤有遺失事件,分數僅供參考"
+            ScoreNote = _t.Switches.Count == 0 ? "缺少 CSwitch 事件,無法評分"
+                : degraded ? "追蹤有遺失事件,分數不可靠且已停用"
                 : "100 減去各發現的嚴重度權重(嚴重 25/高 15/中 7/低 2)",
             BinSeconds = _m.BinTicks / (double)TimeSpan.TicksPerSecond,
             Findings = findings,
@@ -153,6 +156,11 @@ internal sealed partial class Analyzer
         };
         report.Kpi["CPU 平均使用率"] = Stats.Pct(_cpuUtil.Average());
         report.Kpi["CPU 壓力 (some)"] = Stats.Pct(_m.CpuSome.Average());
+        int rollingBins = (int)Math.Min(_m.Bins, Math.Max(1, TimeSpan.FromSeconds(10).Ticks / _m.BinTicks));
+        report.Kpi["CPU some 滾動 10s"] = Stats.Pct(_m.CpuSome.Skip(Math.Max(0, _m.Bins - rollingBins)).Average());
+        report.Kpi["CPU stall 總秒數"] = $"{_m.CpuSome.Average() * _dur:F1} s";
+        report.Kpi["Memory stall 總秒數"] = $"{_m.PagingSome.Average() * _dur:F1} s";
+        report.Kpi["Disk stall 總秒數"] = $"{_m.DiskSome.Average() * _dur:F1} s";
         report.Kpi["DPC/ISR 佔 CPU"] = Stats.Pct(_m.CoreInterruptTicks.Sum() / (double)(_m.End - _m.Start) / _m.Cores);
         report.Kpi["即時工作逾時"] = _periodic.Count == 0 ? "—"
             : !_m.HasReady && !_periodic.Any(p => p.AudioLike) ? "?(需 DISPATCHER)"
@@ -169,7 +177,7 @@ internal sealed partial class Analyzer
         _cpuUtil = [.. _m.CpuBusy.Select(b => b / (_m.BinTicks * (double)_m.Cores))];
         _wakeLatSorted = Stats.Sorted(_m.Runnable.Where(r => r.AfterWake).Select(r => Stats.TicksToMs(r.End - r.Start)));
         _hiPriWakeLatSorted = Stats.Sorted(_m.Runnable
-            .Where(r => r.AfterWake && _m.Threads.TryGetValue(r.Tid, out var s) && s.MaxPriority >= 13)
+            .Where(r => r.AfterWake && _m.ThreadAt(r.Tid, r.Start) is { } s && s.MaxPriority >= 13)
             .Select(r => Stats.TicksToMs(r.End - r.Start)));
     }
 
@@ -205,9 +213,20 @@ internal sealed partial class Analyzer
         _drivers.Sort((a, b) => (b.DpcMs + b.IsrMs).CompareTo(a.DpcMs + a.IsrMs));
     }
 
+    internal static double[] WorstDeviceBusy(IEnumerable<(uint Disk, long Start, long End)> disks, long start, long binTicks, int bins)
+    {
+        double[] worst = new double[bins];
+        foreach (var device in disks.GroupBy(d => d.Disk))
+        {
+            double[] deviceBusy = SchedModel.UnionPerBin(device.Select(d => (d.Start, d.End)), start, binTicks, bins);
+            for (int b = 0; b < bins; b++) worst[b] = Math.Max(worst[b], deviceBusy[b]);
+        }
+        return worst;
+    }
+
     private void ComputeDisk()
     {
-        _diskBusy = SchedModel.UnionPerBin(_t.Disk.Select(d => (d.Start, d.End)), _m.Start, _m.BinTicks, _m.Bins);
+        _diskBusy = WorstDeviceBusy(_t.Disk.Select(d => (d.Disk, d.Start, d.End)), _m.Start, _m.BinTicks, _m.Bins);
         double[] sum = new double[_m.Bins], count = new double[_m.Bins];
         foreach (DiskRec d in _t.Disk)
         {
@@ -269,7 +288,7 @@ internal sealed partial class Analyzer
     private void ComputePeriodic()
     {
         HashSet<uint> audioPids = [.. _t.Processes.Where(p => p.Name.Equals("audiodg.exe", StringComparison.OrdinalIgnoreCase)).Select(p => p.Pid)];
-        Dictionary<uint, List<RunnableSpan>>? runnableByTid = null;
+        Dictionary<ThreadIdentity, List<RunnableSpan>>? runnableByTid = null;
         foreach (ThreadStats st in _m.Threads.Values)
         {
             string? tname = _id.ThreadName(st.Tid);
@@ -297,6 +316,7 @@ internal sealed partial class Analyzer
                 Label = $"{_id.ProcessName(st.Pid, _m.End)} ({st.Pid}) / TID {st.Tid}" + (_id.ThreadName(st.Tid) is { Length: > 0 } tn ? $" \"{tn}\"" : ""),
                 LatencyP99Ms = lat.Length > 0 ? Stats.Percentile(lat, 99) : double.NaN,
             };
+            pt.ActivationTimes.AddRange(st.Activations);
             double missGap = Math.Max(median * 1.8, median + 3);
             for (int i = 1; i < n; i++)
             {
@@ -308,7 +328,7 @@ internal sealed partial class Analyzer
                 bool gapMiss = audio && gap > missGap && gap < 1000;
                 bool latMiss = !double.IsNaN(latMs) && latMs > Math.Max(median * 0.5, 2);
                 if (!gapMiss && !latMiss) continue;
-                runnableByTid ??= _m.Runnable.GroupBy(r => r.Tid).ToDictionary(g => g.Key, g => g.ToList());
+                runnableByTid ??= _m.Runnable.GroupBy(r => r.Identity).ToDictionary(g => g.Key, g => g.ToList());
                 long w0 = gapMiss ? prev + (long)(median * TimeSpan.TicksPerMillisecond) : cur;
                 long w1 = gapMiss ? cur : cur + Math.Max(0, latency);
                 DeadlineMiss miss = Diagnose(st, w0, w1, gapMiss ? gap : median, latMs, runnableByTid);
@@ -323,7 +343,7 @@ internal sealed partial class Analyzer
 
     /// <summary>單次逾時的因果拆解(TSA + 同時段 DPC/ISR + 系統壓力 + 程式啟動)。</summary>
     private DeadlineMiss Diagnose(ThreadStats st, long w0, long w1, double gapMs, double latMs,
-        Dictionary<uint, List<RunnableSpan>> runnableByTid)
+        Dictionary<ThreadIdentity, List<RunnableSpan>> runnableByTid)
     {
         List<string> notes = [];
         // 1) 同時段最長的 DPC/ISR(音訊週期通常由驅動程式 DPC 觸發,長 DPC 會延後它)
@@ -341,17 +361,21 @@ internal sealed partial class Analyzer
         long runnableTicks = 0;
         uint occupant = uint.MaxValue;
         long occupantTicks = 0;
-        if (runnableByTid.TryGetValue(st.Tid, out var spans))
+        byte? runnableCore = null;
+        if (runnableByTid.TryGetValue(st.Identity, out var spans))
             foreach (RunnableSpan r in spans)
             {
                 if (r.End <= w0 || r.Start >= w1) continue;
                 long o = Math.Min(r.End, w1) - Math.Max(r.Start, w0);
                 runnableTicks += o;
                 if (o > occupantTicks) { occupantTicks = o; occupant = r.OccupantTid; }
+                if (o > 0) runnableCore = r.Core;
             }
+        if (runnableCore is { } core && longest is { } dpc && dpc.Core != core)
+            longest = null;
         long paging = 0;
-        _pagingByTid ??= _m.ResourceWaits.Where(w => w.State == TState.Paging).GroupBy(w => w.Tid).ToDictionary(g => g.Key, g => g.ToList());
-        if (_pagingByTid.TryGetValue(st.Tid, out var pws))
+        _pagingByTid ??= _m.ResourceWaits.Where(w => w.State == TState.Paging).GroupBy(w => w.Identity).ToDictionary(g => g.Key, g => g.ToList());
+        if (_pagingByTid.TryGetValue(st.Identity, out var pws))
             foreach (WaitSpan w in pws)
                 if (w.End > w0 && w.Start < w1) paging += Math.Min(w.End, w1) - Math.Max(w.Start, w0);
         long window = Math.Max(1, w1 - w0);
@@ -427,6 +451,7 @@ internal sealed partial class Analyzer
             FrameStream fs = new()
             {
                 Pid = g.Key, Label = _id.Label(g.Key, times[0]), MedianMs = median, P99Ms = Stats.Percentile(sorted, 99), Frames = times.Length,
+                FirstFrameTicks = times[0], LastFrameTicks = times[^1],
             };
             double limit = Math.Max(median * 2, median + 8);
             for (int i = 0; i < gaps.Length; i++)
@@ -467,11 +492,11 @@ internal sealed partial class Analyzer
             _t.HardFaults.Count == 0 ? "需 MEMORY_HARD_FAULTS 旗標" : ""));
         if (_t.Disk.Count > 0)
             rows.Add(new("磁碟", $"忙碌 {Stats.Pct(_diskBusy.Average())}(峰值 {Stats.Pct(_diskBusy.Max())})",
-                $"平均佇列 {_t.Disk.Sum(d => (double)(d.End - d.Start)) / (_m.End - _m.Start):F2};延遲 P95 {Stats.Ms(Stats.Percentile(_diskLatSorted, 95))}",
+                    $"Disk IO some {Stats.Pct(_m.DiskSome.Average())};平均並行度 {_t.Disk.Sum(d => (double)(d.End - d.Start)) / (_m.End - _m.Start):F2};延遲 P95 {Stats.Ms(Stats.Percentile(_diskLatSorted, 95))}",
                 "?(I/O 錯誤未收集)", Grade(Stats.Percentile(_diskLatSorted, 95), 50, 200), $"{_t.Disk.Count / _dur:F1} IOPS"));
         else rows.Add(new("磁碟", "?", "?", "?", Status.Unknown, "需 DISK_IO 旗標"));
         rows.Add(_t.Net.Count > 0
-            ? new("網路", $"{_t.Net.Sum(n => (double)n.Size) / _dur / 1024 / 1024 * 8:F2} Mbps", NetSaturation(), NetErrors(), NetStatus(), "TCP/UDP 傳輸量;重傳 ÷ 送出事件")
+            ? new("網路", $"{_t.Net.Sum(n => (double)n.Size) / _dur / 1024 / 1024 * 8:F2} Mbps", NetSaturation(), NetErrors(), NetStatus(), "TCP/UDP 傳輸量;重傳代理比率 ÷ 送出事件")
             : new("網路", "?", "?", "?", Status.Unknown, "需 NETWORK_TCPIP 旗標"));
         rows.Add(_t.Gpu is { EngineExecutions.Count: > 0 }
             ? new("GPU", $"{_gpuTopEngine} {Stats.Pct(_gpuOverall)}(峰值 {Stats.Pct(_gpuBusy.Max())})", $"排隊 P95 {Stats.Ms(_gpuQueueP95Ms)}",
@@ -609,8 +634,8 @@ internal sealed partial class Analyzer
         if (_t.Readies.Count == 0) gaps.Add(new("喚醒延遲、喚醒鏈、鎖持有者回推", "ReadyThread", "EVENT_TRACE_FLAG_DISPATCHER"));
         if (_t.Interrupts.Count == 0) gaps.Add(new("DPC/ISR", "DPC/ISR 事件", "EVENT_TRACE_FLAG_DPC + EVENT_TRACE_FLAG_INTERRUPT"));
         else if (!_mods.HasKernelImages) gaps.Add(new("DPC/ISR 驅動程式名稱", "核心映像載入/rundown", "EVENT_TRACE_FLAG_IMAGE_LOAD"));
-        if (_t.HardFaults.Count == 0) gaps.Add(new("記憶體飽和(hard fault)", "PageFault HardFault", "EVENT_TRACE_FLAG_MEMORY_HARD_FAULTS"));
-        if (_t.Memory.Count == 0) gaps.Add(new("記憶體使用率", "Kernel-Memory MemInfo", "WithProvider(KernelMemoryProviderGuid, KernelMemoryMemInfoKeyword)"));
+        if (!_t.MemoryMonitoringEnabled && _t.HardFaults.Count == 0) gaps.Add(new("記憶體飽和(hard fault)", "PageFault HardFault", "EVENT_TRACE_FLAG_MEMORY_HARD_FAULTS"));
+        if (!_t.MemoryMonitoringEnabled && _t.Memory.Count == 0) gaps.Add(new("記憶體使用率", "Kernel-Memory MemInfo", "WithProvider(KernelMemoryProviderGuid, KernelMemoryMemInfoKeyword)"));
         if (_t.Disk.Count == 0) gaps.Add(new("磁碟 USE/RED", "DiskIo", "EVENT_TRACE_FLAG_DISK_IO"));
         if (_t.Net.Count == 0) gaps.Add(new("網路", "TcpIp/UdpIp", "EVENT_TRACE_FLAG_NETWORK_TCPIP"));
         if (_t.Gpu is not { EngineExecutions.Count: > 0 }) gaps.Add(new("GPU 與畫面 Present", "DxgKrnl", "WithGpuMonitoring()"));
@@ -620,7 +645,16 @@ internal sealed partial class Analyzer
             gaps.Add(new("UI 延遲", "Win32k UIUnresponsiveness 事件", "WithWin32kUiMonitoring()"));
         if (_t.Usb is not { Transfers.Count: > 0 }) gaps.Add(new("USB", "UCX/USBHUB3", "WithUsbMonitoring()"));
         if (_t.NetControl.Count == 0) gaps.Add(new("網路重傳/連線失敗", "TcpIp 控制事件", "EVENT_TRACE_FLAG_NETWORK_TCPIP"));
-        if (!Dev(DeviceSource.Audio).Any()) gaps.Add(new("音訊引擎 Pump/glitch", "Microsoft-Windows-Audio", "WithAudioGlitchMonitoring()(需有播放音訊)"));
+        if (!_t.PnPMonitoringEnabled && !Dev(DeviceSource.PnP).Any()) gaps.Add(new("PnP 裝置事件", "Kernel-PnP", "WithPnPMonitoring()"));
+        if (!_t.WlanMonitoringEnabled && !Dev(DeviceSource.Wlan).Any()) gaps.Add(new("Wi-Fi 連線事件", "WLAN-AutoConfig", "WithWlanMonitoring()"));
+        if (!_t.AudioMonitoringEnabled && !Dev(DeviceSource.Audio).Any()) gaps.Add(new("音訊引擎 Pump/glitch", "Microsoft-Windows-Audio", "WithAudioGlitchMonitoring()(需有播放音訊)"));
+        gaps.Add(new("Memory/Disk full PSI", "全執行緒同時停頓定義", "尚未實作;目前只提供 some 與 stall 總秒數"));
+        gaps.Add(new("網路 loopback 分離", "TcpIp 位址資訊", "尚未實作位址分層,loopback 不應納入對外 Mbps"));
+        gaps.Add(new("Off-CPU Stack 分類", "CSwitch/ReadyThread StackWalk", "尚未建立 Waiting-Network/GPU/Input/File 分類表"));
+        gaps.Add(new("IOCP/ALPC/FileIO 深度事件", "IOQueue/ALPC/FileIO", "尚未支援專屬配對與佇列等待"));
+        gaps.Add(new("Baseline diff", "兩份 report.json", "尚未支援 --baseline"));
+        gaps.Add(new("門檻校準場景", "已知負載 ETL", "尚未完成實機校準場景"));
+        gaps.Add(new("面向子分數", "畫面/記憶體/處理器公式", "尚未定案,目前只顯示整體分數"));
         gaps.Add(new("儲存/網卡硬體錯誤", "WHEA、Storport 重設、NDIS", "尚未支援"));
         return gaps;
     }

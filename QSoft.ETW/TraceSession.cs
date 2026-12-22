@@ -1017,6 +1017,7 @@ namespace QSoft.ETW
 
         /// <summary>Microsoft-Windows-Kernel-PnP(裝置啟動/列舉/移除、問題碼、Watchdog、意外移除)。</summary>
         public static readonly Guid KernelPnPProviderGuid = new("9c205a39-1250-487d-abd7-e831c6290539");
+        public static readonly Guid AlpcProviderGuid = new("45d8cccd-539f-4b72-a8b7-5c683142609a");
 
         /// <summary>
         /// Kernel-PnP 的裝置健康 keyword(已用 wevtutil gp /ge 查證):DriverLoad(0x2000)/DriverUnload(0x4000)/DeviceStart(0x8000)/
@@ -1393,6 +1394,36 @@ namespace QSoft.ETW
         /// <summary>啟用 Win32k UI 輸入/訊息處理延遲事件(37/38/172/173)。</summary>
         public TraceSessionBuilder WithWin32kUiMonitoring()
             => WithProvider(Win32kProviderGuid, TraceLevelVerbose, Win32kUiUnresponsivenessKeyword);
+
+        /// <summary>啟用 NT Kernel Logger FileIO 與可選 FileIO Init/完成配對事件。</summary>
+        public TraceSessionBuilder WithFileIoMonitoring(bool includeInit = true)
+        {
+            m_EnableFlags |= KernelTraceFlags.EVENT_TRACE_FLAG_FILE_IO;
+            m_EnableFlags |= KernelTraceFlags.EVENT_TRACE_FLAG_DISK_FILE_IO;
+            if (includeInit) m_EnableFlags |= KernelTraceFlags.EVENT_TRACE_FLAG_FILE_IO_INIT;
+            return this;
+        }
+
+        /// <summary>啟用 NT Kernel Logger ALPC 深挖事件。</summary>
+        public TraceSessionBuilder WithAlpcMonitoring()
+        {
+            m_EnableFlags |= KernelTraceFlags.EVENT_TRACE_FLAG_ALPC;
+            return this;
+        }
+
+        /// <summary>啟用 NT Kernel Logger system-call 進出事件。</summary>
+        public TraceSessionBuilder WithSystemCallMonitoring()
+        {
+            m_EnableFlags |= KernelTraceFlags.EVENT_TRACE_FLAG_SYSTEMCALL;
+            return this;
+        }
+
+        /// <summary>啟用 1ms 等級的 PerfInfo sampled-profile CPU/IP 採樣。</summary>
+        public TraceSessionBuilder WithProfileMonitoring()
+        {
+            m_EnableFlags |= KernelTraceFlags.EVENT_TRACE_FLAG_PROFILE;
+            return this;
+        }
 
         /// <summary>
         /// Sets where the recorded ETL is written. If <paramref name="path"/> is (or looks like) a directory, only
