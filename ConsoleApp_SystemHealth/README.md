@@ -7,15 +7,22 @@
 ```powershell
 # 擷取(需系統管理員)。預設 60 秒,問題重現後按 Ctrl+C 可提早結束並分析
 dotnet run --project ConsoleApp_SystemHealth -- --seconds 60
-# 同時收集 CSwitch/ReadyThread 呼叫堆疊(可回推鎖/喚醒位置所在模組)
+# 同時收集 CSwitch/ReadyThread 呼叫堆疊(增加 ETL 大小與分析時間)
 dotnet run --project ConsoleApp_SystemHealth -- --seconds 60 --stacks
 # 分析既有 ETL(不需系統管理員)
 dotnet run --project ConsoleApp_SystemHealth -- --analyze trace.etl --output out
 # 自我測試(合成事件,不需 ETL)
 dotnet run --project ConsoleApp_SystemHealth -- --self-test
+# Counter-only 快篩(不啟動 ETW)
+dotnet run --project ConsoleApp_SystemHealth -- --triage --seconds 60
+# 依快篩建議收斂 ETW 來源;未指定 --focus 時仍採完整來源
+dotnet run --project ConsoleApp_SystemHealth -- --seconds 60 --focus cpu,memory,disk
 ```
 
 預設輸出到 `health-results\yyyyMMdd_HHmmss\`。
+`--triage` 輸出 `triage.json` / `triage.md`,以 CPU、可用記憶體、磁碟忙碌與延遲提出深入追蹤方向；它是低成本定位線索,不是因果判定。`--focus` 可選 `cpu,memory,disk,network,gpu,audio,ui,devices,deep`，並保留核心排程事件；省略時仍啟用既有完整來源。ETW 報告會列出實際擷取來源、事件數與 provider 欄位樣本狀態。
+
+CPU 焦點也收集電源/散熱事件；Kernel-Power AC/DC 來源變更會形成分段與時間標記，頻率與 ACPI 熱區樣本按來源分段彙總。Processor-Power idle exit 會列出 CSwitch `PreviousCState` 原始值分布，並收集 ParkCore/UnparkCore、SoftParkStateChange 與 idle rundown 事件；原始狀態分布不是 C-state residency，亦未映射為 C1/C2。AC/DC 狀態未觀察到時顯示未知；ACPI 熱區溫度不保證代表 CPU 封裝溫度。C-state 停留時間與按深 C-state 分組的喚醒延遲仍未實作。
 
 ## 報告內容
 
@@ -29,6 +36,9 @@ dotnet run --project ConsoleApp_SystemHealth -- --self-test
 | 行程 | 加害者（造成他人等待）與受害者（受到延誤）排名 |
 | 驅動程式 | DPC/ISR 依模組彙總 |
 | 已排除／未涵蓋 | 檢查過且正常的項目；因缺少事件而無法判斷的項目及開啟方式 |
+| Provider 驗證 | 每種事件來源的啟用狀態、事件數、解碼 payload 樣本數；零事件只代表該段時間未觀察到,不等於 provider 故障 |
+
+分析既有 ETL 時若沒有擷取來源中繼資料，無事件來源會標示「啟用狀態未知」，不會推斷為未啟用。
 
 信心等級：**高** = TSA 因果拆解（精確事件）；**中** = 時間窗關聯；**低** = 推論。追蹤有遺失事件時，所有發現的信心等級降一級。
 
@@ -62,7 +72,7 @@ dotnet run --project ConsoleApp_SystemHealth -- --self-test
 - Kernel 旗標：`PROCESS`、`THREAD`、`IMAGE_LOAD`、`CSWITCH`、`DISPATCHER`（ReadyThread）、`DPC`、`INTERRUPT`、`DISK_IO`、`NETWORK_TCPIP`、`MEMORY_HARD_FAULTS`
 - Provider：Kernel-Memory MemInfo、WMI-Activity、DxgKrnl（GPU 與 TDR）、Processor-Power（頻率／散熱）、USB（UCX／USBHUB3，Headers 層級）、Kernel-PnP、WLAN-AutoConfig、Microsoft-Windows-Audio（已排除高頻診斷事件）、Microsoft-Windows-Win32k（UIUnresponsiveness keyword）
 
-加上 `--stacks` 時，另外收集 CSwitch 與 ReadyThread 的呼叫堆疊。分析既有 ETL 時，缺少的來源會列在報告的「未涵蓋範圍」。
+加上 `--stacks` 時，另外收集 CSwitch 與 ReadyThread 的呼叫堆疊，會增加 ETL 大小與分析時間。Off-CPU Waiting 分類使用等待執行緒恢復執行時的 switch-in 堆疊，依模組名稱啟發式分類其剛結束的等待；不是函式符號解析或因果證明，未命中者保留為「未知」。分析既有 ETL 時，缺少的來源會列在報告的「未涵蓋範圍」。
 
 ## QSoft.ETW 擴充
 

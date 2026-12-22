@@ -39,9 +39,21 @@ internal sealed record ProcessRow(string Name, uint Pid, double CpuPercent, doub
     double RunnableMs, double PagingMs, double DiskMs, double LockMs, double InterruptedMs, double ThrottledMs, string Role);
 internal sealed record DriverRow(string Module, double DpcMs, double IsrMs, long Count, double MaxUs, long Over1ms, double MaxCorePercent);
 internal sealed record HeatRow(string Label, string Unit, double[] Values, double WarnAt, double BadAt);
+internal sealed record PowerSegmentRow(string Source, double StartSec, double EndSec, int CpuBins,
+    double? AverageCpuPercent, double? AverageDeliveredFrequencyPercent, int ThermalEvents, double? MaxObservedTemperatureC);
+internal sealed record CStateExitRow(int PreviousCState, int ExitCount, double PercentOfObservedExits);
+internal sealed record OffCpuWaitRow(string Category, int WaitCount, double WaitMs, double PercentOfWaitingMs,
+    int MatchedStackCount, string TopModules);
 internal sealed record Marker(double Sec, string Kind, string Label);
 internal sealed record Gap(string Area, string Missing, string HowToEnable);
 internal sealed record Check(string Name, string Result);
+internal sealed record ProviderValidationRow(string Provider, string Status, int EventCount, int PayloadSamples, string Detail);
+
+internal sealed record CaptureSelection(HashSet<string>? Focus)
+{
+    public bool IsFull => Focus is null;
+    public bool Includes(string focus) => Focus is null || Focus.Contains(focus);
+}
 
 internal sealed class HealthReport
 {
@@ -63,8 +75,18 @@ internal sealed class HealthReport
     public List<ProcessRow> Processes { get; init; } = [];
     public List<DriverRow> Drivers { get; init; } = [];
     public List<HeatRow> Heat { get; init; } = [];
+    public List<PowerSegmentRow> PowerSegments { get; init; } = [];
+    public List<CStateExitRow> CStateExits { get; init; } = [];
+    public bool ProcessorIdleParkingMonitoringEnabled { get; init; }
+    public int CoreParkEvents { get; init; }
+    public int CoreUnparkEvents { get; init; }
+    public int OffCpuWaitingCount { get; init; }
+    public double OffCpuWaitingMs { get; init; }
+    public int OffCpuMatchedStackCount { get; init; }
+    public List<OffCpuWaitRow> OffCpuWaits { get; init; } = [];
     public List<Marker> Markers { get; init; } = [];
     public List<Gap> Gaps { get; init; } = [];
+    public List<ProviderValidationRow> ProviderValidation { get; init; } = [];
     public Dictionary<string, string> Kpi { get; init; } = [];
 }
 
@@ -79,6 +101,7 @@ internal sealed class RunRecord
     public required string ToolVersion { get; init; }
     public int? CaptureSeconds { get; init; }
     public bool StacksEnabled { get; init; }
+    public List<string> CaptureSources { get; init; } = [];
     public long TraceFileBytes { get; init; }
     public Dictionary<string, long> EventCounts { get; init; } = [];
     public double ReadSeconds { get; init; }
