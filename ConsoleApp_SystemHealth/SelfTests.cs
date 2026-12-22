@@ -17,6 +17,13 @@ internal static class SelfTests
             ("TSA 拆解:執行/等待/排程延遲與歸咎", WaitReadyRun),
             ("鎖等待歸咎給釋放者", LockBlame),
             ("DPC 從執行時間扣除", InterruptDeduction),
+            ("TID/PID 重用分離生命週期", ThreadReuse),
+            ("活躍期間分母不被全程稀釋", ActiveDenominator),
+            ("DiskIO 只按同步 IRP 重疊歸類", DiskSyncFlag),
+            ("雙磁碟忙碌逐裝置取最差", DiskDeviceBusy),
+            ("TCP 重傳代理分母不誇大", TcpProxyDenominator),
+            ("高 hard fault 無停頓不報記憶體問題", MemoryHardFaultOnly),
+            ("遺失事件時分數停用", LostEventScore),
             ("音訊週期逾時 → 長 DPC 驅動程式 + 程式啟動關聯", AudioMissFromDpc),
             ("健康追蹤不產生發現", HealthyTrace),
             ("音訊 Pump 逾時與 TCP 重傳", DeviceRules),
@@ -31,13 +38,16 @@ internal static class SelfTests
     }
 
     private static TraceData Trace(double lengthMs, List<SwitchRec> switches, List<ReadyRec>? readies = null,
-        List<InterruptRec>? interrupts = null, List<ProcRec>? processes = null, List<ThreadRec>? threads = null, List<ImageRec>? images = null) => new()
+        List<InterruptRec>? interrupts = null, List<ProcRec>? processes = null, List<ThreadRec>? threads = null,
+        List<ImageRec>? images = null, List<DiskRec>? disk = null, List<HardFaultRec>? faults = null) => new()
     {
         Metadata = new EtlReadResult(),
         Start = T0, End = Ms(lengthMs), Cores = 2,
         Switches = [.. switches.OrderBy(s => s.Time)],
         Readies = [.. (readies ?? []).OrderBy(r => r.Time)],
         Interrupts = [.. (interrupts ?? []).OrderBy(i => i.Start)],
+        Disk = [.. (disk ?? [])],
+        HardFaults = [.. (faults ?? [])],
         Processes = processes ?? [], Threads = threads ?? [], Images = images ?? [],
     };
 
@@ -89,6 +99,102 @@ internal static class SelfTests
         Equal(9, Stats.TicksToMs(m.Threads[100].Time[(int)TState.Running]), "running");
     }
 
+    private static void LostEventScore()
+    {
+        var trace = Trace(1000,
+            [new(Ms(0), 0, 0, 100, 0, 0, 8, 0), new(Ms(1), 0, 100, 0, 5, 6, 0, 8)]);
+        trace.Metadata.EventsLost = 1;
+        HealthReport report = new Analyzer(trace).Run("lost.etl");
+        if (report.HealthScore is not null) throw new Exception("lost-event score should be unavailable");
+    }
+
+    private static void MemoryHardFaultOnly()
+    {
+        var faults = Enumerable.Range(0, 100).Select(i => new HardFaultRec(Ms(i * 10), Ms(i * 10 + 1), 100, 4096)).ToList();
+        var trace = Trace(1000,
+            [new(Ms(0), 0, 0, 100, 0, 0, 8, 0), new(Ms(1), 0, 100, 0, 5, 6, 0, 8)],
+            threads: [Th(100, 10)], faults: faults);
+        HealthReport report = new Analyzer(trace).Run("fault-only.etl");
+        if (report.Findings.Any(f => f.Id == "memory"))
+            throw new Exception("high hard-fault without stall was reported as memory pressure: " +
+                $"some={report.Kpi.GetValueOrDefault("記憶體")} findings={string.Join(",", report.Findings.Select(f => f.Id))}");
+    }
+
+    private static void TcpProxyDenominator()
+    {
+        Equal(0.05, Analyzer.RetransmitPerSendEvent(30, 600), "TCP retransmit proxy ratio");
+        Equal(0, Analyzer.RetransmitPerSendEvent(30, 0), "TCP retransmit zero sends");
+    }
+
+    private static void DiskDeviceBusy()
+    {
+        long bin = Dur(10);
+        var disks = new[]
+        {
+            (Disk: 0u, Start: T0, End: T0 + bin),
+            (Disk: 1u, Start: T0 + bin, End: T0 + 2 * bin),
+        };
+        double[] worst = Analyzer.WorstDeviceBusy(disks, T0, bin, 2);
+        Equal(1, worst[0], "device 0 busy");
+        Equal(1, worst[1], "device 1 busy");
+    }
+
+    private static void DiskSyncFlag()
+    {
+        var asyncTrace = Trace(40,
+            [new(Ms(0), 0, 0, 100, 0, 0, 8, 0), new(Ms(5), 0, 100, 0, 5, 6, 0, 8), new(Ms(25), 0, 0, 100, 0, 0, 8, 0)],
+            threads: [Th(100, 10)],
+            disk: [new(Ms(5), Ms(25), 100, 0, 4096, DiskIoKind.Read, 0)]);
+        var asyncModel = SchedModel.Build(asyncTrace, new Identity(asyncTrace));
+        Equal(20, Stats.TicksToMs(asyncModel.ThreadInstances.Values.Single(t => t.Pid == 10).Time[(int)TState.Waiting]), "async IRP waiting");
+        Equal(0, Stats.TicksToMs(asyncModel.ThreadInstances.Values.Single(t => t.Pid == 10).Time[(int)TState.DiskIO]), "async IRP not disk");
+
+        var syncTrace = Trace(40,
+            [new(Ms(0), 0, 0, 100, 0, 0, 8, 0), new(Ms(5), 0, 100, 0, 5, 6, 0, 8), new(Ms(25), 0, 0, 100, 0, 0, 8, 0)],
+            threads: [Th(100, 10)],
+            disk: [new(Ms(5), Ms(25), 100, 0, 4096, DiskIoKind.Read, 4)]);
+        var syncModel = SchedModel.Build(syncTrace, new Identity(syncTrace));
+        Equal(20, Stats.TicksToMs(syncModel.ThreadInstances.Values.Single(t => t.Pid == 10).Time[(int)TState.DiskIO]), "sync IRP disk");
+        Equal(0.2, syncModel.DiskSome.Average(), "DiskIO some");
+    }
+
+    private static void ActiveDenominator()
+    {
+        long[] activations = [Ms(0), Ms(100), Ms(200), Ms(300), Ms(400), Ms(500), Ms(600), Ms(700), Ms(800), Ms(900), Ms(1000)];
+        double active10 = Analyzer.ActiveSeconds([activations], T0, Ms(10_000));
+        double activeFull = Analyzer.ActiveSeconds([activations], T0, Ms(60_000));
+        Equal(1, active10, "active denominator test");
+        if (activeFull > 2) throw new Exception($"activation span unexpectedly >2s: {activeFull}");
+        double perMin = 3 / activeFull * 60;
+        if (perMin <= 0) throw new Exception("active per-minute denominator is zero");
+    }
+
+    private static void ThreadReuse()
+    {
+        var trace = Trace(40,
+            [
+                new(Ms(0), 0, 0, 100, 0, 0, 8, 0),
+                new(Ms(10), 0, 100, 0, 5, 6, 0, 8),
+                new(Ms(10), 0, 0, 100, 0, 0, 8, 0),
+                new(Ms(40), 0, 100, 0, 5, 6, 0, 8),
+            ],
+            threads:
+            [
+                new(Ms(0), 100, 10, true, false),
+                new(Ms(10), 100, 10, false, false),
+                new(Ms(10), 100, 20, true, false),
+            ]);
+        var m = SchedModel.Build(trace, new Identity(trace));
+        var instances = m.ThreadInstances.Values.Where(t => t.Tid == 100).ToList();
+        if (instances.Count != 2) throw new Exception($"TID 100 reused instances: {instances.Count}");
+        ThreadStats oldLife = instances.Single(t => t.Pid == 10);
+        ThreadStats newLife = instances.Single(t => t.Pid == 20);
+        Equal(10, Stats.TicksToMs(oldLife.Time[(int)TState.Running]), "old PID running");
+        Equal(30, Stats.TicksToMs(newLife.Time[(int)TState.Running]), "new PID running");
+        Equal(10, Stats.TicksToMs(oldLife.OnCpu), "old PID on-cpu");
+        Equal(30, Stats.TicksToMs(newLife.OnCpu), "new PID on-cpu");
+    }
+
     private static void AudioMissFromDpc()
     {
         // audiodg 的音訊執行緒每 10 ms 由 DPC 喚醒;第 100、101 次沒出現(間隔 30 ms),期間 badnet.sys 的 DPC 執行 6 ms。
@@ -112,16 +218,17 @@ internal static class SelfTests
             threads: [Th(500, 50), Th(700, 77)],
             images: [new(T0, 0, badBase, 0x10000, "badnet.sys", true)]);
         HealthReport report = new Analyzer(trace).Run("synthetic.etl");
-        Finding rt = report.Findings.FirstOrDefault(f => f.Id == "rt-50") ?? throw new Exception("no realtime finding");
-        if (rt.Severity < Severity.High) throw new Exception($"severity {rt.Severity}");
-        if (rt.Confidence != Confidence.High) throw new Exception($"confidence {rt.Confidence}");
-        if (rt.Culprits.FirstOrDefault()?.Name != "badnet.sys") throw new Exception($"culprit {rt.Culprits.FirstOrDefault()?.Name}");
+        if (report.Findings.Any(f => f.Id == "rt-50"))
+            throw new Exception("DPC-connected realtime finding was not merged into causal chain");
+        Finding dpcChain = report.Findings.FirstOrDefault(f => f.Id == "dpc-isr") ?? throw new Exception("no DPC causal root");
+        if (dpcChain.Severity < Severity.Critical) throw new Exception($"DPC chain severity {dpcChain.Severity}");
+        if (!dpcChain.Evidence.Any(e => e.Contains("斷音") || e.Contains("即時週期"))) throw new Exception("DPC chain did not retain realtime evidence");
         Finding start = report.Findings.FirstOrDefault(f => f.Id == "process-start") ?? throw new Exception("no process-start finding");
         if (!start.Culprits.Any(c => c.Name.StartsWith("chrome.exe"))) throw new Exception("chrome start not correlated");
         if (start.Culprits.Any(c => c.Name.StartsWith("conhost.exe"))) throw new Exception("idle conhost start blamed");
         if (report.Findings.FirstOrDefault(f => f.Id == "dpc-isr") is not { } dpc || dpc.Culprits[0].Name != "badnet.sys")
             throw new Exception("dpc finding missing");
-        if (report.Findings[0].Id != "rt-50") throw new Exception($"ranking: first is {report.Findings[0].Id}");
+        if (report.Findings[0].Id != "dpc-isr") throw new Exception($"ranking: first is {report.Findings[0].Id}");
         string html = HtmlReport.Build(report);
         if (!html.Contains("badnet.sys") || html.Contains("<script")) throw new Exception("html content");
     }
@@ -138,6 +245,10 @@ internal static class SelfTests
         HealthReport report = new Analyzer(trace).Run("healthy.etl");
         if (report.Findings.Count != 0) throw new Exception("unexpected: " + string.Join(", ", report.Findings.Select(f => f.Id)));
         if (report.HealthScore != 100) throw new Exception($"score {report.HealthScore}");
+        if (report.Healthy.Any(c => c.Name is "裝置(PnP)" or "Wi-Fi" or "記憶體"))
+            throw new Exception("missing provider data was reported healthy");
+        if (!report.Use.Any(r => r.Resource is "裝置(PnP)" or "Wi-Fi" && r.Status == Status.Unknown))
+            throw new Exception("missing PnP/Wi-Fi provider data was not reported unknown");
     }
 
     private static void DeviceRules()

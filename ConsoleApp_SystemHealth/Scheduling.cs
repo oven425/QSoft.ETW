@@ -8,15 +8,19 @@ internal enum TState
     Running, Interrupted, Runnable, Preempted, Paging, DiskIO, Lock, Ipc, Sleep, Throttled, Suspended, Waiting,
 }
 
-internal readonly record struct RunSlice(long Start, long End, byte Core, uint Tid);
+internal readonly record struct ThreadIdentity(uint Pid, uint Tid, long StartTicks);
+internal readonly record struct RunSlice(long Start, long End, byte Core, uint Tid, ThreadIdentity Identity);
 /// <summary>可執行但未取得 CPU 的區間(排程延遲)。Occupant 為最後讓出該核心的執行緒(0 = 核心原本閒置)。</summary>
-internal readonly record struct RunnableSpan(long Start, long End, uint Tid, byte Core, uint OccupantTid, bool AfterWake);
-internal readonly record struct WaitSpan(long Start, long End, uint Tid, TState State, uint WakerTid, bool FromDpc);
+internal readonly record struct RunnableSpan(long Start, long End, uint Tid, byte Core, uint OccupantTid, bool AfterWake, ThreadIdentity Identity);
+internal readonly record struct WaitSpan(long Start, long End, uint Tid, TState State, uint WakerTid, bool FromDpc, ThreadIdentity Identity);
 
 internal sealed class ThreadStats
 {
     public uint Tid;
     public uint Pid;
+    public long StartTicks;
+    public long EndTicks = long.MaxValue;
+    public ThreadIdentity Identity => new(Pid, Tid, StartTicks);
     public readonly long[] Time = new long[Enum.GetValues<TState>().Length];
     public int MaxPriority = int.MinValue;
     public int SwitchIns;
@@ -36,6 +40,7 @@ internal sealed class SchedModel
     public required int Cores { get; init; }
     public required bool HasReady { get; init; }
     public required Dictionary<uint, ThreadStats> Threads { get; init; }
+    public required Dictionary<ThreadIdentity, ThreadStats> ThreadInstances { get; init; }
     public required List<RunSlice> Slices { get; init; }
     public required List<RunnableSpan> Runnable { get; init; }
     public required List<WaitSpan> ResourceWaits { get; init; }
@@ -48,6 +53,7 @@ internal sealed class SchedModel
     public required double[] CpuBusy { get; init; }
     public required double[] CpuSome { get; init; }
     public required double[] PagingSome { get; init; }
+    public required double[] DiskSome { get; init; }
     public required double[] LockSome { get; init; }
     public required double[] InterruptBusy { get; init; }
     public required double[] InterruptMaxCore { get; init; }
@@ -57,6 +63,16 @@ internal sealed class SchedModel
 
     public int Bin(long t) => (int)Math.Clamp((t - Start) / BinTicks, 0, Bins - 1);
     public long BinStart(int bin) => Start + bin * BinTicks;
+    public ThreadStats? ThreadAt(uint tid, long time)
+    {
+        ThreadStats? best = null;
+        foreach (ThreadStats st in Threads.Values)
+        {
+            if (st.Tid != tid || st.StartTicks > time || time >= st.EndTicks) continue;
+            if (best is null || st.StartTicks > best.StartTicks) best = st;
+        }
+        return best;
+    }
 
     private const int ModeUnknown = 0, ModeRunning = 1, ModeRunnable = 2, ModeWaiting = 3, ModeDead = 4;
 
@@ -76,13 +92,13 @@ internal sealed class SchedModel
         long binTicks = Math.Max(TimeSpan.TicksPerMillisecond * 100, (end - start) / 6000);
         int bins = (int)Math.Max(1, (end - start + binTicks - 1) / binTicks);
         int cores = trace.Cores;
-        Dictionary<uint, ThreadStats> stats = [];
-        Dictionary<uint, Live> live = [];
+        Dictionary<ThreadIdentity, ThreadStats> stats = [];
+        Dictionary<ThreadIdentity, Live> live = [];
         List<RunSlice> slices = new(trace.Switches.Count + cores);
         List<RunnableSpan> runnable = new(trace.Switches.Count);
         List<WaitSpan> waits = [];
         Dictionary<(uint, uint), long> occupant = [], lockBlame = [], dependency = [];
-        var diskByThread = IntervalsByThread(trace.Disk.Where(d => d.IssuingTid != 0).Select(d => (d.IssuingTid, d.Start, d.End)));
+        var diskByThread = IntervalsByThread(trace.Disk.Where(d => d.IssuingTid != 0 && d.IsSynchronous).Select(d => (d.IssuingTid, d.Start, d.End)));
         var faultByThread = IntervalsByThread(trace.HardFaults.Select(f => (f.Tid, f.Start, f.End)));
         uint[] coreTid = new uint[cores];
         long[] coreSince = new long[cores];
@@ -121,10 +137,14 @@ internal sealed class SchedModel
             if (!coreSeen[core]) { coreSeen[core] = true; coreTid[core] = s.OldTid; coreSince[core] = start; }
             uint oldTid = s.OldTid;
             long runStart = coreTid[core] == oldTid ? coreSince[core] : s.Time;
-            if (s.Time > runStart) slices.Add(new(runStart, s.Time, core, oldTid));
+            if (s.Time > runStart)
+            {
+                ThreadIdentity oldIdentity = id.Thread(oldTid, runStart);
+                slices.Add(new(runStart, s.Time, core, oldTid, oldIdentity));
+            }
             if (oldTid != 0)
             {
-                Live o = Get(oldTid, s.Time);
+                Live o = Get(oldTid, runStart);
                 o.Stats.Time[(int)TState.Running] += s.Time - runStart;
                 o.Stats.MaxPriority = Math.Max(o.Stats.MaxPriority, s.OldPriority);
                 TState? next = Categorize(s.OldState, s.OldWaitReason);
@@ -149,7 +169,7 @@ internal sealed class SchedModel
                 n.Stats.Time[(int)state] += s.Time - n.Since;
                 if (s.Time > n.Since)
                 {
-                    runnable.Add(new(n.Since, s.Time, newTid, core, oldTid, n.AfterWake));
+                    runnable.Add(new(n.Since, s.Time, newTid, core, oldTid, n.AfterWake, n.Stats.Identity));
                     uint victim = n.Stats.Pid;
                     uint culprit = oldTid == 0 ? 0 : Get(oldTid, s.Time).Stats.Pid;
                     if (victim != culprit) Add(occupant, (victim, culprit), s.Time - n.Since);
@@ -171,7 +191,7 @@ internal sealed class SchedModel
         for (int c = 0; c < cores; c++)
         {
             if (!coreSeen[c] || end <= coreSince[c]) continue;
-            slices.Add(new(coreSince[c], end, (byte)c, coreTid[c]));
+            slices.Add(new(coreSince[c], end, (byte)c, coreTid[c], id.Thread(coreTid[c], coreSince[c])));
             if (coreTid[c] != 0) Get(coreTid[c], end).Stats.Time[(int)TState.Running] += end - coreSince[c];
         }
         foreach (Live t in live.Values)
@@ -179,7 +199,7 @@ internal sealed class SchedModel
             if (t.Mode == ModeRunnable && end > t.Since)
             {
                 t.Stats.Time[(int)(t.AfterWake ? TState.Runnable : TState.Preempted)] += end - t.Since;
-                runnable.Add(new(t.Since, end, t.Stats.Tid, 0, uint.MaxValue, t.AfterWake));
+                runnable.Add(new(t.Since, end, t.Stats.Tid, 0, uint.MaxValue, t.AfterWake, t.Stats.Identity));
             }
             else if (t.Mode == ModeWaiting) CloseWait(t, end, uint.MaxValue, false);
             for (int i = 0; i < t.Stats.ActivationLatency.Count; i++)
@@ -211,7 +231,7 @@ internal sealed class SchedModel
                 for (int k = j; k < ints.Count && ints[k].Start < slice.End; k++)
                     stolen += Math.Min(ints[k].End, slice.End) - Math.Max(ints[k].Start, slice.Start);
                 if (stolen <= 0) continue;
-                ThreadStats st = stats[slice.Tid];
+                ThreadStats st = stats[slice.Identity];
                 st.Time[(int)TState.Running] -= stolen;
                 st.Time[(int)TState.Interrupted] += stolen;
             }
@@ -229,20 +249,36 @@ internal sealed class SchedModel
             if (s.Tid == 0) continue;
             coreBusy[s.Core] += s.End - s.Start;
             Distribute(cpuBusy, start, binTicks, s.Start, s.End);
-            uint pid = stats[s.Tid].Pid;
+            uint pid = stats[s.Identity].Pid;
             if (!procCpu.TryGetValue(pid, out var arr)) procCpu[pid] = arr = new double[bins];
             Distribute(arr, start, binTicks, s.Start, s.End);
+        }
+
+        Dictionary<uint, ThreadStats> threadsByKey = [];
+        foreach (ThreadStats st in stats.Values.OrderBy(s => s.StartTicks))
+        {
+            if (!threadsByKey.ContainsKey(st.Tid)) threadsByKey[st.Tid] = st;
+            else
+            {
+                uint key = st.Tid;
+                unchecked
+                {
+                    key = (uint)(0x80000000u | ((uint)st.Pid << 8) ^ (uint)(st.StartTicks / 10000));
+                }
+                while (threadsByKey.ContainsKey(key)) key++;
+                threadsByKey[key] = st;
+            }
         }
 
         return new SchedModel
         {
             Start = start, End = end, BinTicks = binTicks, Bins = bins, Cores = cores, HasReady = trace.Readies.Count > 0,
-            Threads = stats, Slices = slices, Runnable = runnable, ResourceWaits = waits,
+            Threads = threadsByKey, ThreadInstances = stats, Slices = slices, Runnable = runnable, ResourceWaits = waits,
             OccupantBlame = occupant, LockBlame = lockBlame, WaitDependency = dependency,
             CpuBusy = cpuBusy,
             CpuSome = UnionPerBin(runnable.Select(r => (r.Start, r.End)), start, binTicks, bins),
-            PagingSome = UnionPerBin(waits.Where(w => w.State == TState.Paging).Select(w => (w.Start, w.End))
-                .Concat(trace.HardFaults.Select(f => (f.Start, f.End))), start, binTicks, bins),
+            PagingSome = UnionPerBin(waits.Where(w => w.State == TState.Paging).Select(w => (w.Start, w.End)), start, binTicks, bins),
+            DiskSome = UnionPerBin(waits.Where(w => w.State == TState.DiskIO).Select(w => (w.Start, w.End)), start, binTicks, bins),
             LockSome = UnionPerBin(waits.Where(w => w.State == TState.Lock).Select(w => (w.Start, w.End)), start, binTicks, bins),
             InterruptBusy = interruptBusy, InterruptMaxCore = interruptMaxCore, ProcessCpuPerBin = procCpu,
             CoreInterruptTicks = coreInterrupt, CoreBusyTicks = coreBusy,
@@ -250,10 +286,11 @@ internal sealed class SchedModel
 
         Live Get(uint tid, long time)
         {
-            if (live.TryGetValue(tid, out var t)) return t;
-            ThreadStats st = new() { Tid = tid, Pid = id.Pid(tid, time) };
-            stats[tid] = st;
-            return live[tid] = new Live { Stats = st };
+            ThreadIdentity identity = id.Thread(tid, time);
+            if (live.TryGetValue(identity, out var t)) return t;
+            ThreadStats st = new() { Tid = tid, Pid = id.Pid(tid, time), StartTicks = identity.StartTicks, EndTicks = id.ThreadEnd(tid, time) };
+            stats[identity] = st;
+            return live[identity] = new Live { Stats = st };
         }
 
         void CloseWait(Live t, long at, uint wakerTid, bool fromDpc)
@@ -271,11 +308,12 @@ internal sealed class SchedModel
                 long disk = Math.Max(0, Math.Min(total - faulted, Overlap(diskByThread, t.Stats.Tid, s0, at)));
                 if (faulted > 0) t.Stats.Time[(int)TState.Paging] += faulted;
                 if (disk > 0) t.Stats.Time[(int)TState.DiskIO] += disk;
+                if (disk > 0) waits.Add(new(s0, at, t.Stats.Tid, TState.DiskIO, wakerTid, fromDpc, t.Stats.Identity));
                 total -= faulted + disk;
             }
             t.Stats.Time[(int)state] += total;
             if (state is TState.Paging or TState.Lock or TState.Throttled or TState.DiskIO)
-                waits.Add(new(s0, at, t.Stats.Tid, state, wakerTid, fromDpc));
+                waits.Add(new(s0, at, t.Stats.Tid, state, wakerTid, fromDpc, t.Stats.Identity));
             if (wakerTid != uint.MaxValue && !fromDpc)
             {
                 uint wakerPid = Get(wakerTid, at).Stats.Pid;

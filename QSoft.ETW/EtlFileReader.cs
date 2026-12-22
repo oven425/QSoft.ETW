@@ -1602,8 +1602,24 @@ public readonly record struct FileIOEventInfo
     public required byte Opcode { get; init; }
     public required uint ProcessId { get; init; }
     public required uint ThreadId { get; init; }
-    public UIntPtr FileObject { get; init; }
+    public ulong FileObject { get; init; }
+    public ulong Irp { get; init; }
+    public ulong ByteOffset { get; init; }
+    public uint ByteCount { get; init; }
     public string FileName { get; init; }
+    public required IReadOnlyDictionary<string, string> Fields { get; init; }
+}
+
+public readonly record struct KernelClassicEventInfo
+{
+    public required Guid ProviderId { get; init; }
+    public required DateTime Timestamp { get; init; }
+    public required ushort EventId { get; init; }
+    public required byte Version { get; init; }
+    public required byte Opcode { get; init; }
+    public required uint ProcessId { get; init; }
+    public required uint ThreadId { get; init; }
+    public required IReadOnlyDictionary<string, string> Fields { get; init; }
 }
 
 
@@ -2384,6 +2400,7 @@ public sealed class EtlFileReader
     private readonly Guid s_tcpIpProviderId = new("9a280ac0-c8e0-11d1-84e2-00c04fb998a2");
     private readonly Guid s_udpIpProviderId = new("bf3a50c5-a9c9-4988-a005-2df0b7c80f80");
     private readonly Guid s_processorPowerProviderId = new("0f67e49f-fe51-4e9f-b490-6f2948cc6027");
+    private readonly Guid s_alpcProviderId = new("45d8cccd-539f-4b72-a8b7-5c683142609a");
     private const ushort ProcessorDeliveredPerfEventId = 111;
     private const byte DiskReadOpcode = 10;
     private const byte DiskWriteOpcode = 11;
@@ -2766,6 +2783,15 @@ public sealed class EtlFileReader
     public delegate void StackWalkEventHandler(StackWalkEventInfo data);
     /// <summary>核心事件附帶的呼叫堆疊;擷取需 <see cref="TraceSessionBuilder.WithKernelStackTracing"/>。</summary>
     public event StackWalkEventHandler? StackWalk;
+
+    public delegate void FileIOEventHandler(in FileIOEventInfo data);
+    /// <summary>Kernel FileIO 事件;擷取需 <see cref="KernelTraceFlags.EVENT_TRACE_FLAG_FILE_IO"/> 與可選的
+    /// <see cref="KernelTraceFlags.EVENT_TRACE_FLAG_FILE_IO_INIT"/>。</summary>
+    public event FileIOEventHandler? FileIO;
+
+    public delegate void KernelClassicEventHandler(in KernelClassicEventInfo data);
+    /// <summary>未另有強型別解析器的 NT Kernel Logger 事件，透過 TDH 字串欄位公開，供 SystemCall/ALPC 等深挖使用。</summary>
+    public event KernelClassicEventHandler? KernelClassicEvent;
 
     public delegate void HardFaultEventHandler(in HardFaultEventInfo data);
     /// <summary>需從磁碟讀回分頁的缺頁;擷取需 EVENT_TRACE_FLAG_MEMORY_HARD_FAULTS。</summary>
@@ -3341,6 +3367,76 @@ public sealed class EtlFileReader
         if (cache is null)
         {
             return;
+        }
+
+        if (eventRecordPtr->EventHeader.ProviderId == s_fileIoProviderId && FileIO is not null)
+        {
+            Dictionary<string, string>? fields = ReadProperties(eventRecordPtr, in eventRecordPtr->EventHeader);
+            if (fields is not null)
+            {
+                static bool TryUlong(Dictionary<string, string> values, string name, out ulong value)
+                {
+                    if (!values.TryGetValue(name, out string? text) || string.IsNullOrWhiteSpace(text))
+                    {
+                        value = 0;
+                        return false;
+                    }
+                    text = text.Trim();
+                    if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+                        return ulong.TryParse(text[2..], System.Globalization.NumberStyles.HexNumber, null, out value);
+                    return ulong.TryParse(text, System.Globalization.NumberStyles.Integer, null, out value);
+                }
+                static bool TryUint(Dictionary<string, string> values, string name, out uint value)
+                    => uint.TryParse(values.TryGetValue(name, out string? text) ? text : null,
+                        System.Globalization.NumberStyles.Integer, null, out value);
+                TryUlong(fields, "FileObject", out ulong fileObject);
+                TryUlong(fields, "Irp", out ulong irp);
+                TryUlong(fields, "ByteOffset", out ulong byteOffset);
+                TryUint(fields, "ByteCount", out uint byteCount);
+                fields.TryGetValue("FileName", out string? fileName);
+                FileIOEventInfo fileEvent = new()
+                {
+                    Timestamp = timestamp,
+                    EventId = eventRecordPtr->EventHeader.EventDescriptor.Id,
+                    Version = eventRecordPtr->EventHeader.EventDescriptor.Version,
+                    Opcode = eventRecordPtr->EventHeader.EventDescriptor.Opcode,
+                    ProcessId = eventRecordPtr->EventHeader.ProcessId,
+                    ThreadId = eventRecordPtr->EventHeader.ThreadId,
+                    FileObject = fileObject,
+                    Irp = irp,
+                    ByteOffset = byteOffset,
+                    ByteCount = byteCount,
+                    FileName = fileName ?? "",
+                    Fields = new Dictionary<string, string>(fields, StringComparer.OrdinalIgnoreCase),
+                };
+                FileIO(in fileEvent);
+            }
+        }
+
+        if (KernelClassicEvent is not null)
+        {
+            byte classicOpcode = eventRecordPtr->EventHeader.EventDescriptor.Opcode;
+            bool isAlpc = eventRecordPtr->EventHeader.ProviderId == s_alpcProviderId;
+            bool isSystemCall = eventRecordPtr->EventHeader.ProviderId == s_perfInfoProviderId && classicOpcode is 51 or 52;
+            if (isAlpc || isSystemCall)
+            {
+                Dictionary<string, string>? fields = ReadProperties(eventRecordPtr, in eventRecordPtr->EventHeader);
+                if (fields is not null)
+                {
+                    KernelClassicEventInfo kernelEvent = new()
+                    {
+                        ProviderId = eventRecordPtr->EventHeader.ProviderId,
+                        Timestamp = timestamp,
+                        EventId = eventRecordPtr->EventHeader.EventDescriptor.Id,
+                        Version = eventRecordPtr->EventHeader.EventDescriptor.Version,
+                        Opcode = eventRecordPtr->EventHeader.EventDescriptor.Opcode,
+                        ProcessId = eventRecordPtr->EventHeader.ProcessId,
+                        ThreadId = eventRecordPtr->EventHeader.ThreadId,
+                        Fields = new Dictionary<string, string>(fields, StringComparer.OrdinalIgnoreCase),
+                    };
+                    KernelClassicEvent(in kernelEvent);
+                }
+            }
         }
 
 

@@ -13,7 +13,7 @@ try
     }
     if (args is ["--help"] or ["-h"])
     {
-        Console.WriteLine("SystemHealth [--output DIRECTORY] [--seconds N] [--stacks]");
+        Console.WriteLine("SystemHealth [--output DIRECTORY] [--seconds N] [--stacks] [--profile]");
         Console.WriteLine("             | --analyze FILE.etl [--output DIRECTORY] | --self-test");
         Console.WriteLine("擷取(需系統管理員)或分析既有 ETL,輸出整體健檢報告 report.html / report.json / report.md。");
         Console.WriteLine("預設擷取 60 秒;擷取期間照常操作,問題重現後按 Ctrl+C 可提早結束並分析。");
@@ -22,6 +22,7 @@ try
     string? input = null;
     int seconds = 60;
     bool stacks = false;
+    bool profile = false;
     string output = Path.Combine(Environment.CurrentDirectory, "health-results", DateTime.Now.ToString("yyyyMMdd_HHmmss"));
     for (int i = 0; i < args.Length; i++)
     {
@@ -29,6 +30,7 @@ try
         else if (args[i] == "--output" && i + 1 < args.Length) output = Path.GetFullPath(args[++i]);
         else if (args[i] == "--seconds" && i + 1 < args.Length) seconds = int.Parse(args[++i]);
         else if (args[i] == "--stacks") stacks = true;
+        else if (args[i] == "--profile") profile = true;
         else throw new ArgumentException($"Unknown or incomplete option: {args[i]}. Use --help.");
     }
     if (seconds <= 0) throw new ArgumentOutOfRangeException(nameof(seconds), "Capture duration must be positive.");
@@ -41,13 +43,18 @@ try
     {
         input = Path.Combine(output, "capture.etl");
         if (File.Exists(input)) throw new IOException($"Refusing to overwrite an existing trace: {input}");
-        captureLoss = Capture(input, seconds, stacks);
+        captureLoss = Capture(input, seconds, stacks, profile);
     }
     else if (!File.Exists(input)) throw new FileNotFoundException("ETL not found.", input);
 
     Console.WriteLine($"讀取 {input}");
     var watch = System.Diagnostics.Stopwatch.StartNew();
-    TraceData trace = TraceData.Read(input, win32kMonitoringEnabled: captured);
+    TraceData trace = TraceData.Read(input, win32kMonitoringEnabled: captured,
+        pnpMonitoringEnabled: captured, wlanMonitoringEnabled: captured,
+        audioMonitoringEnabled: captured, memoryMonitoringEnabled: captured,
+        gpuMonitoringEnabled: captured, fileIoMonitoringEnabled: captured,
+        alpcMonitoringEnabled: captured, systemCallMonitoringEnabled: captured,
+        profileMonitoringEnabled: captured && profile);
     if (captured)
     {
         trace.Metadata.EventsLost = Math.Max(trace.Metadata.EventsLost, captureLoss.EventsLost);
@@ -56,6 +63,7 @@ try
     double readSeconds = watch.Elapsed.TotalSeconds;
     Console.WriteLine($"  {trace.DurationSeconds:F1} 秒;CSwitch {trace.Switches.Count:N0}、ReadyThread {trace.Readies.Count:N0}、DPC/ISR {trace.Interrupts.Count:N0}、" +
                       $"Disk {trace.Disk.Count:N0}、HardFault {trace.HardFaults.Count:N0}、Stack {trace.Stacks.Count:N0}(讀取 {readSeconds:F1} 秒)");
+    DumpDeepEvents(trace);
     watch.Restart();
     HealthReport report = new Analyzer(trace).Run(input);
     double analyzeSeconds = watch.Elapsed.TotalSeconds;
@@ -81,6 +89,10 @@ try
             ["Disk"] = trace.Disk.Count,
             ["HardFault"] = trace.HardFaults.Count,
             ["Stack"] = trace.Stacks.Count,
+            ["Profile"] = trace.Profiles.Count,
+            ["FileIO"] = trace.FileIo.Count,
+            ["ALPC"] = trace.KernelEvents.Count(e => e.ProviderId == TraceSessionBuilder.AlpcProviderGuid),
+            ["SystemCall"] = trace.KernelEvents.Count(e => e.ProviderId != TraceSessionBuilder.AlpcProviderGuid),
             ["USB URB"] = trace.Usb?.Transfers.Count ?? 0,
             ["TCP 連線/重傳"] = trace.NetControl.Count,
             ["PnP"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.PnP),
@@ -124,6 +136,32 @@ catch (Exception ex)
     return 1;
 }
 
+static void DumpDeepEvents(TraceData trace)
+{
+    if (trace.FileIo.Count > 0)
+    {
+        Console.WriteLine("[FileIO]");
+        foreach (var g in trace.FileIo.GroupBy(e => e.Opcode).OrderByDescending(g => g.Count()))
+            Console.WriteLine($"  op={g.Key} n={g.Count()} withName={g.Count(e => e.FileName.Length > 0)} withIrp={g.Count(e => e.Irp != 0)}");
+        var sample = trace.FileIo.FirstOrDefault(e => e.FileName.Length > 0);
+        if (sample.FileName.Length > 0)
+            Console.WriteLine($"  sample: op={sample.Opcode} pid={sample.ProcessId} tid={sample.ThreadId} file=\"{sample.FileName}\" fileObject=0x{sample.FileObject:X} irp=0x{sample.Irp:X}");
+        Console.WriteLine("  sample fields: " + string.Join(", ", sample.Fields.Select(f => $"{f.Key}={(f.Value.Length > 80 ? f.Value[..80] : f.Value)}")));
+    }
+    if (trace.Profiles.Count > 0)
+    {
+        var topProcesses = trace.Profiles.GroupBy(p => p.ProcessId).OrderByDescending(g => g.Count()).Take(5);
+        Console.WriteLine($"[Profile] n={trace.Profiles.Count} uniquePid={trace.Profiles.Select(p => p.ProcessId).Distinct().Count()} uniqueTid={trace.Profiles.Select(p => p.ThreadId).Distinct().Count()}");
+        foreach (var g in topProcesses) Console.WriteLine($"  pid={g.Key} n={g.Count()}");
+    }
+    if (trace.KernelEvents.Count > 0)
+    {
+        Console.WriteLine("[ALPC/SystemCall]");
+        foreach (var g in trace.KernelEvents.GroupBy(e => (e.ProviderId, e.Opcode)).OrderByDescending(g => g.Count()))
+            Console.WriteLine($"  provider={g.Key.ProviderId} op={g.Key.Opcode} n={g.Count()} fields={g.First().Fields.Count}");
+    }
+}
+
 static void DumpDevices(TraceData trace)
 {
     foreach (var g in trace.DeviceEvents.GroupBy(e => (e.Source, e.EventId, e.Opcode)).OrderBy(g => g.Key.Source).ThenBy(g => g.Key.EventId))
@@ -142,7 +180,7 @@ static void DumpDevices(TraceData trace)
     }
 }
 
-static (uint EventsLost, uint BuffersLost) Capture(string path, int seconds, bool stacks)
+static (uint EventsLost, uint BuffersLost) Capture(string path, int seconds, bool stacks, bool profile)
 {
     TraceSessionBuilder builder = new TraceSessionBuilder()
         .WithConfig(KernelTraceFlags.EVENT_TRACE_FLAG_PROCESS)
@@ -164,11 +202,17 @@ static (uint EventsLost, uint BuffersLost) Capture(string path, int seconds, boo
         .WithWlanMonitoring()
         .WithAudioGlitchMonitoring()
         .WithWin32kUiMonitoring()
+        .WithFileIoMonitoring(includeInit: true)
+        .WithAlpcMonitoring()
+        .WithSystemCallMonitoring()
         .WithSessionNamePrefix("SystemHealth")
         .WithOutputPath(path);
     if (stacks)
         builder = builder.WithKernelStackTracing(KernelStackTraceTarget.ContextSwitch)
                          .WithKernelStackTracing(KernelStackTraceTarget.ReadyThread);
+    if (profile)
+        builder = builder.WithProfileMonitoring()
+                         .WithKernelStackTracing(KernelStackTraceTarget.Profile);
     using TraceSession session = builder.Build();
     if (!session.IsElevated())
         throw new UnauthorizedAccessException("擷取需要以系統管理員身分執行。未啟動任何追蹤;可用 --analyze 分析既有 ETL。");
