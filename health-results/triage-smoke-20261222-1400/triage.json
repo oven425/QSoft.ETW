@@ -1,0 +1,37 @@
+{
+  "StartedAt": "2026-12-22T14:02:47.6892566+08:00",
+  "RequestedSeconds": 3,
+  "DurationSeconds": 6.6916454,
+  "CpuP95": 100,
+  "AvailableMemoryMinMb": 1589,
+  "AvailableMemoryMinPercent": 9.891550974981026,
+  "DiskBusyP95": 4.761909891868654,
+  "DiskLatencyP95Ms": 0.6817685598678775,
+  "RecommendedFocus": [
+    "CPU",
+    "Memory"
+  ],
+  "Samples": [
+    {
+      "Time": "2026-12-22T14:02:52.2153377+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 1589,
+      "DiskBusyPercent": 4.986911740615565,
+      "DiskLatencyMs": 0.7388828571428571
+    },
+    {
+      "Time": "2026-12-22T14:02:53.2891889+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 1622,
+      "DiskBusyPercent": 1.2113777780975343,
+      "DiskLatencyMs": 0.14526470588235293
+    },
+    {
+      "Time": "2026-12-22T14:02:54.3714533+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 1651,
+      "DiskBusyPercent": 2.736893253146451,
+      "DiskLatencyMs": 0.1677398843930636
+    }
+  ]
+}

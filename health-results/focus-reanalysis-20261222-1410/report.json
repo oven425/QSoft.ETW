@@ -1,0 +1,2170 @@
+{
+  "TracePath": "C:\\Users\\HsBe954\\source\\repos\\QSoft.ETW\\health-results\\focus-validation-20261222-1407\\capture.etl",
+  "TraceStart": "2026-12-22T14:05:35.9548415",
+  "DurationSeconds": 9.6138356,
+  "Cores": 8,
+  "MemoryGb": 15.6875,
+  "ProcessCount": 428,
+  "EventsLost": 0,
+  "BuffersLost": 0,
+  "HealthScore": 16,
+  "ScoreNote": "100 減去各發現的嚴重度權重(嚴重 25/高 15/中 7/低 2);已合併因果鏈只計最高嚴重度",
+  "BinSeconds": 0.1,
+  "Findings": [
+    {
+      "Id": "lock-4294967295--9223372036854775808",
+      "Severity": "High",
+      "Score": 64238.67313686951,
+      "Title": "鎖競爭:(unknown) (4294967295) 等鎖 61239 ms/s",
+      "Symptom": "程式反應慢但 CPU 不高",
+      "Resource": "核心鎖(軟體資源)",
+      "Mechanism": "多執行緒爭用同一鎖,持有者釋放才喚醒",
+      "Confidence": "Medium",
+      "ConfidenceReason": "TSA 偵測鎖等待;ReadyThread 喚醒者是近似持有者,未直接驗證 lock owner",
+      "Summary": "整段追蹤共等鎖 588739 ms。",
+      "Evidence": [],
+      "Culprits": [],
+      "Victims": [
+        {
+          "Name": "(unknown) (4294967295)",
+          "Kind": "行程",
+          "Value": 588738.5358999998,
+          "Unit": "ms 等鎖",
+          "Note": null
+        }
+      ],
+      "Windows": [],
+      "Recommendation": "若持有者為其他行程(如防毒、檔案系統過濾驅動),檢查其活動;同行程則是程式本身的鎖設計。",
+      "Method": "TSA(Lock 狀態)+ 喚醒鏈"
+    },
+    {
+      "Id": "lock-6276-639335451359548415",
+      "Severity": "High",
+      "Score": 3930.7219274687827,
+      "Title": "鎖競爭:mgssecsvc.exe (6276) 等鎖 931 ms/s",
+      "Symptom": "程式反應慢但 CPU 不高",
+      "Resource": "核心鎖(軟體資源)",
+      "Mechanism": "多執行緒爭用同一鎖,持有者釋放才喚醒",
+      "Confidence": "Medium",
+      "ConfidenceReason": "TSA 偵測鎖等待;ReadyThread 喚醒者是近似持有者,未直接驗證 lock owner",
+      "Summary": "整段追蹤共等鎖 8948 ms。",
+      "Evidence": [],
+      "Culprits": [],
+      "Victims": [
+        {
+          "Name": "mgssecsvc.exe (6276)",
+          "Kind": "行程",
+          "Value": 8947.8076,
+          "Unit": "ms 等鎖",
+          "Note": null
+        }
+      ],
+      "Windows": [],
+      "Recommendation": "若持有者為其他行程(如防毒、檔案系統過濾驅動),檢查其活動;同行程則是程式本身的鎖設計。",
+      "Method": "TSA(Lock 狀態)+ 喚醒鏈"
+    },
+    {
+      "Id": "lock-5304-639335451359548415",
+      "Severity": "High",
+      "Score": 3890.0586879184825,
+      "Title": "鎖競爭:DefendpointService.exe (5304) 等鎖 890 ms/s",
+      "Symptom": "程式反應慢但 CPU 不高",
+      "Resource": "核心鎖(軟體資源)",
+      "Mechanism": "多執行緒爭用同一鎖,持有者釋放才喚醒",
+      "Confidence": "Medium",
+      "ConfidenceReason": "TSA 偵測鎖等待;ReadyThread 喚醒者是近似持有者,未直接驗證 lock owner",
+      "Summary": "整段追蹤共等鎖 8557 ms。",
+      "Evidence": [],
+      "Culprits": [],
+      "Victims": [
+        {
+          "Name": "DefendpointService.exe (5304)",
+          "Kind": "行程",
+          "Value": 8556.877899999998,
+          "Unit": "ms 等鎖",
+          "Note": null
+        }
+      ],
+      "Windows": [],
+      "Recommendation": "若持有者為其他行程(如防毒、檔案系統過濾驅動),檢查其活動;同行程則是程式本身的鎖設計。",
+      "Method": "TSA(Lock 狀態)+ 喚醒鏈"
+    },
+    {
+      "Id": "cpu-saturation",
+      "Severity": "High",
+      "Score": 3183.1099855670104,
+      "Title": "CPU 飽和:8.4 秒內所有核心忙碌且有執行緒排隊",
+      "Symptom": "整體變慢、操作延遲",
+      "Resource": "CPU",
+      "Mechanism": "需求超過核心數(排隊)",
+      "Confidence": "High",
+      "ConfidenceReason": "由 CSwitch 精確計算使用率與可執行佇列",
+      "Summary": "CPU 壓力(some)平均 99.1%,共 5 個飽和時段合計 8.4 秒。",
+      "Evidence": [],
+      "Culprits": [
+        {
+          "Name": "System (4)",
+          "Kind": "行程",
+          "Value": 11.5581395,
+          "Unit": "CPU 秒",
+          "Note": null
+        },
+        {
+          "Name": "(unknown) (4294967295)",
+          "Kind": "行程",
+          "Value": 6.9537436,
+          "Unit": "CPU 秒",
+          "Note": null
+        },
+        {
+          "Name": "DefendpointService.exe (5304)",
+          "Kind": "行程",
+          "Value": 6.1729126999999995,
+          "Unit": "CPU 秒",
+          "Note": null
+        },
+        {
+          "Name": "Code.exe (21276)",
+          "Kind": "行程",
+          "Value": 4.6664433,
+          "Unit": "CPU 秒",
+          "Note": null
+        },
+        {
+          "Name": "svchost.exe (3600)",
+          "Kind": "行程",
+          "Value": 4.2789524000000005,
+          "Unit": "CPU 秒",
+          "Note": null
+        }
+      ],
+      "Victims": [
+        {
+          "Name": "System (4)",
+          "Kind": "行程",
+          "Value": 33468.1064,
+          "Unit": "ms 等 CPU",
+          "Note": null
+        },
+        {
+          "Name": "DefendpointService.exe (5304)",
+          "Kind": "行程",
+          "Value": 18373.5095,
+          "Unit": "ms 等 CPU",
+          "Note": null
+        },
+        {
+          "Name": "taskhostw.exe (16544)",
+          "Kind": "行程",
+          "Value": 15878.8982,
+          "Unit": "ms 等 CPU",
+          "Note": null
+        },
+        {
+          "Name": "LensService.exe (6376)",
+          "Kind": "行程",
+          "Value": 15092.0265,
+          "Unit": "ms 等 CPU",
+          "Note": null
+        },
+        {
+          "Name": "Zoom.exe (1480)",
+          "Kind": "行程",
+          "Value": 13581.7417,
+          "Unit": "ms 等 CPU",
+          "Note": null
+        }
+      ],
+      "Windows": [
+        {
+          "StartSec": 0,
+          "EndSec": 3.8,
+          "Note": "CPU 最高:System (4)"
+        },
+        {
+          "StartSec": 4.2,
+          "EndSec": 6.6,
+          "Note": "CPU 最高:System (4)"
+        },
+        {
+          "StartSec": 8.3,
+          "EndSec": 9.6,
+          "Note": "CPU 最高:(未知)"
+        },
+        {
+          "StartSec": 7.2,
+          "EndSec": 7.8,
+          "Note": "CPU 最高:System (4)"
+        },
+        {
+          "StartSec": 6.7,
+          "EndSec": 7,
+          "Note": "CPU 最高:System (4)"
+        }
+      ],
+      "Recommendation": "檢查加害行程是否為預期工作;背景工作可降低優先權或改到閒置時段。",
+      "Method": "USE(Utilization + Saturation)"
+    },
+    {
+      "Id": "memory",
+      "Severity": "High",
+      "Score": 3155.060544865485,
+      "Title": "記憶體壓力:分頁停頓 12.9%(峰值 100.0%)",
+      "Symptom": "切換程式或開新程式時卡頓",
+      "Resource": "記憶體",
+      "Mechanism": "工作集被換出,存取時須從磁碟讀回(hard fault)",
+      "Confidence": "High",
+      "ConfidenceReason": "HardFault 事件 + TSA 分頁等待",
+      "Summary": "hard fault 25.6/s,可用記憶體最低 11.4%。",
+      "Evidence": [],
+      "Culprits": [],
+      "Victims": [
+        {
+          "Name": "(unknown) (4294967295)",
+          "Kind": "行程",
+          "Value": 3223.3109,
+          "Unit": "ms 分頁等待",
+          "Note": null
+        },
+        {
+          "Name": "dotnet.exe (18504)",
+          "Kind": "行程",
+          "Value": 396.78090000000003,
+          "Unit": "ms 分頁等待",
+          "Note": null
+        },
+        {
+          "Name": "DefendpointService.exe (5304)",
+          "Kind": "行程",
+          "Value": 132.781,
+          "Unit": "ms 分頁等待",
+          "Note": null
+        },
+        {
+          "Name": "svchost.exe (3308)",
+          "Kind": "行程",
+          "Value": 117.2684,
+          "Unit": "ms 分頁等待",
+          "Note": null
+        },
+        {
+          "Name": "git.exe (15136)",
+          "Kind": "行程",
+          "Value": 54.692,
+          "Unit": "ms 分頁等待",
+          "Note": null
+        },
+        {
+          "Name": "devenv.exe (8700)",
+          "Kind": "行程",
+          "Value": 35.9584,
+          "Unit": "ms 分頁等待",
+          "Note": null
+        }
+      ],
+      "Windows": [
+        {
+          "StartSec": 1.3,
+          "EndSec": 1.4,
+          "Note": "分頁停頓"
+        },
+        {
+          "StartSec": 2.6,
+          "EndSec": 2.7,
+          "Note": "分頁停頓"
+        },
+        {
+          "StartSec": 8.4,
+          "EndSec": 9.6,
+          "Note": "分頁停頓"
+        }
+      ],
+      "Recommendation": "關閉佔用大量記憶體的程式或增加 RAM;確認分頁檔位於 SSD。",
+      "Method": "USE(Saturation=分頁停頓)+ TSA"
+    },
+    {
+      "Id": "dpc-isr",
+      "Severity": "Medium",
+      "Score": 2013.854,
+      "Title": "驅動程式 DPC/ISR 過長:最長 1.4 ms(Wdf01000.sys 等 2 個)",
+      "Symptom": "音訊爆音、滑鼠/畫面頓一下",
+      "Resource": "CPU(中斷層)",
+      "Mechanism": "驅動程式在高 IRQL 執行過久,阻擋同核心所有執行緒",
+      "Confidence": "High",
+      "ConfidenceReason": "DPC/ISR 精確時間 + 驅動模組對應",
+      "Summary": "DPC/ISR 共佔 CPU 1.0%;≥ 1 ms 的有 8 次;單核佔比超過 25% 的時段 0 個。",
+      "Evidence": [],
+      "Culprits": [
+        {
+          "Name": "tcpip.sys",
+          "Kind": "驅動程式",
+          "Value": 1.3854000000000002,
+          "Unit": "ms 最長",
+          "Note": "總 23 ms,286 次,≥1 ms 2 次"
+        },
+        {
+          "Name": "Wdf01000.sys",
+          "Kind": "驅動程式",
+          "Value": 1.1524,
+          "Unit": "ms 最長",
+          "Note": "總 271 ms,3266 次,≥1 ms 6 次"
+        },
+        {
+          "Name": "ndis.sys",
+          "Kind": "驅動程式",
+          "Value": 0.9927999999999999,
+          "Unit": "ms 最長",
+          "Note": "總 32 ms,1573 次,≥1 ms 0 次"
+        },
+        {
+          "Name": "ACPI.sys",
+          "Kind": "驅動程式",
+          "Value": 0.6724,
+          "Unit": "ms 最長",
+          "Note": "總 2 ms,13 次,≥1 ms 0 次"
+        },
+        {
+          "Name": "zapprd.sys",
+          "Kind": "驅動程式",
+          "Value": 0.4975,
+          "Unit": "ms 最長",
+          "Note": "總 37 ms,1630 次,≥1 ms 0 次"
+        },
+        {
+          "Name": "ntoskrnl.exe",
+          "Kind": "驅動程式",
+          "Value": 0.376,
+          "Unit": "ms 最長",
+          "Note": "總 88 ms,5059 次,≥1 ms 0 次"
+        }
+      ],
+      "Victims": [],
+      "Windows": [],
+      "Recommendation": "更新列出的驅動程式(Wi-Fi、網卡、儲存、ACPI、GPU 常見);Microsoft 建議 DPC < 100 µs。",
+      "Method": "USE(Saturation=單次執行時間、單核佔比)"
+    },
+    {
+      "Id": "wake-storm",
+      "Severity": "Low",
+      "Score": 1034.446189198409,
+      "Title": "高頻喚醒:svchost.exe (24392) 每秒 3445 次",
+      "Symptom": "耗電、CPU 無法進入深層省電",
+      "Resource": "CPU(效率)",
+      "Mechanism": "計時器或忙碌輪詢",
+      "Confidence": "High",
+      "ConfidenceReason": "CSwitch 計數",
+      "Summary": "這些行程的執行緒每秒被排程上 CPU 的次數極高。",
+      "Evidence": [],
+      "Culprits": [
+        {
+          "Name": "svchost.exe (24392)",
+          "Kind": "行程",
+          "Value": 3444.618919840901,
+          "Unit": "次/秒",
+          "Note": null
+        },
+        {
+          "Name": "(unknown) (4294967295)",
+          "Kind": "行程",
+          "Value": 2773.6068214022716,
+          "Unit": "次/秒",
+          "Note": null
+        },
+        {
+          "Name": "DefendpointService.exe (5304)",
+          "Kind": "行程",
+          "Value": 2039.8726185831595,
+          "Unit": "次/秒",
+          "Note": null
+        }
+      ],
+      "Victims": [],
+      "Windows": [],
+      "Recommendation": "多為效率問題;若同時有音訊/畫面症狀才需優先處理。",
+      "Method": "Workload Characterization"
+    }
+  ],
+  "Healthy": [
+    {
+      "Name": "即時週期:audiodg.exe (9060) / TID 10952",
+      "Result": "週期 10.0 ms,無逾時"
+    },
+    {
+      "Name": "即時週期:chrome.exe (21364) / TID 14940",
+      "Result": "週期 10.0 ms,無逾時"
+    },
+    {
+      "Name": "排程延遲",
+      "Result": "高優先權喚醒延遲 P99 68 µs"
+    },
+    {
+      "Name": "GPU 穩定性",
+      "Result": "沒有 TDR(GPU 逾時重設)"
+    },
+    {
+      "Name": "CPU 頻率/散熱",
+      "Result": "忙碌時未見明顯降頻"
+    },
+    {
+      "Name": "程式啟動衝擊",
+      "Result": "62 個程式啟動,啟動後 3 秒內沒有伴隨卡頓或逾時"
+    }
+  ],
+  "Use": [
+    {
+      "Resource": "CPU",
+      "Utilization": "94.8%(峰值 100.0%)",
+      "Saturation": "some 99.1%,P95 100.0%;喚醒延遲 P99 960 ms",
+      "Errors": "?(WHEA 未收集)",
+      "Status": "Bad",
+      "Note": "some = 至少一個執行緒可執行卻等不到 CPU 的時間比例(Windows 定義,非 Linux PSI)"
+    },
+    {
+      "Resource": "CPU 子指標:DPC/ISR",
+      "Utilization": "1.0%(單核最高 5.9%)",
+      "Saturation": "單核 bin 峰值 10.3%;≥1 ms 的 DPC/ISR 8 次",
+      "Errors": "—",
+      "Status": "Warn",
+      "Note": "CPU 子指標,非獨立資源;最長單次 1.4 ms"
+    },
+    {
+      "Resource": "記憶體",
+      "Utilization": "可用最低 11.4%",
+      "Saturation": "分頁停頓 some 12.9%;hard fault 25.6/s",
+      "Errors": "?(commit 失敗未收集)",
+      "Status": "Bad",
+      "Note": "Windows hard-fault/paging wait 代理;不是 Linux memory PSI;full 未實作"
+    },
+    {
+      "Resource": "磁碟",
+      "Utilization": "?",
+      "Saturation": "?",
+      "Errors": "?",
+      "Status": "Unknown",
+      "Note": "需 DISK_IO 旗標"
+    },
+    {
+      "Resource": "網路",
+      "Utilization": "?",
+      "Saturation": "?",
+      "Errors": "?",
+      "Status": "Unknown",
+      "Note": "需 NETWORK_TCPIP 旗標"
+    },
+    {
+      "Resource": "GPU",
+      "Utilization": "?",
+      "Saturation": "?",
+      "Errors": "?",
+      "Status": "Unknown",
+      "Note": "需 WithGpuMonitoring()"
+    },
+    {
+      "Resource": "裝置(PnP) [Windows 診斷]",
+      "Utilization": "?",
+      "Saturation": "?",
+      "Errors": "?",
+      "Status": "Unknown",
+      "Note": "Windows 診斷擴充,不是 USE 資源;Kernel-PnP"
+    },
+    {
+      "Resource": "Wi-Fi [Windows 診斷]",
+      "Utilization": "?",
+      "Saturation": "?",
+      "Errors": "中斷/失敗 0",
+      "Status": "Unknown",
+      "Note": "Windows 診斷擴充,不是 USE 資源;WLAN-AutoConfig"
+    },
+    {
+      "Resource": "鎖(Windows 擴充)",
+      "Utilization": "—",
+      "Saturation": "鎖等待 73883 ms/s;some 99.0%",
+      "Errors": "—",
+      "Status": "Bad",
+      "Note": "Windows TSA wait-reason 擴充,不是 Linux PSI;核心鎖:KeyedEvent/Resource/PushLock/Mutex"
+    },
+    {
+      "Resource": "CPU 配額",
+      "Utilization": "—",
+      "Saturation": "WrCpuRateControl 0 µs",
+      "Errors": "—",
+      "Status": "Ok",
+      "Note": "Job 物件 CPU 速率限制"
+    },
+    {
+      "Resource": "CPU 頻率",
+      "Utilization": "平均 92% 基頻",
+      "Saturation": "忙碌時 < 60% 的 bin:0 個",
+      "Errors": "散熱事件 0 筆",
+      "Status": "Ok",
+      "Note": ""
+    }
+  ],
+  "Red": [
+    {
+      "Path": "即時週期:audiodg.exe (9060) / TID 10952",
+      "Rate": "100/s(週期 10.0 ms,優先權 22)",
+      "Errors": "0 次逾時(0.0/活躍分)",
+      "Duration": "喚醒延遲 P99 79 µs",
+      "Status": "Ok",
+      "Note": "音訊引擎/音訊執行緒"
+    },
+    {
+      "Path": "即時週期:chrome.exe (21364) / TID 14940",
+      "Rate": "100/s(週期 10.0 ms,優先權 26)",
+      "Errors": "0 次逾時(0.0/活躍分)",
+      "Duration": "喚醒延遲 P99 38 µs",
+      "Status": "Ok",
+      "Note": "MMCSS/即時優先權"
+    },
+    {
+      "Path": "執行緒喚醒(優先權 ≥ 13)",
+      "Rate": "6110/s",
+      "Errors": "32 次 > 10 ms",
+      "Duration": "P50 8 µs / P99 68 µs",
+      "Status": "Ok",
+      "Note": "Ready → Running"
+    }
+  ],
+  "Processes": [
+    {
+      "Name": "mgssecsvc.exe",
+      "Pid": 6276,
+      "CpuPercent": 0.1910873637156849,
+      "ImposedMs": 587.2148999999998,
+      "SufferedMs": 74945.5414,
+      "RunnableMs": 65997.3255,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 8947.8076,
+      "InterruptedMs": 0.4083,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "DefendpointService.exe",
+      "Pid": 5304,
+      "CpuPercent": 8.735670365530277,
+      "ImposedMs": 22718.452999999976,
+      "SufferedMs": 68769.9093,
+      "RunnableMs": 60034.1687,
+      "PagingMs": 132.781,
+      "DiskMs": 0,
+      "LockMs": 8556.877899999998,
+      "InterruptedMs": 46.0817,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "System",
+      "Pid": 4,
+      "CpuPercent": 16.445775815013935,
+      "ImposedMs": 35966.00420000002,
+      "SufferedMs": 50247.5519,
+      "RunnableMs": 50162.3241,
+      "PagingMs": 0.1596,
+      "DiskMs": 0,
+      "LockMs": 0,
+      "InterruptedMs": 85.0682,
+      "ThrottledMs": 0,
+      "Role": "兩者"
+    },
+    {
+      "Name": "Code.exe",
+      "Pid": 21276,
+      "CpuPercent": 6.440305937829851,
+      "ImposedMs": 30072.25550000001,
+      "SufferedMs": 1045.1057999999998,
+      "RunnableMs": 975.0614999999998,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 0,
+      "InterruptedMs": 70.0443,
+      "ThrottledMs": 0,
+      "Role": "加害者"
+    },
+    {
+      "Name": "conhost.exe",
+      "Pid": 24572,
+      "CpuPercent": 0.18994942039574714,
+      "ImposedMs": 1303.0684,
+      "SufferedMs": 29271.6078,
+      "RunnableMs": 21730.991700000002,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 7539.1397,
+      "InterruptedMs": 1.4764,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "git.exe",
+      "Pid": 26064,
+      "CpuPercent": 0.266122321667327,
+      "ImposedMs": 852.8185999999998,
+      "SufferedMs": 26868.928700000004,
+      "RunnableMs": 26865.858400000005,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 0.2091,
+      "InterruptedMs": 2.8612,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "conhost.exe",
+      "Pid": 30716,
+      "CpuPercent": 0.19362797300174345,
+      "ImposedMs": 1454.3857000000003,
+      "SufferedMs": 26629.752800000006,
+      "RunnableMs": 19367.834300000002,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 7259.7724,
+      "InterruptedMs": 2.1460999999999997,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "git.exe",
+      "Pid": 3068,
+      "CpuPercent": 0.3411265946756984,
+      "ImposedMs": 1662.7939,
+      "SufferedMs": 23316.5391,
+      "RunnableMs": 23309.0759,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 5.3774,
+      "InterruptedMs": 2.0858,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "git.exe",
+      "Pid": 28972,
+      "CpuPercent": 0.28726307739233653,
+      "ImposedMs": 1799.5738000000003,
+      "SufferedMs": 21829.2906,
+      "RunnableMs": 21824.9146,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 0.1763,
+      "InterruptedMs": 4.1997,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "ZSATray.exe",
+      "Pid": 14156,
+      "CpuPercent": 0.05391903622733054,
+      "ImposedMs": 157.3232999999999,
+      "SufferedMs": 21182.910499999998,
+      "RunnableMs": 21182.3665,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 0.0238,
+      "InterruptedMs": 0.5202,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "taskhostw.exe",
+      "Pid": 16544,
+      "CpuPercent": 1.2547872932214483,
+      "ImposedMs": 110.12059999999997,
+      "SufferedMs": 19691.922100000003,
+      "RunnableMs": 19678.986900000004,
+      "PagingMs": 5.002800000000001,
+      "DiskMs": 0,
+      "LockMs": 0.0319,
+      "InterruptedMs": 7.9005,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "git.exe",
+      "Pid": 13344,
+      "CpuPercent": 0.38431747262247756,
+      "ImposedMs": 1619.2222999999988,
+      "SufferedMs": 19239.692799999997,
+      "RunnableMs": 12939.868099999998,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 6293.0237,
+      "InterruptedMs": 6.801000000000001,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "git.exe",
+      "Pid": 26108,
+      "CpuPercent": 0.3066034330772205,
+      "ImposedMs": 1429.900399999999,
+      "SufferedMs": 18835.2219,
+      "RunnableMs": 12689.9041,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 6141.553400000001,
+      "InterruptedMs": 3.7643999999999997,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "TouchpointAnalyticsClientService.exe",
+      "Pid": 8128,
+      "CpuPercent": 0.651088988873494,
+      "ImposedMs": 2231.3297999999977,
+      "SufferedMs": 18625.550400000007,
+      "RunnableMs": 18618.136500000008,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 0.9089,
+      "InterruptedMs": 6.505,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "conhost.exe",
+      "Pid": 17620,
+      "CpuPercent": 0.20700530805831543,
+      "ImposedMs": 1282.3265000000001,
+      "SufferedMs": 17597.155,
+      "RunnableMs": 13747.374399999999,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 3846.5570000000002,
+      "InterruptedMs": 3.2236000000000002,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "LensService.exe",
+      "Pid": 6376,
+      "CpuPercent": 0.17156770914618097,
+      "ImposedMs": 592.276399999999,
+      "SufferedMs": 17217.0155,
+      "RunnableMs": 17214.737800000003,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 0,
+      "InterruptedMs": 2.2777,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "git.exe",
+      "Pid": 5244,
+      "CpuPercent": 0.214466560048104,
+      "ImposedMs": 417.5474999999999,
+      "SufferedMs": 16740.7058,
+      "RunnableMs": 16739.4274,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 0.6527999999999999,
+      "InterruptedMs": 0.6256,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "git.exe",
+      "Pid": 30612,
+      "CpuPercent": 0.2274062446002301,
+      "ImposedMs": 96.08489999999998,
+      "SufferedMs": 16696.1707,
+      "RunnableMs": 16694.075699999998,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 0.1423,
+      "InterruptedMs": 1.9526999999999999,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "CSFalconService.exe",
+      "Pid": 4500,
+      "CpuPercent": 0.7214099074046991,
+      "ImposedMs": 1854.3317999999995,
+      "SufferedMs": 16471.4534,
+      "RunnableMs": 16432.3127,
+      "PagingMs": 24.2207,
+      "DiskMs": 0,
+      "LockMs": 12.8756,
+      "InterruptedMs": 2.0444,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "copilot-runtime.exe",
+      "Pid": 23304,
+      "CpuPercent": 0.02563596989322347,
+      "ImposedMs": 91.3029999999999,
+      "SufferedMs": 16187.731500000002,
+      "RunnableMs": 16187.5611,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 0,
+      "InterruptedMs": 0.1704,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "Zoom.exe",
+      "Pid": 1480,
+      "CpuPercent": 0.31823484687006715,
+      "ImposedMs": 1109.0658,
+      "SufferedMs": 15863.269199999995,
+      "RunnableMs": 15810.593299999995,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 50.4633,
+      "InterruptedMs": 2.2126000000000006,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "svchost.exe",
+      "Pid": 24392,
+      "CpuPercent": 4.975408306337171,
+      "ImposedMs": 14963.88200000001,
+      "SufferedMs": 395.88870000000003,
+      "RunnableMs": 371.56770000000006,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 0.0096,
+      "InterruptedMs": 24.3114,
+      "ThrottledMs": 0,
+      "Role": "加害者"
+    },
+    {
+      "Name": "conhost.exe",
+      "Pid": 28092,
+      "CpuPercent": 0.21516659282170375,
+      "ImposedMs": 869.3325,
+      "SufferedMs": 15324.7752,
+      "RunnableMs": 15293.3184,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 29.3821,
+      "InterruptedMs": 2.0747,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "Code.exe",
+      "Pid": 11612,
+      "CpuPercent": 3.512457608490829,
+      "ImposedMs": 14727.421199999999,
+      "SufferedMs": 396.689,
+      "RunnableMs": 170.67000000000002,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 144.2695,
+      "InterruptedMs": 81.7495,
+      "ThrottledMs": 0,
+      "Role": "加害者"
+    },
+    {
+      "Name": "conhost.exe",
+      "Pid": 25576,
+      "CpuPercent": 0.1838747117747676,
+      "ImposedMs": 155.14530000000002,
+      "SufferedMs": 15007.2505,
+      "RunnableMs": 15004.6016,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 0.6047,
+      "InterruptedMs": 2.0442,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "Avecto.IC3.Client.Host.exe",
+      "Pid": 5952,
+      "CpuPercent": 0.020123601863963638,
+      "ImposedMs": 100.39049999999992,
+      "SufferedMs": 14506.072699999999,
+      "RunnableMs": 14505.8733,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 0.0036,
+      "InterruptedMs": 0.1958,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "conhost.exe",
+      "Pid": 11916,
+      "CpuPercent": 0.201510362835828,
+      "ImposedMs": 1723.8692999999992,
+      "SufferedMs": 14149.0885,
+      "RunnableMs": 14145.8342,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 1.2153,
+      "InterruptedMs": 2.0389999999999997,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "git.exe",
+      "Pid": 12224,
+      "CpuPercent": 0.2594280632383603,
+      "ImposedMs": 1251.1506000000006,
+      "SufferedMs": 13930.263799999999,
+      "RunnableMs": 13918.302699999998,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 9.4527,
+      "InterruptedMs": 2.5084,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "git.exe",
+      "Pid": 4808,
+      "CpuPercent": 0.24033695770707791,
+      "ImposedMs": 1280.6446000000005,
+      "SufferedMs": 13699.218700000003,
+      "RunnableMs": 13665.886100000002,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 31.4168,
+      "InterruptedMs": 1.9158,
+      "ThrottledMs": 0,
+      "Role": "受害者"
+    },
+    {
+      "Name": "svchost.exe",
+      "Pid": 3600,
+      "CpuPercent": 5.765500348268906,
+      "ImposedMs": 13032.073999999995,
+      "SufferedMs": 11489.4798,
+      "RunnableMs": 11446.680199999999,
+      "PagingMs": 0,
+      "DiskMs": 0,
+      "LockMs": 21.358299999999996,
+      "InterruptedMs": 21.441300000000005,
+      "ThrottledMs": 0,
+      "Role": "兩者"
+    }
+  ],
+  "Drivers": [
+    {
+      "Module": "Wdf01000.sys",
+      "DpcMs": 216.6034,
+      "IsrMs": 54.4937,
+      "Count": 3266,
+      "MaxUs": 1152.4,
+      "Over1ms": 6,
+      "MaxCorePercent": 2.597980768466646
+    },
+    {
+      "Module": "dxgkrnl.sys",
+      "DpcMs": 124.9246,
+      "IsrMs": 129.1029,
+      "Count": 6643,
+      "MaxUs": 351.9,
+      "Over1ms": 0,
+      "MaxCorePercent": 2.584075808410953
+    },
+    {
+      "Module": "ntoskrnl.exe",
+      "DpcMs": 88.3844,
+      "IsrMs": 0,
+      "Count": 5059,
+      "MaxUs": 376,
+      "Over1ms": 0,
+      "MaxCorePercent": 0.1982559385558871
+    },
+    {
+      "Module": "zapprd.sys",
+      "DpcMs": 37.2024,
+      "IsrMs": 0,
+      "Count": 1630,
+      "MaxUs": 497.5,
+      "Over1ms": 0,
+      "MaxCorePercent": 0.10805884802107496
+    },
+    {
+      "Module": "storport.sys",
+      "DpcMs": 29.0834,
+      "IsrMs": 4.1568,
+      "Count": 2826,
+      "MaxUs": 186,
+      "Over1ms": 0,
+      "MaxCorePercent": 0.08953450379367835
+    },
+    {
+      "Module": "ndis.sys",
+      "DpcMs": 26.7491,
+      "IsrMs": 4.8752,
+      "Count": 1573,
+      "MaxUs": 992.8,
+      "Over1ms": 0,
+      "MaxCorePercent": 0.3258595351890561
+    },
+    {
+      "Module": "tcpip.sys",
+      "DpcMs": 22.9191,
+      "IsrMs": 0,
+      "Count": 286,
+      "MaxUs": 1385.4,
+      "Over1ms": 2,
+      "MaxCorePercent": 0.18572087918790706
+    },
+    {
+      "Module": "afd.sys",
+      "DpcMs": 18.6282,
+      "IsrMs": 0,
+      "Count": 1634,
+      "MaxUs": 121.8,
+      "Over1ms": 0,
+      "MaxCorePercent": 0.19376449499510892
+    },
+    {
+      "Module": "stornvme.sys",
+      "DpcMs": 6.7641,
+      "IsrMs": 0,
+      "Count": 1412,
+      "MaxUs": 40.5,
+      "Over1ms": 0,
+      "MaxCorePercent": 0.018098915691880563
+    },
+    {
+      "Module": "ACPI.sys",
+      "DpcMs": 1.7732,
+      "IsrMs": 0.6426,
+      "Count": 13,
+      "MaxUs": 672.4,
+      "Over1ms": 0,
+      "MaxCorePercent": 0.025128368119796015
+    },
+    {
+      "Module": "dxgmms2.sys",
+      "DpcMs": 0.6916,
+      "IsrMs": 0,
+      "Count": 77,
+      "MaxUs": 42.1,
+      "Over1ms": 0,
+      "MaxCorePercent": 0.007193798903738275
+    },
+    {
+      "Module": "symcryptk.dll",
+      "DpcMs": 0.5835,
+      "IsrMs": 0,
+      "Count": 44,
+      "MaxUs": 47.5,
+      "Over1ms": 0,
+      "MaxCorePercent": 0.0012045140443217065
+    },
+    {
+      "Module": "csagent.sys",
+      "DpcMs": 0.1444,
+      "IsrMs": 0,
+      "Count": 13,
+      "MaxUs": 41.1,
+      "Over1ms": 0,
+      "MaxCorePercent": 0.0015020019689123872
+    },
+    {
+      "Module": "CLASSPNP.SYS",
+      "DpcMs": 0.054,
+      "IsrMs": 0,
+      "Count": 5,
+      "MaxUs": 22.7,
+      "Over1ms": 0,
+      "MaxCorePercent": 0.0005616904869893968
+    },
+    {
+      "Module": "Ntfs.sys",
+      "DpcMs": 0.018,
+      "IsrMs": 0,
+      "Count": 2,
+      "MaxUs": 13.8,
+      "Over1ms": 0,
+      "MaxCorePercent": 0.00018723016232979894
+    },
+    {
+      "Module": "Ndu.sys",
+      "DpcMs": 0.0144,
+      "IsrMs": 0,
+      "Count": 10,
+      "MaxUs": 3.6,
+      "Over1ms": 0,
+      "MaxCorePercent": 0.00014978412986383917
+    },
+    {
+      "Module": "rdbss.sys",
+      "DpcMs": 0.0076,
+      "IsrMs": 0,
+      "Count": 1,
+      "MaxUs": 7.6,
+      "Over1ms": 0,
+      "MaxCorePercent": 7.905273520591511E-05
+    }
+  ],
+  "Heat": [
+    {
+      "Label": "CPU 使用率",
+      "Unit": "%",
+      "Values": [
+        0.999938,
+        0.999967875,
+        0.9999565,
+        0.999958875,
+        0.999967875,
+        0.999976625,
+        0.999977,
+        0.99999375,
+        0.99998625,
+        0.99998225,
+        0.999968375,
+        0.999996625,
+        0.999994875,
+        0.999948375,
+        0.999978,
+        1,
+        0.999984875,
+        0.999976,
+        0.999983,
+        0.999983375,
+        0.9999865,
+        0.999976125,
+        0.999972375,
+        0.999962125,
+        0.999977,
+        0.999974625,
+        0.999988125,
+        0.999974875,
+        0.9999465,
+        0.999985375,
+        0.999947625,
+        0.999983125,
+        0.99995625,
+        0.99996075,
+        0.99994925,
+        0.999955,
+        0.999991625,
+        0.91270225,
+        0.677272375,
+        0.849900375,
+        0.7408655,
+        0.7803115,
+        0.97254125,
+        0.997514,
+        0.999987375,
+        0.9999875,
+        0.999970875,
+        0.9999765,
+        0.999976875,
+        0.999991,
+        0.999994125,
+        0.99998,
+        0.99998275,
+        0.99995225,
+        0.9999645,
+        0.999995125,
+        0.99999,
+        0.999975375,
+        0.99997375,
+        0.999980125,
+        0.999977625,
+        0.99998975,
+        0.999974,
+        0.9958755,
+        0.93491025,
+        0.999983625,
+        0.707410625,
+        0.899527125,
+        0.9660145,
+        0.86329825,
+        0.705958125,
+        0.682532625,
+        0.985891375,
+        0.999974625,
+        0.92896225,
+        0.965046125,
+        0.886550375,
+        0.999032875,
+        0.84629,
+        0.62493625,
+        0.76560575,
+        0.542446,
+        0.78566525,
+        0.9449065,
+        0.9743685,
+        0.99994475,
+        0.88475175,
+        0.992234,
+        0.999959625,
+        0.9999515,
+        0.999964875,
+        0.99999525,
+        0.999980625,
+        0.9999625,
+        0.99996575,
+        0.999959125,
+        0.13835275
+      ],
+      "WarnAt": 0.8,
+      "BadAt": 0.95
+    },
+    {
+      "Label": "CPU 壓力 (some)",
+      "Unit": "%",
+      "Values": [
+        0.99833,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        0.138356
+      ],
+      "WarnAt": 0.3,
+      "BadAt": 0.6
+    },
+    {
+      "Label": "DPC/ISR 單核最高",
+      "Unit": "%",
+      "Values": [
+        0.062742,
+        0.051587,
+        0.048161,
+        0.055357,
+        0.061202,
+        0.054092,
+        0.05422,
+        0.05046,
+        0.067407,
+        0.063328,
+        0.065098,
+        0.060663,
+        0.085915,
+        0.058004,
+        0.049186,
+        0.043136,
+        0.063364,
+        0.070527,
+        0.042756,
+        0.048009,
+        0.048421,
+        0.052482,
+        0.055509,
+        0.052748,
+        0.063279,
+        0.052529,
+        0.051554,
+        0.049402,
+        0.079505,
+        0.074132,
+        0.043962,
+        0.062368,
+        0.102601,
+        0.076376,
+        0.050861,
+        0.067225,
+        0.072518,
+        0.051407,
+        0.044706,
+        0.051894,
+        0.050504,
+        0.043884,
+        0.049872,
+        0.049335,
+        0.055609,
+        0.051892,
+        0.054094,
+        0.071869,
+        0.092057,
+        0.06796,
+        0.065117,
+        0.066239,
+        0.081309,
+        0.054059,
+        0.045538,
+        0.055967,
+        0.055218,
+        0.055188,
+        0.053509,
+        0.052195,
+        0.054714,
+        0.052467,
+        0.048778,
+        0.05605,
+        0.071825,
+        0.075676,
+        0.043564,
+        0.05951,
+        0.099737,
+        0.06807,
+        0.044123,
+        0.052249,
+        0.069881,
+        0.063171,
+        0.051456,
+        0.051748,
+        0.056717,
+        0.049995,
+        0.054476,
+        0.044274,
+        0.053828,
+        0.049493,
+        0.050716,
+        0.057894,
+        0.075353,
+        0.075243,
+        0.060386,
+        0.058133,
+        0.081671,
+        0.06287,
+        0.057167,
+        0.045174,
+        0.051535,
+        0.05019,
+        0.046584,
+        0.051527,
+        0.008875
+      ],
+      "WarnAt": 0.1,
+      "BadAt": 0.25
+    },
+    {
+      "Label": "記憶體分頁停頓",
+      "Unit": "%",
+      "Values": [
+        0.000304,
+        0.003399,
+        0.002226,
+        0.000226,
+        0,
+        0.004528,
+        0,
+        0,
+        0.000231,
+        0.028013,
+        0.005924,
+        0.01025,
+        0.001983,
+        0.359584,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0.326323,
+        0.220597,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0.002447,
+        0,
+        0,
+        0.00614,
+        0.001314,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0.003797,
+        0,
+        0.002476,
+        0.008469,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0.015025,
+        0.002658,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0.414555,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        0.138356
+      ],
+      "WarnAt": 0.05,
+      "BadAt": 0.2
+    },
+    {
+      "Label": "鎖等待 (some)",
+      "Unit": "%",
+      "Values": [
+        0.917332,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        0.138356
+      ],
+      "WarnAt": 0.5,
+      "BadAt": 0.9
+    }
+  ],
+  "Markers": [
+    {
+      "Sec": 0.2095928,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 0.2579131,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 0.3756673,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 0.3985506,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 0.4305219,
+      "Kind": "程式啟動",
+      "Label": "conhost.exe"
+    },
+    {
+      "Sec": 0.6811509,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 0.7729088,
+      "Kind": "程式啟動",
+      "Label": "conhost.exe"
+    },
+    {
+      "Sec": 0.926235,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 1.0539246,
+      "Kind": "程式啟動",
+      "Label": "conhost.exe"
+    },
+    {
+      "Sec": 1.0632479,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 1.1659162,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 1.3516191,
+      "Kind": "程式啟動",
+      "Label": "conhost.exe"
+    },
+    {
+      "Sec": 1.4013588,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 1.4573157,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 1.5055176,
+      "Kind": "程式啟動",
+      "Label": "conhost.exe"
+    },
+    {
+      "Sec": 1.7570672,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 1.7992657,
+      "Kind": "程式啟動",
+      "Label": "conhost.exe"
+    },
+    {
+      "Sec": 2.4309372,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 2.4564408,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 2.804635,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 2.9114971,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 3.208878,
+      "Kind": "程式啟動",
+      "Label": "conhost.exe"
+    },
+    {
+      "Sec": 3.8250337,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 4.0862027,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 4.1697941,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 4.188317,
+      "Kind": "程式啟動",
+      "Label": "conhost.exe"
+    },
+    {
+      "Sec": 4.2546211,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 4.2895623,
+      "Kind": "程式啟動",
+      "Label": "conhost.exe"
+    },
+    {
+      "Sec": 4.3728565,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 4.4050202,
+      "Kind": "程式啟動",
+      "Label": "conhost.exe"
+    },
+    {
+      "Sec": 4.5531148,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 4.5955457,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 4.7586082,
+      "Kind": "程式啟動",
+      "Label": "conhost.exe"
+    },
+    {
+      "Sec": 4.7757276,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 4.9507593,
+      "Kind": "程式啟動",
+      "Label": "conhost.exe"
+    },
+    {
+      "Sec": 5.1591313,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 5.2376665,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 5.4923397,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 5.5165459,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 5.6041714,
+      "Kind": "程式啟動",
+      "Label": "conhost.exe"
+    },
+    {
+      "Sec": 6.2871108,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 6.7189531,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 6.8554636,
+      "Kind": "程式啟動",
+      "Label": "conhost.exe"
+    },
+    {
+      "Sec": 7.1360709,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 7.1363268,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 7.2632724,
+      "Kind": "程式啟動",
+      "Label": "conhost.exe"
+    },
+    {
+      "Sec": 7.5410715,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 7.6019122,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 7.6719378,
+      "Kind": "程式啟動",
+      "Label": "conhost.exe"
+    },
+    {
+      "Sec": 7.9542237,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 8.2685044,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 8.3879747,
+      "Kind": "程式啟動",
+      "Label": "conhost.exe"
+    },
+    {
+      "Sec": 8.7268887,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 8.7705695,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 8.7740462,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 8.9409809,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 8.9614585,
+      "Kind": "程式啟動",
+      "Label": "conhost.exe"
+    },
+    {
+      "Sec": 9.0062243,
+      "Kind": "程式啟動",
+      "Label": "conhost.exe"
+    },
+    {
+      "Sec": 9.0887171,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 9.3136726,
+      "Kind": "程式啟動",
+      "Label": "git.exe"
+    },
+    {
+      "Sec": 9.321976,
+      "Kind": "程式啟動",
+      "Label": "conhost.exe"
+    },
+    {
+      "Sec": 9.3841224,
+      "Kind": "程式啟動",
+      "Label": "conhost.exe"
+    }
+  ],
+  "Gaps": [
+    {
+      "Area": "磁碟 USE/RED",
+      "Missing": "DiskIo",
+      "HowToEnable": "EVENT_TRACE_FLAG_DISK_IO"
+    },
+    {
+      "Area": "網路",
+      "Missing": "TcpIp/UdpIp",
+      "HowToEnable": "EVENT_TRACE_FLAG_NETWORK_TCPIP"
+    },
+    {
+      "Area": "GPU 與畫面 Present",
+      "Missing": "DxgKrnl",
+      "HowToEnable": "WithGpuMonitoring()"
+    },
+    {
+      "Area": "呼叫堆疊(鎖/喚醒位置)",
+      "Missing": "StackWalk",
+      "HowToEnable": "WithKernelStackTracing(ContextSwitch/ReadyThread),--stacks"
+    },
+    {
+      "Area": "UI 延遲",
+      "Missing": "Win32k UIUnresponsiveness 事件",
+      "HowToEnable": "WithWin32kUiMonitoring()"
+    },
+    {
+      "Area": "USB",
+      "Missing": "UCX/USBHUB3",
+      "HowToEnable": "WithUsbMonitoring()"
+    },
+    {
+      "Area": "網路重傳/連線失敗",
+      "Missing": "TcpIp 控制事件",
+      "HowToEnable": "EVENT_TRACE_FLAG_NETWORK_TCPIP"
+    },
+    {
+      "Area": "PnP 裝置事件",
+      "Missing": "Kernel-PnP",
+      "HowToEnable": "WithPnPMonitoring()"
+    },
+    {
+      "Area": "Wi-Fi 連線事件",
+      "Missing": "WLAN-AutoConfig",
+      "HowToEnable": "WithWlanMonitoring()"
+    },
+    {
+      "Area": "音訊引擎 Pump/glitch",
+      "Missing": "Microsoft-Windows-Audio",
+      "HowToEnable": "WithAudioGlitchMonitoring()(需有播放音訊)"
+    },
+    {
+      "Area": "Memory/Disk full PSI",
+      "Missing": "全執行緒同時停頓定義",
+      "HowToEnable": "尚未實作;目前只提供 some 與 stall 總秒數"
+    },
+    {
+      "Area": "網路 loopback 分離",
+      "Missing": "TcpIp 位址資訊",
+      "HowToEnable": "尚未實作位址分層,loopback 不應納入對外 Mbps"
+    },
+    {
+      "Area": "Off-CPU Stack 分類",
+      "Missing": "CSwitch/ReadyThread StackWalk",
+      "HowToEnable": "尚未建立 Waiting-Network/GPU/Input/File 分類表"
+    },
+    {
+      "Area": "IOCP/ALPC/FileIO 深度事件",
+      "Missing": "IOQueue/ALPC/FileIO",
+      "HowToEnable": "尚未支援專屬配對與佇列等待"
+    },
+    {
+      "Area": "Baseline diff",
+      "Missing": "兩份 report.json",
+      "HowToEnable": "尚未支援 --baseline"
+    },
+    {
+      "Area": "門檻校準場景",
+      "Missing": "已知負載 ETL",
+      "HowToEnable": "尚未完成實機校準場景"
+    },
+    {
+      "Area": "面向子分數",
+      "Missing": "畫面/記憶體/處理器公式",
+      "HowToEnable": "尚未定案,目前只顯示整體分數"
+    },
+    {
+      "Area": "儲存/網卡硬體錯誤",
+      "Missing": "WHEA、Storport 重設、NDIS",
+      "HowToEnable": "尚未支援"
+    }
+  ],
+  "ProviderValidation": [
+    {
+      "Provider": "Kernel CSwitch/ReadyThread",
+      "Status": "有 payload 樣本",
+      "EventCount": 431535,
+      "PayloadSamples": 431535,
+      "Detail": "CSwitch 281862; ReadyThread 149673"
+    },
+    {
+      "Provider": "Kernel DPC/ISR",
+      "Status": "有 payload 樣本",
+      "EventCount": 24494,
+      "PayloadSamples": 24494,
+      "Detail": "valid interval 24494; invalid 0"
+    },
+    {
+      "Provider": "Kernel DiskIO",
+      "Status": "未啟用",
+      "EventCount": 0,
+      "PayloadSamples": 0,
+      "Detail": "synchronous IRP 0"
+    },
+    {
+      "Provider": "Kernel TcpIp",
+      "Status": "未啟用",
+      "EventCount": 0,
+      "PayloadSamples": 0,
+      "Detail": "transfer 0; control 0"
+    },
+    {
+      "Provider": "Kernel Memory / HardFault",
+      "Status": "有 payload 樣本",
+      "EventCount": 262,
+      "PayloadSamples": 262,
+      "Detail": "MemInfo 16; HardFault 246"
+    },
+    {
+      "Provider": "Kernel FileIO",
+      "Status": "未啟用",
+      "EventCount": 0,
+      "PayloadSamples": 0,
+      "Detail": "FileName 0; FileObject 0; IRP 0; opcodes "
+    },
+    {
+      "Provider": "Kernel ALPC",
+      "Status": "未啟用",
+      "EventCount": 0,
+      "PayloadSamples": 0,
+      "Detail": "opcodes ; decoded fields 0"
+    },
+    {
+      "Provider": "Kernel SystemCall",
+      "Status": "未啟用",
+      "EventCount": 0,
+      "PayloadSamples": 0,
+      "Detail": "opcodes ; decoded fields 0"
+    },
+    {
+      "Provider": "Kernel Profile/Stack",
+      "Status": "未啟用",
+      "EventCount": 0,
+      "PayloadSamples": 0,
+      "Detail": "Profile 0; Stack 0"
+    },
+    {
+      "Provider": "DxgKrnl GPU",
+      "Status": "未啟用",
+      "EventCount": 0,
+      "PayloadSamples": 0,
+      "Detail": "DMA 0; engine 0; TDR events 0"
+    },
+    {
+      "Provider": "USB stack",
+      "Status": "未啟用",
+      "EventCount": 0,
+      "PayloadSamples": 0,
+      "Detail": "devices 0; transfers 0; errors 0"
+    },
+    {
+      "Provider": "Kernel-PnP",
+      "Status": "未啟用",
+      "EventCount": 0,
+      "PayloadSamples": 0,
+      "Detail": "event IDs "
+    },
+    {
+      "Provider": "WLAN-AutoConfig",
+      "Status": "未啟用",
+      "EventCount": 0,
+      "PayloadSamples": 0,
+      "Detail": "event IDs "
+    },
+    {
+      "Provider": "Microsoft-Windows-Audio",
+      "Status": "未啟用",
+      "EventCount": 0,
+      "PayloadSamples": 0,
+      "Detail": "event IDs "
+    },
+    {
+      "Provider": "Win32k UI",
+      "Status": "未啟用",
+      "EventCount": 0,
+      "PayloadSamples": 0,
+      "Detail": "DelayTimeMs 0"
+    },
+    {
+      "Provider": "WMI Activity",
+      "Status": "未啟用",
+      "EventCount": 0,
+      "PayloadSamples": 0,
+      "Detail": "operations 0"
+    },
+    {
+      "Provider": "CPU Power/Frequency/Thermal",
+      "Status": "有 payload 樣本",
+      "EventCount": 2227,
+      "PayloadSamples": 2227,
+      "Detail": "frequency 2224; power/thermal 3"
+    }
+  ],
+  "Kpi": {
+    "CPU 平均使用率": "94.8%",
+    "CPU 壓力 (some)": "99.1%",
+    "CPU some 滾動 10s": "99.1%",
+    "CPU stall 總秒數": "9.5 s",
+    "Memory stall 總秒數": "1.2 s",
+    "Disk stall 總秒數": "0.0 s",
+    "DPC/ISR 佔 CPU": "1.0%",
+    "即時工作逾時": "0",
+    "畫面卡頓": "—",
+    "磁碟最差裝置延遲 P95": "—"
+  }
+}

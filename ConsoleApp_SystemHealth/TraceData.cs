@@ -5,10 +5,10 @@ namespace ConsoleApp_SystemHealth;
 // 所有時間皆為 DateTime.Ticks(100 ns)。callback 只把值複製進 List,分析階段不再碰 reader。
 internal readonly record struct ProcRec(long Time, uint Pid, uint ParentPid, string Name, string CommandLine, bool Start, bool Rundown);
 internal readonly record struct ThreadRec(long Time, uint Tid, uint Pid, bool Start, bool Rundown);
-internal readonly record struct ThreadNameRec(uint Tid, uint Pid, string Name);
+internal readonly record struct ThreadNameRec(long Time, uint Tid, uint Pid, string Name);
 // OldState/OldWaitReason:舊執行緒離開 CPU 的原因(KTHREAD_STATE / KWAIT_REASON)。
 internal readonly record struct SwitchRec(long Time, byte Core, uint OldTid, uint NewTid,
-    sbyte OldState, sbyte OldWaitReason, sbyte NewPriority, sbyte OldPriority);
+    sbyte OldState, sbyte OldWaitReason, sbyte NewPriority, sbyte OldPriority, byte? PreviousCState = null);
 // WakerTid = uint.MaxValue 表示未知;FromDpc 時喚醒者是 DPC/ISR。
 internal readonly record struct ReadyRec(long Time, byte Core, uint Tid, uint WakerTid, uint WakerPid, bool FromDpc);
 internal readonly record struct InterruptRec(long Start, long End, byte Core, ulong Routine, bool IsDpc);
@@ -22,10 +22,11 @@ internal readonly record struct MemRec(long Time, long AvailablePages, long Comm
 internal readonly record struct WmiRec(long Time, uint Pid, string Operation);
 internal readonly record struct ImageRec(long Time, uint Pid, ulong Base, ulong Size, string Name, bool Rundown);
 internal readonly record struct FreqRec(long Time, uint Cpu, uint FreqPercent);
-internal readonly record struct PowerRec(long Time, SystemPowerEventKind Kind, string Text);
-internal readonly record struct StackRec(long EventTime, uint Tid, ulong[] Addresses);
+internal readonly record struct PowerRec(long Time, SystemPowerEventKind Kind, string Text,
+    bool? AcOnline = null, double? TemperatureC = null, string ThermalZone = "");
+internal readonly record struct StackRec(long EventTime, uint Pid, uint Tid, ulong[] Addresses);
 internal readonly record struct NetCtlRec(long Time, TcpIpControlKind Kind, uint Pid, ushort RemotePort, uint FailureCode);
-internal enum DeviceSource { PnP, Wlan, Audio, Gpu, Win32k }
+internal enum DeviceSource { PnP, Wlan, Audio, Gpu, Win32k, ProcessorPower }
 // manifest 事件的欄位(名稱→字串值);數量少(每分鐘數百筆以內),直接複製保存。
 internal sealed record DeviceEventRec(long Time, DeviceSource Source, ushort EventId, byte Level, byte Opcode, uint Pid, string Task,
     IReadOnlyDictionary<string, string> Fields, uint Tid = 0)
@@ -66,6 +67,13 @@ internal sealed class TraceData
     public bool Win32kMonitoringEnabled { get; init; }
     public bool PnPMonitoringEnabled { get; init; }
     public bool WlanMonitoringEnabled { get; init; }
+    public bool UsbMonitoringEnabled { get; init; }
+    public bool KernelCpuMonitoringEnabled { get; init; }
+    public bool PowerMonitoringEnabled { get; init; }
+    public bool ProcessorIdleParkingMonitoringEnabled { get; init; }
+    public bool DiskMonitoringEnabled { get; init; }
+    public bool NetworkMonitoringEnabled { get; init; }
+    public bool WmiMonitoringEnabled { get; init; }
     public bool AudioMonitoringEnabled { get; init; }
     public bool MemoryMonitoringEnabled { get; init; }
     public bool GpuMonitoringEnabled { get; init; }
@@ -73,7 +81,10 @@ internal sealed class TraceData
     public bool AlpcMonitoringEnabled { get; init; }
     public bool SystemCallMonitoringEnabled { get; init; }
     public bool ProfileMonitoringEnabled { get; init; }
+    public bool StackMonitoringEnabled { get; init; }
+    public bool MonitoringSelectionKnown { get; init; }
     public int InvalidInterrupts { get; init; }
+    public uint? SelfProcessId { get; init; }
 
     public double DurationSeconds => (End - Start) / (double)TimeSpan.TicksPerSecond;
 
@@ -82,7 +93,11 @@ internal sealed class TraceData
         bool audioMonitoringEnabled = false, bool memoryMonitoringEnabled = false,
         bool gpuMonitoringEnabled = false, bool fileIoMonitoringEnabled = false,
         bool alpcMonitoringEnabled = false, bool systemCallMonitoringEnabled = false,
-        bool profileMonitoringEnabled = false)
+        bool profileMonitoringEnabled = false, uint? selfProcessId = null, bool usbMonitoringEnabled = false,
+        bool kernelCpuMonitoringEnabled = false, bool diskMonitoringEnabled = false,
+        bool networkMonitoringEnabled = false, bool wmiMonitoringEnabled = false,
+        bool powerMonitoringEnabled = false, bool stackMonitoringEnabled = false,
+        bool monitoringSelectionKnown = false, bool processorIdleParkingMonitoringEnabled = false)
     {
         EtlFileReader reader = new();
         List<ProcRec> processes = [];
@@ -114,12 +129,14 @@ internal sealed class TraceData
         reader.SubscribeManifestEvents(TraceSessionBuilder.AudioProviderGuid, [.. TraceSessionBuilder.AudioGlitchEventIds, 135, 140]);
         reader.SubscribeManifestEvents(TraceSessionBuilder.DxgKrnlProviderGuid, [.. TraceSessionBuilder.DxgKrnlTdrEventIds]);
         reader.SubscribeManifestEvents(TraceSessionBuilder.Win32kProviderGuid, [.. TraceSessionBuilder.Win32kUiDelayEventIds]);
+        reader.SubscribeManifestEvents(TraceSessionBuilder.KernelProcessorPowerProviderGuid, 14, 15, 19, 21, 40, 44, 50, 51, 67, 68, 72, 138);
         reader.ManifestEvent += (in ManifestEventInfo x) =>
         {
             DeviceSource source = x.ProviderId == TraceSessionBuilder.KernelPnPProviderGuid ? DeviceSource.PnP
                 : x.ProviderId == TraceSessionBuilder.WlanAutoConfigProviderGuid ? DeviceSource.Wlan
                 : x.ProviderId == TraceSessionBuilder.AudioProviderGuid ? DeviceSource.Audio
                 : x.ProviderId == TraceSessionBuilder.Win32kProviderGuid ? DeviceSource.Win32k
+                : x.ProviderId == TraceSessionBuilder.KernelProcessorPowerProviderGuid ? DeviceSource.ProcessorPower
                 : DeviceSource.Gpu;
             Dictionary<string, string> fields = new(StringComparer.Ordinal);
             foreach (var (k, v) in x.Fields) fields[k] = v.ToString();
@@ -140,7 +157,7 @@ internal sealed class TraceData
         reader.ThreadStop += (in ThreadStartStopEventInfo x) => threads.Add(new(x.Timestamp.Ticks, x.ThreadId, x.ProcessId, false, false));
         reader.ThreadDCStart += (in ThreadStartStopEventInfo x) => threads.Add(new(x.Timestamp.Ticks, x.ThreadId, x.ProcessId, true, true));
         reader.ThreadDCStop += (in ThreadStartStopEventInfo x) => threads.Add(new(x.Timestamp.Ticks, x.ThreadId, x.ProcessId, false, true));
-        reader.ThreadSetName += (in ThreadSetNameEventInfo x) => names.Add(new(x.ThreadId, x.ProcessId, x.Name ?? ""));
+        reader.ThreadSetName += (in ThreadSetNameEventInfo x) => names.Add(new(x.Timestamp.Ticks, x.ThreadId, x.ProcessId, x.Name ?? ""));
         reader.ThreadCSwitch += (in CSwitchEventInfo x) =>
         {
             long t = x.Timestamp.Ticks;
@@ -148,7 +165,8 @@ internal sealed class TraceData
             switches.Add(new(t, x.ProcessorNumber, x.OldThreadId, x.NewThreadId,
                 (sbyte)x.OldThreadState, (sbyte)x.OldThreadWaitReason,
                 (sbyte)Math.Clamp(x.NewThreadPriority, sbyte.MinValue, sbyte.MaxValue),
-                (sbyte)Math.Clamp(x.OldThreadPriority, sbyte.MinValue, sbyte.MaxValue)));
+                (sbyte)Math.Clamp(x.OldThreadPriority, sbyte.MinValue, sbyte.MaxValue),
+                x.OldThreadId == 0 ? (byte?)x.PreviousCState : null));
         };
         reader.ThreadReady += (in ReadyThreadEventInfo x) =>
         {
@@ -157,7 +175,7 @@ internal sealed class TraceData
                 fromDpc ? uint.MaxValue : x.ReadyingThreadId ?? uint.MaxValue,
                 fromDpc ? uint.MaxValue : x.ReadyingProcessId ?? uint.MaxValue, fromDpc));
         };
-        reader.StackWalk += x => stacks.Add(new(x.EventTimestamp.Ticks, x.ThreadId, x.Addresses));
+        reader.StackWalk += x => stacks.Add(new(x.EventTimestamp.Ticks, x.ProcessId, x.ThreadId, x.Addresses));
         reader.PerfInfoDPC += Dpc;
         reader.PerfInfoThreadedDPC += Dpc;
         reader.PerfInfoTimerDPC += Dpc;
@@ -192,7 +210,13 @@ internal sealed class TraceData
         reader.SystemPowerStateChange += (in SystemPowerEventInfo x) =>
         {
             if (x.Kind is SystemPowerEventKind.KernelTimerResolutionRequest) return;
-            power.Add(new(x.Timestamp.Ticks, x.Kind, SystemPowerEvents.Describe(x)));
+            bool? acOnline = x.Kind == SystemPowerEventKind.PowerSourceChange
+                ? x.GetInt64("AcOnline") switch { 1 => true, 0 => false, _ => null }
+                : null;
+            long? rawTemperature = x.GetInt64("_TMP");
+            double? temperatureC = rawTemperature is > 0 ? rawTemperature.Value / 10.0 - 273.15 : null;
+            power.Add(new(x.Timestamp.Ticks, x.Kind, SystemPowerEvents.Describe(x), acOnline, temperatureC,
+                x.GetString("ThermalZoneDeviceInstance")));
         };
 
         reader.ProcessFile(path);
@@ -202,6 +226,19 @@ internal sealed class TraceData
         // 檔頭時間可能涵蓋 session 啟動前的空檔;以實際排程事件為準較能代表觀測區間。
         if (first != long.MaxValue) { start = Math.Max(start, first); end = Math.Min(end, last); }
         if (end <= start) { start = first == long.MaxValue ? 0 : first; end = Math.Max(start + 1, last); }
+
+        disk.RemoveAll(d => d.End < start || d.Start > end);
+        faults.RemoveAll(f => f.End < start || f.Start > end);
+        net.RemoveAll(n => n.Time < start || n.Time > end);
+        memory.RemoveAll(m => m.Time < start || m.Time > end);
+        freq.RemoveAll(f => f.Time < start || f.Time > end);
+        power.RemoveAll(p => p.Time < start || p.Time > end);
+        stacks.RemoveAll(s => s.EventTime < start || s.EventTime > end);
+        netControl.RemoveAll(n => n.Time < start || n.Time > end);
+        deviceEvents.RemoveAll(e => e.Time < start || e.Time > end);
+        fileIo.RemoveAll(e => e.Timestamp.Ticks < start || e.Timestamp.Ticks > end);
+        kernelEvents.RemoveAll(e => e.Timestamp.Ticks < start || e.Timestamp.Ticks > end);
+        profiles.RemoveAll(e => e.Timestamp.Ticks < start || e.Timestamp.Ticks > end);
 
         switches.Sort((a, b) => a.Time.CompareTo(b.Time));
         readies.Sort((a, b) => a.Time.CompareTo(b.Time));
@@ -217,13 +254,20 @@ internal sealed class TraceData
             Images = images, Frequency = freq, Power = power, Stacks = stacks, Gpu = gpu.Result, Usb = usb.Result,
             NetControl = netControl, DeviceEvents = deviceEvents, Win32kMonitoringEnabled = win32kMonitoringEnabled,
             PnPMonitoringEnabled = pnpMonitoringEnabled, WlanMonitoringEnabled = wlanMonitoringEnabled,
+            UsbMonitoringEnabled = usbMonitoringEnabled,
+            KernelCpuMonitoringEnabled = kernelCpuMonitoringEnabled, DiskMonitoringEnabled = diskMonitoringEnabled,
+            NetworkMonitoringEnabled = networkMonitoringEnabled, WmiMonitoringEnabled = wmiMonitoringEnabled,
+            PowerMonitoringEnabled = powerMonitoringEnabled,
+            ProcessorIdleParkingMonitoringEnabled = processorIdleParkingMonitoringEnabled,
             AudioMonitoringEnabled = audioMonitoringEnabled, MemoryMonitoringEnabled = memoryMonitoringEnabled,
             GpuMonitoringEnabled = gpuMonitoringEnabled,
             FileIo = fileIo, KernelEvents = kernelEvents, Profiles = profiles,
             FileIoMonitoringEnabled = fileIoMonitoringEnabled,
             AlpcMonitoringEnabled = alpcMonitoringEnabled,
             SystemCallMonitoringEnabled = systemCallMonitoringEnabled,
-            ProfileMonitoringEnabled = profileMonitoringEnabled,
+            ProfileMonitoringEnabled = profileMonitoringEnabled, StackMonitoringEnabled = stackMonitoringEnabled,
+            MonitoringSelectionKnown = monitoringSelectionKnown,
+            SelfProcessId = selfProcessId,
             InvalidInterrupts = invalidInterrupts,
         };
 
@@ -261,7 +305,7 @@ internal sealed class Identity
 
     private readonly Dictionary<uint, List<ThreadLife>> _threads = [];
     private readonly Dictionary<uint, List<ProcessLife>> _processes = [];
-    private readonly Dictionary<uint, string> _threadNames = [];
+    private readonly Dictionary<(uint Pid, uint Tid), List<(long Time, string Name)>> _threadNames = [];
 
     public Identity(TraceData trace)
     {
@@ -303,8 +347,12 @@ internal sealed class Identity
             }
         }
         foreach (var list in _processes.Values) list.Sort((a, b) => a.Start.CompareTo(b.Start));
-        foreach (ThreadNameRec n in trace.ThreadNames)
-            if (n.Name.Length > 0) _threadNames[n.Tid] = n.Name;
+        foreach (ThreadNameRec n in trace.ThreadNames.Where(n => n.Name.Length > 0).OrderBy(n => n.Time))
+        {
+            var key = (n.Pid, n.Tid);
+            if (!_threadNames.TryGetValue(key, out var names)) _threadNames[key] = names = [];
+            names.Add((n.Time, n.Name));
+        }
     }
 
     public uint Pid(uint tid, long time)
@@ -320,11 +368,21 @@ internal sealed class Identity
     {
         uint pid = Pid(tid, time);
         long start = traceStartFallback(tid, time);
+        ProcessIdentity process = Process(pid, time);
         if (pid != uint.MaxValue && _threads.TryGetValue(tid, out var list))
             for (int i = list.Count - 1; i >= 0; i--)
                 if (list[i].Pid == pid && list[i].Start <= time && time < list[i].End)
-                    return new ThreadIdentity(pid, tid, list[i].Start);
-        return new ThreadIdentity(pid, tid, start);
+                    return new ThreadIdentity(pid, tid, list[i].Start, process.StartTicks);
+        return new ThreadIdentity(pid, tid, start, process.StartTicks);
+    }
+
+    public ProcessIdentity Process(uint pid, long time)
+    {
+        if (pid is 0 or 4) return new(pid, 0);
+        if (_processes.TryGetValue(pid, out var list))
+            for (int i = list.Count - 1; i >= 0; i--)
+                if (list[i].Start <= time && time < list[i].End) return new(pid, list[i].Start);
+        return new(pid, long.MinValue);
     }
 
     public long ThreadEnd(uint tid, long time)
@@ -347,7 +405,18 @@ internal sealed class Identity
         return list.Count > 0 ? list[^1].Name : "(unknown)";
     }
 
-    public string? ThreadName(uint tid) => _threadNames.GetValueOrDefault(tid);
+    public string? ThreadName(uint tid, uint pid, long time)
+    {
+        string? Find((uint Pid, uint Tid) key)
+        {
+            if (!_threadNames.TryGetValue(key, out var names)) return null;
+            for (int i = names.Count - 1; i >= 0; i--)
+                if (names[i].Time <= time) return names[i].Name;
+            return null;
+        }
+
+        return Find((pid, tid)) ?? Find((0, tid));
+    }
 
     public string Label(uint pid, long time) => $"{ProcessName(pid, time)} ({pid})";
 }

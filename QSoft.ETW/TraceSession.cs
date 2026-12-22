@@ -901,6 +901,8 @@ namespace QSoft.ETW
         public const ulong KernelProcessorPowerCapKeywords = 0x8000000000000000 | 0x4000000000000000;
         /// <summary>Kernel-Processor-Power PerfDiag:111 DeliveredPerfChange(每核約 30 ms 一筆)。</summary>
         public const ulong KernelProcessorPowerPerfDiagKeyword = 0x0000000000000080;
+        /// <summary>Kernel-Processor-Power:Core Park/Unpark (Perf+Diag) 與邏輯處理器 idle rundown (LPI)。</summary>
+        public const ulong KernelProcessorPowerIdleParkingKeywords = 0x000000000000000B;
         /// <summary>UserModePowerService:12/22/51 皆為 0x4000…。</summary>
         public const ulong UserModePowerServicePolicyKeywords = 0x4000000000000000;
         /// <summary>Kernel-ACPI:4/5/6/8/9/10/20 皆為 0x8000…;另加 acpi:Thermal(0x2,3/11 溫度通知)。</summary>
@@ -1300,9 +1302,12 @@ namespace QSoft.ETW
         /// </summary>
         /// <param name="includeDeliveredFrequency">同時啟用 111 DeliveredPerfChange(每核實際頻率,每核約 30 ms 一筆)。</param>
         /// <remarks>建立在 <c>WithProvider</c> 之上,同一 GUID 後呼叫者覆蓋先前設定。</remarks>
-        public TraceSessionBuilder WithProcessorPowerMonitoring(bool includeDeliveredFrequency = false)
+        public TraceSessionBuilder WithProcessorPowerMonitoring(bool includeDeliveredFrequency = false, bool includeIdleAndParking = false)
             => WithProvider(KernelProcessorPowerProviderGuid, 4,
-                KernelProcessorPowerCapKeywords | (includeDeliveredFrequency ? KernelProcessorPowerPerfDiagKeyword : 0));
+                KernelProcessorPowerCapKeywords |
+                (includeDeliveredFrequency ? KernelProcessorPowerPerfDiagKeyword : 0) |
+                (includeIdleAndParking ? KernelProcessorPowerIdleParkingKeywords : 0),
+                captureStateOnEnable: includeIdleAndParking);
 
         /// <summary>
         /// 啟用 Microsoft-Windows-UserModePowerService(UMPO,<see cref="UserModePowerServicePolicyKeywords"/>,level 4):
@@ -1328,9 +1333,11 @@ namespace QSoft.ETW
         /// </summary>
         /// <param name="includeProcessorDeliveredFrequency">同時啟用 Kernel-Processor-Power 111(每核實際頻率,量較大)。</param>
         /// <param name="includeTimerResolutionChanges">保留 Kernel-Power 95(約 65 筆/秒);557 一律排除。</param>
-        public TraceSessionBuilder WithSystemPowerMonitoring(bool includeProcessorDeliveredFrequency = false, bool includeTimerResolutionChanges = false)
+        /// <param name="includeProcessorIdleAndParking">同時啟用 Processor-Power idle rundown 與 Core Park/Unpark 事件。</param>
+        public TraceSessionBuilder WithSystemPowerMonitoring(bool includeProcessorDeliveredFrequency = false, bool includeTimerResolutionChanges = false,
+            bool includeProcessorIdleAndParking = false)
             => WithKernelPowerMonitoring(includeTimerResolutionChanges)
-                .WithProcessorPowerMonitoring(includeProcessorDeliveredFrequency)
+                .WithProcessorPowerMonitoring(includeProcessorDeliveredFrequency, includeProcessorIdleAndParking)
                 .WithPowerPolicyMonitoring()
                 .WithAcpiThermalMonitoring();
 

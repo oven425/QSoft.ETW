@@ -1,0 +1,4215 @@
+{
+  "StartedAt": "2026-12-22T14:14:11.2333177+08:00",
+  "RequestedSeconds": 600,
+  "DurationSeconds": 614.2441799,
+  "CpuP95": 98.87644067374418,
+  "AvailableMemoryMinMb": 1664,
+  "AvailableMemoryMinPercent": 10.358427200987053,
+  "DiskBusyP95": 10.776207243086157,
+  "DiskLatencyP95Ms": 4.942917939560439,
+  "RecommendedFocus": [
+    "CPU"
+  ],
+  "Samples": [
+    {
+      "Time": "2026-12-22T14:14:13.6233215+08:00",
+      "CpuPercent": 20.17011772475894,
+      "AvailableMemoryMb": 2663,
+      "DiskBusyPercent": 2.8226569094408833,
+      "DiskLatencyMs": 0.2635660550458716
+    },
+    {
+      "Time": "2026-12-22T14:14:14.6340578+08:00",
+      "CpuPercent": 7.664345402522232,
+      "AvailableMemoryMb": 2663,
+      "DiskBusyPercent": 3.336518024660588,
+      "DiskLatencyMs": 1.9844176470588233
+    },
+    {
+      "Time": "2026-12-22T14:14:15.6489636+08:00",
+      "CpuPercent": 28.410356933089588,
+      "AvailableMemoryMb": 2661,
+      "DiskBusyPercent": 0.718357266915946,
+      "DiskLatencyMs": 0.60755
+    },
+    {
+      "Time": "2026-12-22T14:14:16.659932+08:00",
+      "CpuPercent": 24.46625687501539,
+      "AvailableMemoryMb": 2662,
+      "DiskBusyPercent": 0.7452468714952344,
+      "DiskLatencyMs": 0.5795923076923077
+    },
+    {
+      "Time": "2026-12-22T14:14:17.6689806+08:00",
+      "CpuPercent": 12.899917766368885,
+      "AvailableMemoryMb": 2666,
+      "DiskBusyPercent": 1.4912848008901607,
+      "DiskLatencyMs": 1.50482
+    },
+    {
+      "Time": "2026-12-22T14:14:18.6709691+08:00",
+      "CpuPercent": 27.267989605485464,
+      "AvailableMemoryMb": 2679,
+      "DiskBusyPercent": 2.841808918680365,
+      "DiskLatencyMs": 1.5813777777777775
+    },
+    {
+      "Time": "2026-12-22T14:14:19.6855213+08:00",
+      "CpuPercent": 17.63213911040592,
+      "AvailableMemoryMb": 2683,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:14:20.6980816+08:00",
+      "CpuPercent": 19.767825367389303,
+      "AvailableMemoryMb": 2681,
+      "DiskBusyPercent": 1.5039508791471394,
+      "DiskLatencyMs": 0.475946875
+    },
+    {
+      "Time": "2026-12-22T14:14:21.7121153+08:00",
+      "CpuPercent": 39.132848404685205,
+      "AvailableMemoryMb": 2687,
+      "DiskBusyPercent": 5.034915986935191,
+      "DiskLatencyMs": 2.836311111111111
+    },
+    {
+      "Time": "2026-12-22T14:14:22.722599+08:00",
+      "CpuPercent": 45.85833461375793,
+      "AvailableMemoryMb": 2692,
+      "DiskBusyPercent": 5.889563773857478,
+      "DiskLatencyMs": 0.15175867346938776
+    },
+    {
+      "Time": "2026-12-22T14:14:23.7359879+08:00",
+      "CpuPercent": 49.53921340470095,
+      "AvailableMemoryMb": 2710,
+      "DiskBusyPercent": 1.7767322885892012,
+      "DiskLatencyMs": 1.6379727272727274
+    },
+    {
+      "Time": "2026-12-22T14:14:24.7475649+08:00",
+      "CpuPercent": 12.910675395049221,
+      "AvailableMemoryMb": 2724,
+      "DiskBusyPercent": 1.542834420030934,
+      "DiskLatencyMs": 0.45896764705882354
+    },
+    {
+      "Time": "2026-12-22T14:14:25.760771+08:00",
+      "CpuPercent": 15.939636552232205,
+      "AvailableMemoryMb": 2723,
+      "DiskBusyPercent": 3.8135333471070996,
+      "DiskLatencyMs": 2.971730769230769
+    },
+    {
+      "Time": "2026-12-22T14:14:26.7745132+08:00",
+      "CpuPercent": 33.35299859197143,
+      "AvailableMemoryMb": 2725,
+      "DiskBusyPercent": 2.0511929878855497,
+      "DiskLatencyMs": 6.932833333333333
+    },
+    {
+      "Time": "2026-12-22T14:14:27.7889511+08:00",
+      "CpuPercent": 10.274700558734896,
+      "AvailableMemoryMb": 2721,
+      "DiskBusyPercent": 0.8013064914767224,
+      "DiskLatencyMs": 0.23906764705882352
+    },
+    {
+      "Time": "2026-12-22T14:14:28.8011207+08:00",
+      "CpuPercent": 17.21876838245101,
+      "AvailableMemoryMb": 2721,
+      "DiskBusyPercent": 3.4150135757210265,
+      "DiskLatencyMs": 1.4402458333333332
+    },
+    {
+      "Time": "2026-12-22T14:14:29.802314+08:00",
+      "CpuPercent": 29.960763670035252,
+      "AvailableMemoryMb": 2720,
+      "DiskBusyPercent": 1.0453365404305008,
+      "DiskLatencyMs": 0.2275
+    },
+    {
+      "Time": "2026-12-22T14:14:30.8159675+08:00",
+      "CpuPercent": 36.60857330689994,
+      "AvailableMemoryMb": 2716,
+      "DiskBusyPercent": 1.267240372382573,
+      "DiskLatencyMs": 0.47576296296296294
+    },
+    {
+      "Time": "2026-12-22T14:14:31.8181974+08:00",
+      "CpuPercent": 31.773848383646097,
+      "AvailableMemoryMb": 2756,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:14:32.8312624+08:00",
+      "CpuPercent": 48.89381452847324,
+      "AvailableMemoryMb": 2757,
+      "DiskBusyPercent": 0.78131773014995,
+      "DiskLatencyMs": 0.31651199999999996
+    },
+    {
+      "Time": "2026-12-22T14:14:33.8347916+08:00",
+      "CpuPercent": 31.223570522581802,
+      "AvailableMemoryMb": 2757,
+      "DiskBusyPercent": 3.8412831409177355,
+      "DiskLatencyMs": 0.3351895652173913
+    },
+    {
+      "Time": "2026-12-22T14:14:34.8386884+08:00",
+      "CpuPercent": 46.96570395855153,
+      "AvailableMemoryMb": 2760,
+      "DiskBusyPercent": 0.682214928916488,
+      "DiskLatencyMs": 1.7129750000000001
+    },
+    {
+      "Time": "2026-12-22T14:14:35.8518124+08:00",
+      "CpuPercent": 7.665829236240751,
+      "AvailableMemoryMb": 2760,
+      "DiskBusyPercent": 1.5914435040418233,
+      "DiskLatencyMs": 0.9485176470588236
+    },
+    {
+      "Time": "2026-12-22T14:14:36.8649297+08:00",
+      "CpuPercent": 7.675132628311321,
+      "AvailableMemoryMb": 2760,
+      "DiskBusyPercent": 2.6886061528799474,
+      "DiskLatencyMs": 3.8920285714285714
+    },
+    {
+      "Time": "2026-12-22T14:14:37.8761587+08:00",
+      "CpuPercent": 39.153914706100224,
+      "AvailableMemoryMb": 2729,
+      "DiskBusyPercent": 0.6629697543970763,
+      "DiskLatencyMs": 0.4469
+    },
+    {
+      "Time": "2026-12-22T14:14:38.8913425+08:00",
+      "CpuPercent": 16.500999734625566,
+      "AvailableMemoryMb": 2729,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:14:39.9032638+08:00",
+      "CpuPercent": 16.825424836110503,
+      "AvailableMemoryMb": 2758,
+      "DiskBusyPercent": 3.5749093652663753,
+      "DiskLatencyMs": 2.4120733333333333
+    },
+    {
+      "Time": "2026-12-22T14:14:40.9165256+08:00",
+      "CpuPercent": 31.544882003264007,
+      "AvailableMemoryMb": 2755,
+      "DiskBusyPercent": 1.5888858063299525,
+      "DiskLatencyMs": 0.6189730769230769
+    },
+    {
+      "Time": "2026-12-22T14:14:41.9257389+08:00",
+      "CpuPercent": 24.928535680844753,
+      "AvailableMemoryMb": 2776,
+      "DiskBusyPercent": 1.581526978721583,
+      "DiskLatencyMs": 0.22485633802816904
+    },
+    {
+      "Time": "2026-12-22T14:14:42.9334463+08:00",
+      "CpuPercent": 30.772442999129378,
+      "AvailableMemoryMb": 2772,
+      "DiskBusyPercent": 2.1553138511666354,
+      "DiskLatencyMs": 0.98675
+    },
+    {
+      "Time": "2026-12-22T14:14:43.9414048+08:00",
+      "CpuPercent": 40.92245579620386,
+      "AvailableMemoryMb": 2721,
+      "DiskBusyPercent": 2.844603165000729,
+      "DiskLatencyMs": 0.4345954545454545
+    },
+    {
+      "Time": "2026-12-22T14:14:44.9485271+08:00",
+      "CpuPercent": 39.88571241347265,
+      "AvailableMemoryMb": 2739,
+      "DiskBusyPercent": 7.9710106076672265,
+      "DiskLatencyMs": 1.0849148648648648
+    },
+    {
+      "Time": "2026-12-22T14:14:45.9606118+08:00",
+      "CpuPercent": 32.64506483612365,
+      "AvailableMemoryMb": 2737,
+      "DiskBusyPercent": 0.600654339420541,
+      "DiskLatencyMs": 0.19608709677419356
+    },
+    {
+      "Time": "2026-12-22T14:14:46.9710426+08:00",
+      "CpuPercent": 27.14344021621632,
+      "AvailableMemoryMb": 2708,
+      "DiskBusyPercent": 3.262855901794332,
+      "DiskLatencyMs": 0.2198413333333333
+    },
+    {
+      "Time": "2026-12-22T14:14:47.9749624+08:00",
+      "CpuPercent": 55.239839507826126,
+      "AvailableMemoryMb": 2691,
+      "DiskBusyPercent": 3.367713126018321,
+      "DiskLatencyMs": 0.9388555555555554
+    },
+    {
+      "Time": "2026-12-22T14:14:48.9825318+08:00",
+      "CpuPercent": 60.26988330644409,
+      "AvailableMemoryMb": 2685,
+      "DiskBusyPercent": 5.225524751872017,
+      "DiskLatencyMs": 0.11599471365638768
+    },
+    {
+      "Time": "2026-12-22T14:14:49.9916136+08:00",
+      "CpuPercent": 29.356459480207707,
+      "AvailableMemoryMb": 2693,
+      "DiskBusyPercent": 0.6155552408754524,
+      "DiskLatencyMs": 0.2958
+    },
+    {
+      "Time": "2026-12-22T14:14:50.9999151+08:00",
+      "CpuPercent": 33.360959296700365,
+      "AvailableMemoryMb": 2699,
+      "DiskBusyPercent": 1.2648003139758843,
+      "DiskLatencyMs": 1.4169
+    },
+    {
+      "Time": "2026-12-22T14:14:52.0135435+08:00",
+      "CpuPercent": 15.224785150627863,
+      "AvailableMemoryMb": 2697,
+      "DiskBusyPercent": 2.6234914080967124,
+      "DiskLatencyMs": 0.5318919999999999
+    },
+    {
+      "Time": "2026-12-22T14:14:53.0262851+08:00",
+      "CpuPercent": 20.91780166473516,
+      "AvailableMemoryMb": 2696,
+      "DiskBusyPercent": 4.2693637673953075,
+      "DiskLatencyMs": 2.4017388888888886
+    },
+    {
+      "Time": "2026-12-22T14:14:54.0383851+08:00",
+      "CpuPercent": 40.56141739028792,
+      "AvailableMemoryMb": 2703,
+      "DiskBusyPercent": 1.546971708889695,
+      "DiskLatencyMs": 0.16480526315789473
+    },
+    {
+      "Time": "2026-12-22T14:14:55.0479148+08:00",
+      "CpuPercent": 28.42346592416173,
+      "AvailableMemoryMb": 2696,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:14:56.0626158+08:00",
+      "CpuPercent": 9.57251430329178,
+      "AvailableMemoryMb": 2698,
+      "DiskBusyPercent": 1.2580714705703093,
+      "DiskLatencyMs": 0.6378250000000001
+    },
+    {
+      "Time": "2026-12-22T14:14:57.0715498+08:00",
+      "CpuPercent": 36.80957940457697,
+      "AvailableMemoryMb": 2699,
+      "DiskBusyPercent": 3.2500165887408503,
+      "DiskLatencyMs": 1.7271631578947368
+    },
+    {
+      "Time": "2026-12-22T14:14:58.0849357+08:00",
+      "CpuPercent": 11.515633776723554,
+      "AvailableMemoryMb": 2703,
+      "DiskBusyPercent": 3.577325592637947,
+      "DiskLatencyMs": 2.0144055555555553
+    },
+    {
+      "Time": "2026-12-22T14:14:59.0941847+08:00",
+      "CpuPercent": 16.605016755342284,
+      "AvailableMemoryMb": 2702,
+      "DiskBusyPercent": 1.4248175604965936,
+      "DiskLatencyMs": 0.4792033333333333
+    },
+    {
+      "Time": "2026-12-22T14:15:00.1109111+08:00",
+      "CpuPercent": 32.49347703147991,
+      "AvailableMemoryMb": 2709,
+      "DiskBusyPercent": 4.6536334980392935,
+      "DiskLatencyMs": 0.2669994350282486
+    },
+    {
+      "Time": "2026-12-22T14:15:01.1222015+08:00",
+      "CpuPercent": 36.523528238558754,
+      "AvailableMemoryMb": 2688,
+      "DiskBusyPercent": 25.326454143304648,
+      "DiskLatencyMs": 0.11533153396311291
+    },
+    {
+      "Time": "2026-12-22T14:15:02.134731+08:00",
+      "CpuPercent": 21.462837602189854,
+      "AvailableMemoryMb": 2690,
+      "DiskBusyPercent": 1.3574234592508183,
+      "DiskLatencyMs": 0.8081941176470588
+    },
+    {
+      "Time": "2026-12-22T14:15:03.1438602+08:00",
+      "CpuPercent": 51.02834503379916,
+      "AvailableMemoryMb": 2692,
+      "DiskBusyPercent": 0.7111753133368462,
+      "DiskLatencyMs": 0.3261818181818182
+    },
+    {
+      "Time": "2026-12-22T14:15:04.1582777+08:00",
+      "CpuPercent": 27.0536421521664,
+      "AvailableMemoryMb": 2692,
+      "DiskBusyPercent": 13.109571926673889,
+      "DiskLatencyMs": 0.25052994350282487
+    },
+    {
+      "Time": "2026-12-22T14:15:05.1748676+08:00",
+      "CpuPercent": 23.10433105935411,
+      "AvailableMemoryMb": 2690,
+      "DiskBusyPercent": 0.7035129386498056,
+      "DiskLatencyMs": 0.1985444444444444
+    },
+    {
+      "Time": "2026-12-22T14:15:06.1823214+08:00",
+      "CpuPercent": 18.05731303349608,
+      "AvailableMemoryMb": 2690,
+      "DiskBusyPercent": 0.6188361124241916,
+      "DiskLatencyMs": 6.2393
+    },
+    {
+      "Time": "2026-12-22T14:15:07.1953068+08:00",
+      "CpuPercent": 16.521060266499887,
+      "AvailableMemoryMb": 2690,
+      "DiskBusyPercent": 3.0426417192196102,
+      "DiskLatencyMs": 2.2017285714285717
+    },
+    {
+      "Time": "2026-12-22T14:15:08.2061783+08:00",
+      "CpuPercent": 32.36136377983484,
+      "AvailableMemoryMb": 2704,
+      "DiskBusyPercent": 1.8935724704691748,
+      "DiskLatencyMs": 1.7397727272727275
+    },
+    {
+      "Time": "2026-12-22T14:15:09.2205261+08:00",
+      "CpuPercent": 43.21156766610789,
+      "AvailableMemoryMb": 2696,
+      "DiskBusyPercent": 36.89030760690783,
+      "DiskLatencyMs": 0.6842535648994515
+    },
+    {
+      "Time": "2026-12-22T14:15:10.237197+08:00",
+      "CpuPercent": 33.47078949163799,
+      "AvailableMemoryMb": 2690,
+      "DiskBusyPercent": 1.1109575736713344,
+      "DiskLatencyMs": 0.16859402985074626
+    },
+    {
+      "Time": "2026-12-22T14:15:11.2460282+08:00",
+      "CpuPercent": 32.28976799423923,
+      "AvailableMemoryMb": 2694,
+      "DiskBusyPercent": 3.7356973710249983,
+      "DiskLatencyMs": 1.3456392857142858
+    },
+    {
+      "Time": "2026-12-22T14:15:12.2612094+08:00",
+      "CpuPercent": 18.060984166767202,
+      "AvailableMemoryMb": 2691,
+      "DiskBusyPercent": 1.6215140913556112,
+      "DiskLatencyMs": 0.5880464285714285
+    },
+    {
+      "Time": "2026-12-22T14:15:13.2761389+08:00",
+      "CpuPercent": 25.26868020433719,
+      "AvailableMemoryMb": 2688,
+      "DiskBusyPercent": 2.6221503607220713,
+      "DiskLatencyMs": 0.1510789772727273
+    },
+    {
+      "Time": "2026-12-22T14:15:14.2880664+08:00",
+      "CpuPercent": 28.443067352903828,
+      "AvailableMemoryMb": 2689,
+      "DiskBusyPercent": 0.5847130857030788,
+      "DiskLatencyMs": 5.921
+    },
+    {
+      "Time": "2026-12-22T14:15:15.3000485+08:00",
+      "CpuPercent": 19.902421979285123,
+      "AvailableMemoryMb": 2690,
+      "DiskBusyPercent": 3.5302463799566226,
+      "DiskLatencyMs": 2.101429411764706
+    },
+    {
+      "Time": "2026-12-22T14:15:16.3155536+08:00",
+      "CpuPercent": 24.78920604143059,
+      "AvailableMemoryMb": 2690,
+      "DiskBusyPercent": 3.1659029753921555,
+      "DiskLatencyMs": 3.571755555555556
+    },
+    {
+      "Time": "2026-12-22T14:15:17.3265464+08:00",
+      "CpuPercent": 34.710138627997324,
+      "AvailableMemoryMb": 2690,
+      "DiskBusyPercent": 1.8637424525235036,
+      "DiskLatencyMs": 2.355575
+    },
+    {
+      "Time": "2026-12-22T14:15:18.3388342+08:00",
+      "CpuPercent": 11.059884072401404,
+      "AvailableMemoryMb": 2694,
+      "DiskBusyPercent": 2.1303177933454243,
+      "DiskLatencyMs": 0.040768241965973534
+    },
+    {
+      "Time": "2026-12-22T14:15:19.3537721+08:00",
+      "CpuPercent": 21.228063359282057,
+      "AvailableMemoryMb": 2698,
+      "DiskBusyPercent": 3.634857647860716,
+      "DiskLatencyMs": 0.6473228070175439
+    },
+    {
+      "Time": "2026-12-22T14:15:20.3661622+08:00",
+      "CpuPercent": 12.696898448573036,
+      "AvailableMemoryMb": 2702,
+      "DiskBusyPercent": 0.993377712382711,
+      "DiskLatencyMs": 0.23389302325581393
+    },
+    {
+      "Time": "2026-12-22T14:15:21.3767905+08:00",
+      "CpuPercent": 14.767904264522947,
+      "AvailableMemoryMb": 2703,
+      "DiskBusyPercent": 3.134029885572261,
+      "DiskLatencyMs": 2.6392916666666664
+    },
+    {
+      "Time": "2026-12-22T14:15:22.3877014+08:00",
+      "CpuPercent": 35.276703584746436,
+      "AvailableMemoryMb": 2702,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:15:23.4016573+08:00",
+      "CpuPercent": 18.909251890618485,
+      "AvailableMemoryMb": 2703,
+      "DiskBusyPercent": 3.3267824239442967,
+      "DiskLatencyMs": 0.4438657894736842
+    },
+    {
+      "Time": "2026-12-22T14:15:24.414337+08:00",
+      "CpuPercent": 12.404875548297657,
+      "AvailableMemoryMb": 2705,
+      "DiskBusyPercent": 4.271947934405902,
+      "DiskLatencyMs": 1.2719
+    },
+    {
+      "Time": "2026-12-22T14:15:25.4169589+08:00",
+      "CpuPercent": 36.70249597937355,
+      "AvailableMemoryMb": 2704,
+      "DiskBusyPercent": 0.7124546084037475,
+      "DiskLatencyMs": 0.4202764705882353
+    },
+    {
+      "Time": "2026-12-22T14:15:26.4297412+08:00",
+      "CpuPercent": 8.783636611736434,
+      "AvailableMemoryMb": 2708,
+      "DiskBusyPercent": 1.2022064246824458,
+      "DiskLatencyMs": 6.0879
+    },
+    {
+      "Time": "2026-12-22T14:15:27.4434088+08:00",
+      "CpuPercent": 19.071617715261723,
+      "AvailableMemoryMb": 2707,
+      "DiskBusyPercent": 2.5230269456921905,
+      "DiskLatencyMs": 0.8249709677419355
+    },
+    {
+      "Time": "2026-12-22T14:15:28.4560299+08:00",
+      "CpuPercent": 36.14726447842851,
+      "AvailableMemoryMb": 2710,
+      "DiskBusyPercent": 18.014168243846136,
+      "DiskLatencyMs": 0.1325483284883721
+    },
+    {
+      "Time": "2026-12-22T14:15:29.4694576+08:00",
+      "CpuPercent": 22.15815932933073,
+      "AvailableMemoryMb": 2712,
+      "DiskBusyPercent": 8.256500610649972,
+      "DiskLatencyMs": 0.11528099173553719
+    },
+    {
+      "Time": "2026-12-22T14:15:30.4802895+08:00",
+      "CpuPercent": 34.106306184551215,
+      "AvailableMemoryMb": 2711,
+      "DiskBusyPercent": 6.3294545684079635,
+      "DiskLatencyMs": 0.050813741064336775
+    },
+    {
+      "Time": "2026-12-22T14:15:31.4853957+08:00",
+      "CpuPercent": 34.89946828833418,
+      "AvailableMemoryMb": 2712,
+      "DiskBusyPercent": 1.0352358475547632,
+      "DiskLatencyMs": 0.04145298804780876
+    },
+    {
+      "Time": "2026-12-22T14:15:32.4999088+08:00",
+      "CpuPercent": 22.033674278926828,
+      "AvailableMemoryMb": 2715,
+      "DiskBusyPercent": 2.4513269634828156,
+      "DiskLatencyMs": 0.8022645161290323
+    },
+    {
+      "Time": "2026-12-22T14:15:33.5096048+08:00",
+      "CpuPercent": 42.16652783949433,
+      "AvailableMemoryMb": 2715,
+      "DiskBusyPercent": 2.4547403776726293,
+      "DiskLatencyMs": 1.3045894736842105
+    },
+    {
+      "Time": "2026-12-22T14:15:34.5231543+08:00",
+      "CpuPercent": 21.54572862853592,
+      "AvailableMemoryMb": 2720,
+      "DiskBusyPercent": 0.9733430606448924,
+      "DiskLatencyMs": 0.11882168674698795
+    },
+    {
+      "Time": "2026-12-22T14:15:35.5370153+08:00",
+      "CpuPercent": 13.7222792148195,
+      "AvailableMemoryMb": 2715,
+      "DiskBusyPercent": 0.5374658290924137,
+      "DiskLatencyMs": 0.45423333333333327
+    },
+    {
+      "Time": "2026-12-22T14:15:36.5475846+08:00",
+      "CpuPercent": 30.0507342220685,
+      "AvailableMemoryMb": 2715,
+      "DiskBusyPercent": 3.521319681397673,
+      "DiskLatencyMs": 3.2356999999999996
+    },
+    {
+      "Time": "2026-12-22T14:15:37.5635907+08:00",
+      "CpuPercent": 6.3288957728380835,
+      "AvailableMemoryMb": 2715,
+      "DiskBusyPercent": 1.1994629311613179,
+      "DiskLatencyMs": 1.3533111111111111
+    },
+    {
+      "Time": "2026-12-22T14:15:38.5741644+08:00",
+      "CpuPercent": 27.554801363756898,
+      "AvailableMemoryMb": 2717,
+      "DiskBusyPercent": 1.9673664118928433,
+      "DiskLatencyMs": 0.5850029411764706
+    },
+    {
+      "Time": "2026-12-22T14:15:39.5888955+08:00",
+      "CpuPercent": 21.659293047076844,
+      "AvailableMemoryMb": 2736,
+      "DiskBusyPercent": 3.489470368732226,
+      "DiskLatencyMs": 1.416304
+    },
+    {
+      "Time": "2026-12-22T14:15:40.5898958+08:00",
+      "CpuPercent": 14.311793570050868,
+      "AvailableMemoryMb": 2733,
+      "DiskBusyPercent": 3.8436884762599566,
+      "DiskLatencyMs": 1.4244851851851852
+    },
+    {
+      "Time": "2026-12-22T14:15:41.598387+08:00",
+      "CpuPercent": 32.630281327520095,
+      "AvailableMemoryMb": 2715,
+      "DiskBusyPercent": 1.6789611808680753,
+      "DiskLatencyMs": 0.470525
+    },
+    {
+      "Time": "2026-12-22T14:15:42.6101025+08:00",
+      "CpuPercent": 24.715322284537866,
+      "AvailableMemoryMb": 2719,
+      "DiskBusyPercent": 1.1284418767039819,
+      "DiskLatencyMs": 0.13276046511627906
+    },
+    {
+      "Time": "2026-12-22T14:15:43.6192961+08:00",
+      "CpuPercent": 21.974297326023397,
+      "AvailableMemoryMb": 2718,
+      "DiskBusyPercent": 2.5382287673196453,
+      "DiskLatencyMs": 2.5605200000000004
+    },
+    {
+      "Time": "2026-12-22T14:15:44.628157+08:00",
+      "CpuPercent": 37.879029433373745,
+      "AvailableMemoryMb": 2721,
+      "DiskBusyPercent": 6.052263795082564,
+      "DiskLatencyMs": 4.363014285714286
+    },
+    {
+      "Time": "2026-12-22T14:15:45.637986+08:00",
+      "CpuPercent": 14.498388428577469,
+      "AvailableMemoryMb": 2716,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:15:46.6493822+08:00",
+      "CpuPercent": 19.862683912183666,
+      "AvailableMemoryMb": 2717,
+      "DiskBusyPercent": 2.482541356080405,
+      "DiskLatencyMs": 2.0924666666666667
+    },
+    {
+      "Time": "2026-12-22T14:15:47.6612194+08:00",
+      "CpuPercent": 14.718108248013372,
+      "AvailableMemoryMb": 2732,
+      "DiskBusyPercent": 2.9730170271113976,
+      "DiskLatencyMs": 2.006326666666667
+    },
+    {
+      "Time": "2026-12-22T14:15:48.6727309+08:00",
+      "CpuPercent": 27.711329718250134,
+      "AvailableMemoryMb": 2741,
+      "DiskBusyPercent": 0.7037586276340602,
+      "DiskLatencyMs": 0.6464909090909091
+    },
+    {
+      "Time": "2026-12-22T14:15:49.6832498+08:00",
+      "CpuPercent": 46.86639382461982,
+      "AvailableMemoryMb": 2738,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:15:50.6932354+08:00",
+      "CpuPercent": 16.688573357327275,
+      "AvailableMemoryMb": 2737,
+      "DiskBusyPercent": 2.14058107806254,
+      "DiskLatencyMs": 0.048278794642857135
+    },
+    {
+      "Time": "2026-12-22T14:15:51.7015279+08:00",
+      "CpuPercent": 26.00654412733845,
+      "AvailableMemoryMb": 2738,
+      "DiskBusyPercent": 0.7909462425714595,
+      "DiskLatencyMs": 0.3625136363636363
+    },
+    {
+      "Time": "2026-12-22T14:15:52.7163922+08:00",
+      "CpuPercent": 27.245586903913356,
+      "AvailableMemoryMb": 2734,
+      "DiskBusyPercent": 0.6331558230478772,
+      "DiskLatencyMs": 1.60625
+    },
+    {
+      "Time": "2026-12-22T14:15:53.7622822+08:00",
+      "CpuPercent": 14.808019989082744,
+      "AvailableMemoryMb": 2735,
+      "DiskBusyPercent": 0.848409942472644,
+      "DiskLatencyMs": 0.10733950617283952
+    },
+    {
+      "Time": "2026-12-22T14:15:54.7747707+08:00",
+      "CpuPercent": 26.09993666442646,
+      "AvailableMemoryMb": 2737,
+      "DiskBusyPercent": 3.6869819510550044,
+      "DiskLatencyMs": 2.9308230769230774
+    },
+    {
+      "Time": "2026-12-22T14:15:55.7851781+08:00",
+      "CpuPercent": 18.433967904963588,
+      "AvailableMemoryMb": 2734,
+      "DiskBusyPercent": 0.6516128221411199,
+      "DiskLatencyMs": 1.3169
+    },
+    {
+      "Time": "2026-12-22T14:15:56.7976483+08:00",
+      "CpuPercent": 18.96794012391997,
+      "AvailableMemoryMb": 2735,
+      "DiskBusyPercent": 3.483061070551247,
+      "DiskLatencyMs": 5.0371571428571436
+    },
+    {
+      "Time": "2026-12-22T14:15:57.8100738+08:00",
+      "CpuPercent": 30.575522378156528,
+      "AvailableMemoryMb": 2735,
+      "DiskBusyPercent": 0.6011406892160991,
+      "DiskLatencyMs": 2.0294333333333334
+    },
+    {
+      "Time": "2026-12-22T14:15:58.8232199+08:00",
+      "CpuPercent": 6.113576514118768,
+      "AvailableMemoryMb": 2737,
+      "DiskBusyPercent": 3.1276098497190477,
+      "DiskLatencyMs": 1.3202541666666667
+    },
+    {
+      "Time": "2026-12-22T14:15:59.8341601+08:00",
+      "CpuPercent": 20.96476387223416,
+      "AvailableMemoryMb": 2735,
+      "DiskBusyPercent": 2.4662618083670718,
+      "DiskLatencyMs": 2.769677777777778
+    },
+    {
+      "Time": "2026-12-22T14:16:00.8487941+08:00",
+      "CpuPercent": 39.37242338583915,
+      "AvailableMemoryMb": 2712,
+      "DiskBusyPercent": 2.823331048758027,
+      "DiskLatencyMs": 0.8185857142857142
+    },
+    {
+      "Time": "2026-12-22T14:16:01.8621182+08:00",
+      "CpuPercent": 30.600588062856993,
+      "AvailableMemoryMb": 2701,
+      "DiskBusyPercent": 0.13572427570455517,
+      "DiskLatencyMs": 0.15278888888888886
+    },
+    {
+      "Time": "2026-12-22T14:16:02.8751396+08:00",
+      "CpuPercent": 25.58935333445588,
+      "AvailableMemoryMb": 2704,
+      "DiskBusyPercent": 2.2393581016725923,
+      "DiskLatencyMs": 2.26885
+    },
+    {
+      "Time": "2026-12-22T14:16:03.8852877+08:00",
+      "CpuPercent": 24.591002662464913,
+      "AvailableMemoryMb": 2705,
+      "DiskBusyPercent": 2.4069102517471745,
+      "DiskLatencyMs": 2.43126
+    },
+    {
+      "Time": "2026-12-22T14:16:04.8872368+08:00",
+      "CpuPercent": 13.42608815451749,
+      "AvailableMemoryMb": 2708,
+      "DiskBusyPercent": 1.399838070907372,
+      "DiskLatencyMs": 0.35054499999999994
+    },
+    {
+      "Time": "2026-12-22T14:16:05.9019386+08:00",
+      "CpuPercent": 29.188503700621116,
+      "AvailableMemoryMb": 2707,
+      "DiskBusyPercent": 1.449145572476096,
+      "DiskLatencyMs": 0.735455
+    },
+    {
+      "Time": "2026-12-22T14:16:06.9142973+08:00",
+      "CpuPercent": 7.401801215224191,
+      "AvailableMemoryMb": 2708,
+      "DiskBusyPercent": 1.341592335417443,
+      "DiskLatencyMs": 0.4244625
+    },
+    {
+      "Time": "2026-12-22T14:16:07.9281181+08:00",
+      "CpuPercent": 13.278661155902727,
+      "AvailableMemoryMb": 2723,
+      "DiskBusyPercent": 1.539759119835435,
+      "DiskLatencyMs": 0.2889851851851852
+    },
+    {
+      "Time": "2026-12-22T14:16:08.931307+08:00",
+      "CpuPercent": 22.880651879162016,
+      "AvailableMemoryMb": 2731,
+      "DiskBusyPercent": 0.9033514280147626,
+      "DiskLatencyMs": 0.2384157894736842
+    },
+    {
+      "Time": "2026-12-22T14:16:09.9422151+08:00",
+      "CpuPercent": 21.96664669672114,
+      "AvailableMemoryMb": 2722,
+      "DiskBusyPercent": 0.6254337727314713,
+      "DiskLatencyMs": 1.581075
+    },
+    {
+      "Time": "2026-12-22T14:16:10.9542142+08:00",
+      "CpuPercent": 29.5743931527507,
+      "AvailableMemoryMb": 2720,
+      "DiskBusyPercent": 1.7328543393721278,
+      "DiskLatencyMs": 1.7541000000000002
+    },
+    {
+      "Time": "2026-12-22T14:16:11.9686504+08:00",
+      "CpuPercent": 21.026161188106705,
+      "AvailableMemoryMb": 2721,
+      "DiskBusyPercent": 3.1217485894733934,
+      "DiskLatencyMs": 2.6378333333333335
+    },
+    {
+      "Time": "2026-12-22T14:16:12.9818358+08:00",
+      "CpuPercent": 32.93949071357167,
+      "AvailableMemoryMb": 2746,
+      "DiskBusyPercent": 0.6766852457062528,
+      "DiskLatencyMs": 0.42865625
+    },
+    {
+      "Time": "2026-12-22T14:16:13.994027+08:00",
+      "CpuPercent": 35.319766335493995,
+      "AvailableMemoryMb": 2748,
+      "DiskBusyPercent": 3.206594864643885,
+      "DiskLatencyMs": 0.32116336633663367
+    },
+    {
+      "Time": "2026-12-22T14:16:15.0014609+08:00",
+      "CpuPercent": 19.21598792286344,
+      "AvailableMemoryMb": 2752,
+      "DiskBusyPercent": 2.4471178929284876,
+      "DiskLatencyMs": 4.9343
+    },
+    {
+      "Time": "2026-12-22T14:16:16.0187237+08:00",
+      "CpuPercent": 17.610122648867023,
+      "AvailableMemoryMb": 2744,
+      "DiskBusyPercent": 2.479933460271854,
+      "DiskLatencyMs": 4.193616666666666
+    },
+    {
+      "Time": "2026-12-22T14:16:17.0295519+08:00",
+      "CpuPercent": 26.184147164583237,
+      "AvailableMemoryMb": 2749,
+      "DiskBusyPercent": 1.2232927700523784,
+      "DiskLatencyMs": 6.1983999999999995
+    },
+    {
+      "Time": "2026-12-22T14:16:18.0447507+08:00",
+      "CpuPercent": 18.02400328758712,
+      "AvailableMemoryMb": 2749,
+      "DiskBusyPercent": 3.6019907203104564,
+      "DiskLatencyMs": 2.031061111111111
+    },
+    {
+      "Time": "2026-12-22T14:16:19.0587345+08:00",
+      "CpuPercent": 16.60779667404674,
+      "AvailableMemoryMb": 2755,
+      "DiskBusyPercent": 0.6905641924835275,
+      "DiskLatencyMs": 0.8754000000000001
+    },
+    {
+      "Time": "2026-12-22T14:16:20.0729545+08:00",
+      "CpuPercent": 27.5998422206468,
+      "AvailableMemoryMb": 2750,
+      "DiskBusyPercent": 2.4227076865380512,
+      "DiskLatencyMs": 1.5358875
+    },
+    {
+      "Time": "2026-12-22T14:16:21.0861867+08:00",
+      "CpuPercent": 7.439686959540337,
+      "AvailableMemoryMb": 2756,
+      "DiskBusyPercent": 1.3010968717971048,
+      "DiskLatencyMs": 0.48808148148148145
+    },
+    {
+      "Time": "2026-12-22T14:16:22.0988318+08:00",
+      "CpuPercent": 35.3868904781373,
+      "AvailableMemoryMb": 2759,
+      "DiskBusyPercent": 1.6659834793360424,
+      "DiskLatencyMs": 0.7338608695652173
+    },
+    {
+      "Time": "2026-12-22T14:16:23.1005899+08:00",
+      "CpuPercent": 23.013462687967202,
+      "AvailableMemoryMb": 2763,
+      "DiskBusyPercent": 9.05632071639142,
+      "DiskLatencyMs": 0.07119929356357926
+    },
+    {
+      "Time": "2026-12-22T14:16:24.1140472+08:00",
+      "CpuPercent": 25.60598454918377,
+      "AvailableMemoryMb": 2759,
+      "DiskBusyPercent": 2.722251896913379,
+      "DiskLatencyMs": 0.052051320754716975
+    },
+    {
+      "Time": "2026-12-22T14:16:25.1259316+08:00",
+      "CpuPercent": 32.66072168261482,
+      "AvailableMemoryMb": 2759,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:16:26.1398006+08:00",
+      "CpuPercent": 13.456745154182048,
+      "AvailableMemoryMb": 2756,
+      "DiskBusyPercent": 1.7403822061104781,
+      "DiskLatencyMs": 0.3391442307692308
+    },
+    {
+      "Time": "2026-12-22T14:16:27.1559273+08:00",
+      "CpuPercent": 18.041655145810942,
+      "AvailableMemoryMb": 2755,
+      "DiskBusyPercent": 2.5275687084702936,
+      "DiskLatencyMs": 0.8856689655172414
+    },
+    {
+      "Time": "2026-12-22T14:16:28.1701334+08:00",
+      "CpuPercent": 27.472241933011855,
+      "AvailableMemoryMb": 2757,
+      "DiskBusyPercent": 3.5633969830637118,
+      "DiskLatencyMs": 0.5019708333333334
+    },
+    {
+      "Time": "2026-12-22T14:16:29.1836927+08:00",
+      "CpuPercent": 11.564541899757119,
+      "AvailableMemoryMb": 2757,
+      "DiskBusyPercent": 0.6702469597251065,
+      "DiskLatencyMs": 0.2191741935483871
+    },
+    {
+      "Time": "2026-12-22T14:16:30.1960488+08:00",
+      "CpuPercent": 21.254181866153598,
+      "AvailableMemoryMb": 2757,
+      "DiskBusyPercent": 2.3573199889125886,
+      "DiskLatencyMs": 0.8519678571428572
+    },
+    {
+      "Time": "2026-12-22T14:16:31.2062341+08:00",
+      "CpuPercent": 49.90749124820864,
+      "AvailableMemoryMb": 2755,
+      "DiskBusyPercent": 3.657185262292316,
+      "DiskLatencyMs": 2.46214
+    },
+    {
+      "Time": "2026-12-22T14:16:32.2186106+08:00",
+      "CpuPercent": 12.995439680214616,
+      "AvailableMemoryMb": 2757,
+      "DiskBusyPercent": 2.348046134593142,
+      "DiskLatencyMs": 2.1611181818181815
+    },
+    {
+      "Time": "2026-12-22T14:16:33.2316787+08:00",
+      "CpuPercent": 44.50552399413426,
+      "AvailableMemoryMb": 2755,
+      "DiskBusyPercent": 1.1675445810556757,
+      "DiskLatencyMs": 3.9448
+    },
+    {
+      "Time": "2026-12-22T14:16:34.2452433+08:00",
+      "CpuPercent": 27.936650592710688,
+      "AvailableMemoryMb": 2758,
+      "DiskBusyPercent": 3.805699809006677,
+      "DiskLatencyMs": 0.389660606060606
+    },
+    {
+      "Time": "2026-12-22T14:16:35.2609185+08:00",
+      "CpuPercent": 11.33512036992268,
+      "AvailableMemoryMb": 2759,
+      "DiskBusyPercent": 2.5723518897660824,
+      "DiskLatencyMs": 1.7414800000000001
+    },
+    {
+      "Time": "2026-12-22T14:16:36.2754663+08:00",
+      "CpuPercent": 26.872977937771424,
+      "AvailableMemoryMb": 2755,
+      "DiskBusyPercent": 0.5760697396429229,
+      "DiskLatencyMs": 0.9744499999999999
+    },
+    {
+      "Time": "2026-12-22T14:16:37.2759608+08:00",
+      "CpuPercent": 9.008128878362742,
+      "AvailableMemoryMb": 2756,
+      "DiskBusyPercent": 0.6142796730053456,
+      "DiskLatencyMs": 6.1444
+    },
+    {
+      "Time": "2026-12-22T14:16:38.2855121+08:00",
+      "CpuPercent": 18.16836910708274,
+      "AvailableMemoryMb": 2755,
+      "DiskBusyPercent": 0.47049340446515586,
+      "DiskLatencyMs": 0.95002
+    },
+    {
+      "Time": "2026-12-22T14:16:39.2874129+08:00",
+      "CpuPercent": 30.975823785274237,
+      "AvailableMemoryMb": 2755,
+      "DiskBusyPercent": 2.4105334301034156,
+      "DiskLatencyMs": 6.0365
+    },
+    {
+      "Time": "2026-12-22T14:16:40.2901415+08:00",
+      "CpuPercent": 17.438626928471667,
+      "AvailableMemoryMb": 2755,
+      "DiskBusyPercent": 2.4682822259533177,
+      "DiskLatencyMs": 1.3754388888888889
+    },
+    {
+      "Time": "2026-12-22T14:16:41.303256+08:00",
+      "CpuPercent": 17.980158206310072,
+      "AvailableMemoryMb": 2754,
+      "DiskBusyPercent": 0.6079193292363104,
+      "DiskLatencyMs": 2.0526333333333335
+    },
+    {
+      "Time": "2026-12-22T14:16:42.3172238+08:00",
+      "CpuPercent": 20.12471059813431,
+      "AvailableMemoryMb": 2754,
+      "DiskBusyPercent": 2.501992130898017,
+      "DiskLatencyMs": 1.9512923076923074
+    },
+    {
+      "Time": "2026-12-22T14:16:43.3280389+08:00",
+      "CpuPercent": 12.090061322261892,
+      "AvailableMemoryMb": 2756,
+      "DiskBusyPercent": 2.450931803590701,
+      "DiskLatencyMs": 2.4776200000000004
+    },
+    {
+      "Time": "2026-12-22T14:16:44.3391833+08:00",
+      "CpuPercent": 35.089129919366115,
+      "AvailableMemoryMb": 2754,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:16:45.3478546+08:00",
+      "CpuPercent": 27.416879253006844,
+      "AvailableMemoryMb": 2754,
+      "DiskBusyPercent": 6.3673729798682,
+      "DiskLatencyMs": 4.942453846153846
+    },
+    {
+      "Time": "2026-12-22T14:16:46.3576386+08:00",
+      "CpuPercent": 26.694942235585483,
+      "AvailableMemoryMb": 2755,
+      "DiskBusyPercent": 3.0157459908641306,
+      "DiskLatencyMs": 3.3836666666666666
+    },
+    {
+      "Time": "2026-12-22T14:16:47.3596096+08:00",
+      "CpuPercent": 27.67969682951501,
+      "AvailableMemoryMb": 2759,
+      "DiskBusyPercent": 1.2123525804073978,
+      "DiskLatencyMs": 6.07355
+    },
+    {
+      "Time": "2026-12-22T14:16:48.370162+08:00",
+      "CpuPercent": 6.443792791526704,
+      "AvailableMemoryMb": 2759,
+      "DiskBusyPercent": 0.6713234668287111,
+      "DiskLatencyMs": 0.5652666666666667
+    },
+    {
+      "Time": "2026-12-22T14:16:49.3836824+08:00",
+      "CpuPercent": 16.21297728915585,
+      "AvailableMemoryMb": 2758,
+      "DiskBusyPercent": 2.508355209854136,
+      "DiskLatencyMs": 1.4112166666666668
+    },
+    {
+      "Time": "2026-12-22T14:16:50.3990838+08:00",
+      "CpuPercent": 47.77690845786021,
+      "AvailableMemoryMb": 2782,
+      "DiskBusyPercent": 1.3838309839474898,
+      "DiskLatencyMs": 0.8789562500000001
+    },
+    {
+      "Time": "2026-12-22T14:16:51.4099189+08:00",
+      "CpuPercent": 20.006044606425387,
+      "AvailableMemoryMb": 2782,
+      "DiskBusyPercent": 2.052317008444147,
+      "DiskLatencyMs": 0.045295196506550214
+    },
+    {
+      "Time": "2026-12-22T14:16:52.4237278+08:00",
+      "CpuPercent": 38.73159019301073,
+      "AvailableMemoryMb": 2771,
+      "DiskBusyPercent": 1.2327098249428345,
+      "DiskLatencyMs": 1.1360272727272729
+    },
+    {
+      "Time": "2026-12-22T14:16:53.4380167+08:00",
+      "CpuPercent": 25.279909777324395,
+      "AvailableMemoryMb": 2782,
+      "DiskBusyPercent": 0.950392712771758,
+      "DiskLatencyMs": 0.10477065217391304
+    },
+    {
+      "Time": "2026-12-22T14:16:54.451303+08:00",
+      "CpuPercent": 14.823668426075242,
+      "AvailableMemoryMb": 2781,
+      "DiskBusyPercent": 2.4416825913270395,
+      "DiskLatencyMs": 4.1245
+    },
+    {
+      "Time": "2026-12-22T14:16:55.4661125+08:00",
+      "CpuPercent": 22.806078267141526,
+      "AvailableMemoryMb": 2782,
+      "DiskBusyPercent": 0.6645332635252916,
+      "DiskLatencyMs": 1.1237166666666667
+    },
+    {
+      "Time": "2026-12-22T14:16:56.4783579+08:00",
+      "CpuPercent": 9.360344608316694,
+      "AvailableMemoryMb": 2781,
+      "DiskBusyPercent": 0.5929496926835703,
+      "DiskLatencyMs": 6.005199999999999
+    },
+    {
+      "Time": "2026-12-22T14:16:57.4910213+08:00",
+      "CpuPercent": 9.878974668259533,
+      "AvailableMemoryMb": 2781,
+      "DiskBusyPercent": 3.0486993351111,
+      "DiskLatencyMs": 4.407957142857143
+    },
+    {
+      "Time": "2026-12-22T14:16:58.50706+08:00",
+      "CpuPercent": 23.98261506865499,
+      "AvailableMemoryMb": 2781,
+      "DiskBusyPercent": 2.4570634755096368,
+      "DiskLatencyMs": 6.240475
+    },
+    {
+      "Time": "2026-12-22T14:16:59.5198752+08:00",
+      "CpuPercent": 18.126667827251687,
+      "AvailableMemoryMb": 2782,
+      "DiskBusyPercent": 2.9933710257774573,
+      "DiskLatencyMs": 1.0454206896551723
+    },
+    {
+      "Time": "2026-12-22T14:17:00.5318265+08:00",
+      "CpuPercent": 35.3544092987338,
+      "AvailableMemoryMb": 2764,
+      "DiskBusyPercent": 1.2015956065688056,
+      "DiskLatencyMs": 2.02695
+    },
+    {
+      "Time": "2026-12-22T14:17:01.5461313+08:00",
+      "CpuPercent": 30.480541193900436,
+      "AvailableMemoryMb": 2762,
+      "DiskBusyPercent": 3.611574604998201,
+      "DiskLatencyMs": 1.83146
+    },
+    {
+      "Time": "2026-12-22T14:17:02.5595321+08:00",
+      "CpuPercent": 23.703458184686088,
+      "AvailableMemoryMb": 2760,
+      "DiskBusyPercent": 4.443845991839013,
+      "DiskLatencyMs": 0.388348275862069
+    },
+    {
+      "Time": "2026-12-22T14:17:03.5711069+08:00",
+      "CpuPercent": 30.68181986693974,
+      "AvailableMemoryMb": 2761,
+      "DiskBusyPercent": 2.875326968630685,
+      "DiskLatencyMs": 2.9084700000000003
+    },
+    {
+      "Time": "2026-12-22T14:17:04.5826553+08:00",
+      "CpuPercent": 19.449230460961875,
+      "AvailableMemoryMb": 2760,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:17:05.5953966+08:00",
+      "CpuPercent": 18.022305315861942,
+      "AvailableMemoryMb": 2758,
+      "DiskBusyPercent": 1.211670438196674,
+      "DiskLatencyMs": 4.0917
+    },
+    {
+      "Time": "2026-12-22T14:17:06.6069534+08:00",
+      "CpuPercent": 23.77838435756574,
+      "AvailableMemoryMb": 2759,
+      "DiskBusyPercent": 0.5367157055547411,
+      "DiskLatencyMs": 0.7756714285714286
+    },
+    {
+      "Time": "2026-12-22T14:17:07.6151413+08:00",
+      "CpuPercent": 9.905822046055412,
+      "AvailableMemoryMb": 2773,
+      "DiskBusyPercent": 0.8452376382073403,
+      "DiskLatencyMs": 4.26025
+    },
+    {
+      "Time": "2026-12-22T14:17:08.628787+08:00",
+      "CpuPercent": 37.76230378547735,
+      "AvailableMemoryMb": 2772,
+      "DiskBusyPercent": 0.020549923043843156,
+      "DiskLatencyMs": 0.20829999999999999
+    },
+    {
+      "Time": "2026-12-22T14:17:09.6414377+08:00",
+      "CpuPercent": 16.679010516960446,
+      "AvailableMemoryMb": 2773,
+      "DiskBusyPercent": 2.399367994864958,
+      "DiskLatencyMs": 6.0743
+    },
+    {
+      "Time": "2026-12-22T14:17:10.6504963+08:00",
+      "CpuPercent": 11.110939246021246,
+      "AvailableMemoryMb": 2766,
+      "DiskBusyPercent": 3.197580601224162,
+      "DiskLatencyMs": 0.7017347826086956
+    },
+    {
+      "Time": "2026-12-22T14:17:11.6541479+08:00",
+      "CpuPercent": 25.323037603932907,
+      "AvailableMemoryMb": 2766,
+      "DiskBusyPercent": 3.0279107695748433,
+      "DiskLatencyMs": 3.03809
+    },
+    {
+      "Time": "2026-12-22T14:17:12.6546349+08:00",
+      "CpuPercent": 14.498727828449088,
+      "AvailableMemoryMb": 2765,
+      "DiskBusyPercent": 0.5997501532432754,
+      "DiskLatencyMs": 6.0007
+    },
+    {
+      "Time": "2026-12-22T14:17:13.6673146+08:00",
+      "CpuPercent": 27.092005346524196,
+      "AvailableMemoryMb": 2767,
+      "DiskBusyPercent": 3.314854874061902,
+      "DiskLatencyMs": 0.3496552083333333
+    },
+    {
+      "Time": "2026-12-22T14:17:14.676134+08:00",
+      "CpuPercent": 32.22387742283777,
+      "AvailableMemoryMb": 2764,
+      "DiskBusyPercent": 2.969010182871301,
+      "DiskLatencyMs": 1.6636444444444445
+    },
+    {
+      "Time": "2026-12-22T14:17:15.6901291+08:00",
+      "CpuPercent": 26.815948081242958,
+      "AvailableMemoryMb": 2770,
+      "DiskBusyPercent": 0.6213846770208757,
+      "DiskLatencyMs": 0.9002428571428572
+    },
+    {
+      "Time": "2026-12-22T14:17:16.7003836+08:00",
+      "CpuPercent": 20.34349937126119,
+      "AvailableMemoryMb": 2763,
+      "DiskBusyPercent": 3.023618464875511,
+      "DiskLatencyMs": 3.8180625
+    },
+    {
+      "Time": "2026-12-22T14:17:17.7112486+08:00",
+      "CpuPercent": 20.799953001072414,
+      "AvailableMemoryMb": 2763,
+      "DiskBusyPercent": 1.9868420805372913,
+      "DiskLatencyMs": 0.06317201257861635
+    },
+    {
+      "Time": "2026-12-22T14:17:18.7241944+08:00",
+      "CpuPercent": 10.88936852922535,
+      "AvailableMemoryMb": 2764,
+      "DiskBusyPercent": 2.3846382804999275,
+      "DiskLatencyMs": 4.82942
+    },
+    {
+      "Time": "2026-12-22T14:17:19.72825+08:00",
+      "CpuPercent": 26.431815821974634,
+      "AvailableMemoryMb": 2765,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:17:20.740515+08:00",
+      "CpuPercent": 5.722455390625569,
+      "AvailableMemoryMb": 2768,
+      "DiskBusyPercent": 2.26443054010989,
+      "DiskLatencyMs": 3.8233
+    },
+    {
+      "Time": "2026-12-22T14:17:21.7539144+08:00",
+      "CpuPercent": 21.517022606305513,
+      "AvailableMemoryMb": 2766,
+      "DiskBusyPercent": 3.0380931600548546,
+      "DiskLatencyMs": 3.0771599999999997
+    },
+    {
+      "Time": "2026-12-22T14:17:22.764618+08:00",
+      "CpuPercent": 22.343639859320607,
+      "AvailableMemoryMb": 2768,
+      "DiskBusyPercent": 3.8032969001297543,
+      "DiskLatencyMs": 2.7467
+    },
+    {
+      "Time": "2026-12-22T14:17:23.7720507+08:00",
+      "CpuPercent": 9.865925774118745,
+      "AvailableMemoryMb": 2769,
+      "DiskBusyPercent": 3.198815815786509,
+      "DiskLatencyMs": 0.24053507462686569
+    },
+    {
+      "Time": "2026-12-22T14:17:24.785565+08:00",
+      "CpuPercent": 29.47330898989531,
+      "AvailableMemoryMb": 2741,
+      "DiskBusyPercent": 15.107207715707634,
+      "DiskLatencyMs": 0.15482659251769462
+    },
+    {
+      "Time": "2026-12-22T14:17:25.797471+08:00",
+      "CpuPercent": 15.648527923236522,
+      "AvailableMemoryMb": 2735,
+      "DiskBusyPercent": 0.6620901270358377,
+      "DiskLatencyMs": 0.7443777777777778
+    },
+    {
+      "Time": "2026-12-22T14:17:26.7980099+08:00",
+      "CpuPercent": 7.6447303414121865,
+      "AvailableMemoryMb": 2733,
+      "DiskBusyPercent": 2.5206283486264396,
+      "DiskLatencyMs": 3.6019714285714284
+    },
+    {
+      "Time": "2026-12-22T14:17:27.8111527+08:00",
+      "CpuPercent": 29.848822269342435,
+      "AvailableMemoryMb": 2729,
+      "DiskBusyPercent": 0.7407372323253075,
+      "DiskLatencyMs": 0.20852500000000002
+    },
+    {
+      "Time": "2026-12-22T14:17:28.8215487+08:00",
+      "CpuPercent": 6.249995670103237,
+      "AvailableMemoryMb": 2729,
+      "DiskBusyPercent": 1.2281566605144194,
+      "DiskLatencyMs": 6.20475
+    },
+    {
+      "Time": "2026-12-22T14:17:29.8312326+08:00",
+      "CpuPercent": 17.768358022299125,
+      "AvailableMemoryMb": 2727,
+      "DiskBusyPercent": 2.5061945310602285,
+      "DiskLatencyMs": 0.22791441441441443
+    },
+    {
+      "Time": "2026-12-22T14:17:30.8422403+08:00",
+      "CpuPercent": 43.987548441735626,
+      "AvailableMemoryMb": 2719,
+      "DiskBusyPercent": 4.3053760684673525,
+      "DiskLatencyMs": 0.0860407114624506
+    },
+    {
+      "Time": "2026-12-22T14:17:31.8532206+08:00",
+      "CpuPercent": 15.537850222022021,
+      "AvailableMemoryMb": 2724,
+      "DiskBusyPercent": 0.5898585534883464,
+      "DiskLatencyMs": 1.9869
+    },
+    {
+      "Time": "2026-12-22T14:17:32.8631726+08:00",
+      "CpuPercent": 38.51549700394887,
+      "AvailableMemoryMb": 2731,
+      "DiskBusyPercent": 3.03279767720655,
+      "DiskLatencyMs": 2.5530166666666667
+    },
+    {
+      "Time": "2026-12-22T14:17:33.8693328+08:00",
+      "CpuPercent": 46.62882092598518,
+      "AvailableMemoryMb": 2733,
+      "DiskBusyPercent": 2.718225774718144,
+      "DiskLatencyMs": 0.16578969696969698
+    },
+    {
+      "Time": "2026-12-22T14:17:34.8840632+08:00",
+      "CpuPercent": 12.957272268617071,
+      "AvailableMemoryMb": 2731,
+      "DiskBusyPercent": 4.00643286737343,
+      "DiskLatencyMs": 1.160982857142857
+    },
+    {
+      "Time": "2026-12-22T14:17:35.8962849+08:00",
+      "CpuPercent": 39.813756725797255,
+      "AvailableMemoryMb": 2737,
+      "DiskBusyPercent": 0.8347603543054881,
+      "DiskLatencyMs": 0.32506923076923083
+    },
+    {
+      "Time": "2026-12-22T14:17:36.9099617+08:00",
+      "CpuPercent": 31.020146471723553,
+      "AvailableMemoryMb": 2733,
+      "DiskBusyPercent": 2.4612482099456976,
+      "DiskLatencyMs": 1.4675647058823529
+    },
+    {
+      "Time": "2026-12-22T14:17:37.9134034+08:00",
+      "CpuPercent": 18.072898135445502,
+      "AvailableMemoryMb": 2734,
+      "DiskBusyPercent": 1.4362401115203598,
+      "DiskLatencyMs": 0.3793394736842105
+    },
+    {
+      "Time": "2026-12-22T14:17:38.9251926+08:00",
+      "CpuPercent": 26.457790250797764,
+      "AvailableMemoryMb": 2734,
+      "DiskBusyPercent": 2.473308678288028,
+      "DiskLatencyMs": 3.5751857142857144
+    },
+    {
+      "Time": "2026-12-22T14:17:39.9378156+08:00",
+      "CpuPercent": 7.405678980081698,
+      "AvailableMemoryMb": 2736,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:17:40.9492224+08:00",
+      "CpuPercent": 27.77708512435876,
+      "AvailableMemoryMb": 2733,
+      "DiskBusyPercent": 2.4725716661467647,
+      "DiskLatencyMs": 0.9262148148148148
+    },
+    {
+      "Time": "2026-12-22T14:17:41.9626333+08:00",
+      "CpuPercent": 16.939901979251083,
+      "AvailableMemoryMb": 2736,
+      "DiskBusyPercent": 3.0517347517605935,
+      "DiskLatencyMs": 3.8660875
+    },
+    {
+      "Time": "2026-12-22T14:17:42.9773722+08:00",
+      "CpuPercent": 8.43589294394288,
+      "AvailableMemoryMb": 2734,
+      "DiskBusyPercent": 0.6155205128268395,
+      "DiskLatencyMs": 6.2364999999999995
+    },
+    {
+      "Time": "2026-12-22T14:17:43.9885972+08:00",
+      "CpuPercent": 37.90056407336686,
+      "AvailableMemoryMb": 2735,
+      "DiskBusyPercent": 1.7917421302157728,
+      "DiskLatencyMs": 6.048566666666667
+    },
+    {
+      "Time": "2026-12-22T14:17:45.0019282+08:00",
+      "CpuPercent": 10.771609664761383,
+      "AvailableMemoryMb": 2735,
+      "DiskBusyPercent": 6.567174812070137,
+      "DiskLatencyMs": 5.546325
+    },
+    {
+      "Time": "2026-12-22T14:17:46.0135857+08:00",
+      "CpuPercent": 25.660684911450126,
+      "AvailableMemoryMb": 2736,
+      "DiskBusyPercent": 3.3304113128558583,
+      "DiskLatencyMs": 1.6843799999999998
+    },
+    {
+      "Time": "2026-12-22T14:17:47.0181268+08:00",
+      "CpuPercent": 26.309420348286793,
+      "AvailableMemoryMb": 2736,
+      "DiskBusyPercent": 0.5080053398797632,
+      "DiskLatencyMs": 5.103
+    },
+    {
+      "Time": "2026-12-22T14:17:48.0281141+08:00",
+      "CpuPercent": 5.234705262836858,
+      "AvailableMemoryMb": 2736,
+      "DiskBusyPercent": 2.482828931759733,
+      "DiskLatencyMs": 3.582
+    },
+    {
+      "Time": "2026-12-22T14:17:49.0287157+08:00",
+      "CpuPercent": 22.904942908024772,
+      "AvailableMemoryMb": 2734,
+      "DiskBusyPercent": 0.7305742234650952,
+      "DiskLatencyMs": 1.2184666666666666
+    },
+    {
+      "Time": "2026-12-22T14:17:50.0435703+08:00",
+      "CpuPercent": 31.11122430250266,
+      "AvailableMemoryMb": 2733,
+      "DiskBusyPercent": 0.6296473673264159,
+      "DiskLatencyMs": 0.5809909090909091
+    },
+    {
+      "Time": "2026-12-22T14:17:51.0581532+08:00",
+      "CpuPercent": 26.060324522221535,
+      "AvailableMemoryMb": 2728,
+      "DiskBusyPercent": 0.6132063752957094,
+      "DiskLatencyMs": 6.22
+    },
+    {
+      "Time": "2026-12-22T14:17:52.0706195+08:00",
+      "CpuPercent": 45.60178694550423,
+      "AvailableMemoryMb": 2723,
+      "DiskBusyPercent": 0.2886423459111602,
+      "DiskLatencyMs": 0.08595588235294119
+    },
+    {
+      "Time": "2026-12-22T14:17:53.0817751+08:00",
+      "CpuPercent": 25.45065193794548,
+      "AvailableMemoryMb": 2727,
+      "DiskBusyPercent": 0.9550325531410584,
+      "DiskLatencyMs": 0.13230273972602738
+    },
+    {
+      "Time": "2026-12-22T14:17:54.094714+08:00",
+      "CpuPercent": 34.62854712354881,
+      "AvailableMemoryMb": 2731,
+      "DiskBusyPercent": 7.583691747319275,
+      "DiskLatencyMs": 0.18872432432432432
+    },
+    {
+      "Time": "2026-12-22T14:17:55.1052334+08:00",
+      "CpuPercent": 45.88870413402879,
+      "AvailableMemoryMb": 2647,
+      "DiskBusyPercent": 5.411822211184205,
+      "DiskLatencyMs": 0.1873099315068493
+    },
+    {
+      "Time": "2026-12-22T14:17:56.1192964+08:00",
+      "CpuPercent": 26.537746343277956,
+      "AvailableMemoryMb": 2643,
+      "DiskBusyPercent": 4.802387824878377,
+      "DiskLatencyMs": 0.5728458823529412
+    },
+    {
+      "Time": "2026-12-22T14:17:57.129938+08:00",
+      "CpuPercent": 47.686676045496746,
+      "AvailableMemoryMb": 2613,
+      "DiskBusyPercent": 23.874299534916112,
+      "DiskLatencyMs": 0.1266150052465897
+    },
+    {
+      "Time": "2026-12-22T14:17:58.1442809+08:00",
+      "CpuPercent": 42.00583699522495,
+      "AvailableMemoryMb": 2591,
+      "DiskBusyPercent": 11.67807447224616,
+      "DiskLatencyMs": 0.1679168794326241
+    },
+    {
+      "Time": "2026-12-22T14:17:59.1527393+08:00",
+      "CpuPercent": 33.01266143500625,
+      "AvailableMemoryMb": 2581,
+      "DiskBusyPercent": 6.912813821067856,
+      "DiskLatencyMs": 0.3045318777292576
+    },
+    {
+      "Time": "2026-12-22T14:18:00.1667588+08:00",
+      "CpuPercent": 32.02236206923581,
+      "AvailableMemoryMb": 2577,
+      "DiskBusyPercent": 2.1116105897714266,
+      "DiskLatencyMs": 0.1563262773722628
+    },
+    {
+      "Time": "2026-12-22T14:18:01.1793433+08:00",
+      "CpuPercent": 42.887719405006855,
+      "AvailableMemoryMb": 2554,
+      "DiskBusyPercent": 2.327563144819258,
+      "DiskLatencyMs": 0.368140625
+    },
+    {
+      "Time": "2026-12-22T14:18:02.1915027+08:00",
+      "CpuPercent": 49.370207994069894,
+      "AvailableMemoryMb": 2559,
+      "DiskBusyPercent": 3.0315930664628787,
+      "DiskLatencyMs": 0.38321125000000006
+    },
+    {
+      "Time": "2026-12-22T14:18:03.2021794+08:00",
+      "CpuPercent": 41.74032951901413,
+      "AvailableMemoryMb": 2558,
+      "DiskBusyPercent": 4.296753786050542,
+      "DiskLatencyMs": 3.6232333333333333
+    },
+    {
+      "Time": "2026-12-22T14:18:04.2152079+08:00",
+      "CpuPercent": 42.156040752948066,
+      "AvailableMemoryMb": 2556,
+      "DiskBusyPercent": 3.334082620843836,
+      "DiskLatencyMs": 0.750511111111111
+    },
+    {
+      "Time": "2026-12-22T14:18:05.2272215+08:00",
+      "CpuPercent": 37.448692483068825,
+      "AvailableMemoryMb": 2556,
+      "DiskBusyPercent": 4.127741322635505,
+      "DiskLatencyMs": 0.503121686746988
+    },
+    {
+      "Time": "2026-12-22T14:18:06.2411053+08:00",
+      "CpuPercent": 32.60421450355685,
+      "AvailableMemoryMb": 2556,
+      "DiskBusyPercent": 11.466617187424518,
+      "DiskLatencyMs": 0.46153015873015873
+    },
+    {
+      "Time": "2026-12-22T14:18:07.2543302+08:00",
+      "CpuPercent": 50.07481483316455,
+      "AvailableMemoryMb": 2541,
+      "DiskBusyPercent": 0.9894151889162128,
+      "DiskLatencyMs": 0.23869285714285715
+    },
+    {
+      "Time": "2026-12-22T14:18:08.2544623+08:00",
+      "CpuPercent": 47.463409219766675,
+      "AvailableMemoryMb": 2547,
+      "DiskBusyPercent": 1.7532375978329018,
+      "DiskLatencyMs": 0.0704144578313253
+    },
+    {
+      "Time": "2026-12-22T14:18:09.2643459+08:00",
+      "CpuPercent": 47.39510980979953,
+      "AvailableMemoryMb": 2539,
+      "DiskBusyPercent": 4.166990547755288,
+      "DiskLatencyMs": 0.15585888888888888
+    },
+    {
+      "Time": "2026-12-22T14:18:10.2772765+08:00",
+      "CpuPercent": 25.581961668367605,
+      "AvailableMemoryMb": 2453,
+      "DiskBusyPercent": 4.55410108666801,
+      "DiskLatencyMs": 0.12851309192200555
+    },
+    {
+      "Time": "2026-12-22T14:18:11.2781933+08:00",
+      "CpuPercent": 45.55676446874261,
+      "AvailableMemoryMb": 2447,
+      "DiskBusyPercent": 0.656949402487164,
+      "DiskLatencyMs": 1.3150800000000002
+    },
+    {
+      "Time": "2026-12-22T14:18:12.2920657+08:00",
+      "CpuPercent": 38.3568764038605,
+      "AvailableMemoryMb": 2442,
+      "DiskBusyPercent": 4.033610395338557,
+      "DiskLatencyMs": 0.6390125
+    },
+    {
+      "Time": "2026-12-22T14:18:13.3036404+08:00",
+      "CpuPercent": 35.68790746283091,
+      "AvailableMemoryMb": 2534,
+      "DiskBusyPercent": 1.7489352540770533,
+      "DiskLatencyMs": 0.14622396694214876
+    },
+    {
+      "Time": "2026-12-22T14:18:14.3183103+08:00",
+      "CpuPercent": 26.458554743152785,
+      "AvailableMemoryMb": 2534,
+      "DiskBusyPercent": 1.2349539108369312,
+      "DiskLatencyMs": 2.0874333333333333
+    },
+    {
+      "Time": "2026-12-22T14:18:15.3302811+08:00",
+      "CpuPercent": 33.80372096102512,
+      "AvailableMemoryMb": 2548,
+      "DiskBusyPercent": 1.4477825860763116,
+      "DiskLatencyMs": 0.20931285714285713
+    },
+    {
+      "Time": "2026-12-22T14:18:16.3421842+08:00",
+      "CpuPercent": 49.44713966423932,
+      "AvailableMemoryMb": 2527,
+      "DiskBusyPercent": 3.475532796019303,
+      "DiskLatencyMs": 0.16832966507177033
+    },
+    {
+      "Time": "2026-12-22T14:18:17.3519858+08:00",
+      "CpuPercent": 55.68079880165483,
+      "AvailableMemoryMb": 2494,
+      "DiskBusyPercent": 8.869276273278901,
+      "DiskLatencyMs": 0.18923467230443974
+    },
+    {
+      "Time": "2026-12-22T14:18:18.3645383+08:00",
+      "CpuPercent": 74.9202435808158,
+      "AvailableMemoryMb": 2479,
+      "DiskBusyPercent": 10.921567174867517,
+      "DiskLatencyMs": 0.20628619402985074
+    },
+    {
+      "Time": "2026-12-22T14:18:19.3734565+08:00",
+      "CpuPercent": 65.94738293626578,
+      "AvailableMemoryMb": 2478,
+      "DiskBusyPercent": 7.20351290264805,
+      "DiskLatencyMs": 0.0882489077669903
+    },
+    {
+      "Time": "2026-12-22T14:18:20.3741777+08:00",
+      "CpuPercent": 56.28342569271535,
+      "AvailableMemoryMb": 2460,
+      "DiskBusyPercent": 1.1486017790797156,
+      "DiskLatencyMs": 0.12772
+    },
+    {
+      "Time": "2026-12-22T14:18:21.3885022+08:00",
+      "CpuPercent": 48.96988454933798,
+      "AvailableMemoryMb": 2450,
+      "DiskBusyPercent": 1.6271467249870126,
+      "DiskLatencyMs": 0.22607534246575345
+    },
+    {
+      "Time": "2026-12-22T14:18:22.4008653+08:00",
+      "CpuPercent": 38.859570425619424,
+      "AvailableMemoryMb": 2449,
+      "DiskBusyPercent": 2.2510167594344956,
+      "DiskLatencyMs": 0.2425
+    },
+    {
+      "Time": "2026-12-22T14:18:23.414939+08:00",
+      "CpuPercent": 37.405410287960585,
+      "AvailableMemoryMb": 2461,
+      "DiskBusyPercent": 1.3132756829717909,
+      "DiskLatencyMs": 0.09938656716417911
+    },
+    {
+      "Time": "2026-12-22T14:18:24.4260818+08:00",
+      "CpuPercent": 39.90804699587177,
+      "AvailableMemoryMb": 2487,
+      "DiskBusyPercent": 12.77472849537015,
+      "DiskLatencyMs": 0.48363146067415735
+    },
+    {
+      "Time": "2026-12-22T14:18:25.4389158+08:00",
+      "CpuPercent": 56.22773854246709,
+      "AvailableMemoryMb": 2461,
+      "DiskBusyPercent": 8.67943234585275,
+      "DiskLatencyMs": 0.4246956521739131
+    },
+    {
+      "Time": "2026-12-22T14:18:26.4484332+08:00",
+      "CpuPercent": 25.522590097275334,
+      "AvailableMemoryMb": 2446,
+      "DiskBusyPercent": 8.19439179913064,
+      "DiskLatencyMs": 0.2739529801324503
+    },
+    {
+      "Time": "2026-12-22T14:18:27.451281+08:00",
+      "CpuPercent": 26.971312066305366,
+      "AvailableMemoryMb": 2441,
+      "DiskBusyPercent": 7.904930725517023,
+      "DiskLatencyMs": 0.1746264317180617
+    },
+    {
+      "Time": "2026-12-22T14:18:28.4654024+08:00",
+      "CpuPercent": 16.021663735776503,
+      "AvailableMemoryMb": 2442,
+      "DiskBusyPercent": 2.255296311812,
+      "DiskLatencyMs": 0.17866640625
+    },
+    {
+      "Time": "2026-12-22T14:18:29.4810034+08:00",
+      "CpuPercent": 27.230240656862527,
+      "AvailableMemoryMb": 2435,
+      "DiskBusyPercent": 3.7853196636037296,
+      "DiskLatencyMs": 0.18570531400966184
+    },
+    {
+      "Time": "2026-12-22T14:18:30.4940088+08:00",
+      "CpuPercent": 22.686283661244065,
+      "AvailableMemoryMb": 2437,
+      "DiskBusyPercent": 0.6682358274065335,
+      "DiskLatencyMs": 0.33847
+    },
+    {
+      "Time": "2026-12-22T14:18:31.5006021+08:00",
+      "CpuPercent": 56.3876484975455,
+      "AvailableMemoryMb": 2428,
+      "DiskBusyPercent": 2.5770776384622924,
+      "DiskLatencyMs": 0.6176666666666667
+    },
+    {
+      "Time": "2026-12-22T14:18:32.5114515+08:00",
+      "CpuPercent": 41.63346479506536,
+      "AvailableMemoryMb": 2424,
+      "DiskBusyPercent": 1.4052050613030702,
+      "DiskLatencyMs": 0.3838054054054054
+    },
+    {
+      "Time": "2026-12-22T14:18:33.5204482+08:00",
+      "CpuPercent": 59.555255849705226,
+      "AvailableMemoryMb": 2538,
+      "DiskBusyPercent": 2.1862982530519846,
+      "DiskLatencyMs": 0.15113698630136985
+    },
+    {
+      "Time": "2026-12-22T14:18:34.5315113+08:00",
+      "CpuPercent": 34.9073477410721,
+      "AvailableMemoryMb": 2560,
+      "DiskBusyPercent": 1.9107303278114613,
+      "DiskLatencyMs": 0.1857778846153846
+    },
+    {
+      "Time": "2026-12-22T14:18:35.5459864+08:00",
+      "CpuPercent": 15.45623478073611,
+      "AvailableMemoryMb": 2569,
+      "DiskBusyPercent": 0.9504570807884081,
+      "DiskLatencyMs": 0.1890058823529412
+    },
+    {
+      "Time": "2026-12-22T14:18:36.5460741+08:00",
+      "CpuPercent": 32.62490444844065,
+      "AvailableMemoryMb": 2570,
+      "DiskBusyPercent": 4.017200030596497,
+      "DiskLatencyMs": 0.06532780487804878
+    },
+    {
+      "Time": "2026-12-22T14:18:37.557668+08:00",
+      "CpuPercent": 32.045945836418035,
+      "AvailableMemoryMb": 2574,
+      "DiskBusyPercent": 0.2012131899066237,
+      "DiskLatencyMs": 0.05501891891891893
+    },
+    {
+      "Time": "2026-12-22T14:18:38.5726697+08:00",
+      "CpuPercent": 14.38285846004721,
+      "AvailableMemoryMb": 2573,
+      "DiskBusyPercent": 1.373937593336144,
+      "DiskLatencyMs": 3.486875
+    },
+    {
+      "Time": "2026-12-22T14:18:39.5845266+08:00",
+      "CpuPercent": 13.709338817685612,
+      "AvailableMemoryMb": 2573,
+      "DiskBusyPercent": 3.2119853181295954,
+      "DiskLatencyMs": 1.4129260869565217
+    },
+    {
+      "Time": "2026-12-22T14:18:40.5957005+08:00",
+      "CpuPercent": 14.981423286408846,
+      "AvailableMemoryMb": 2576,
+      "DiskBusyPercent": 4.866629040020934,
+      "DiskLatencyMs": 2.0496791666666665
+    },
+    {
+      "Time": "2026-12-22T14:18:41.6124745+08:00",
+      "CpuPercent": 17.611298989938117,
+      "AvailableMemoryMb": 2576,
+      "DiskBusyPercent": 3.053440368709016,
+      "DiskLatencyMs": 1.826670588235294
+    },
+    {
+      "Time": "2026-12-22T14:18:42.6202328+08:00",
+      "CpuPercent": 17.260195392635545,
+      "AvailableMemoryMb": 2579,
+      "DiskBusyPercent": 0.5908070576596179,
+      "DiskLatencyMs": 0.07351975308641975
+    },
+    {
+      "Time": "2026-12-22T14:18:43.6354969+08:00",
+      "CpuPercent": 15.683192607999674,
+      "AvailableMemoryMb": 2577,
+      "DiskBusyPercent": 1.8619071945114312,
+      "DiskLatencyMs": 1.7173363636363637
+    },
+    {
+      "Time": "2026-12-22T14:18:44.6490666+08:00",
+      "CpuPercent": 10.636015189658721,
+      "AvailableMemoryMb": 2578,
+      "DiskBusyPercent": 3.0358905484705323,
+      "DiskLatencyMs": 2.3682538461538463
+    },
+    {
+      "Time": "2026-12-22T14:18:45.6639806+08:00",
+      "CpuPercent": 11.296408058121754,
+      "AvailableMemoryMb": 2579,
+      "DiskBusyPercent": 0.6840513335528288,
+      "DiskLatencyMs": 0.40844117647058825
+    },
+    {
+      "Time": "2026-12-22T14:18:46.6737326+08:00",
+      "CpuPercent": 28.812479244195032,
+      "AvailableMemoryMb": 2582,
+      "DiskBusyPercent": 2.549587865110271,
+      "DiskLatencyMs": 2.145175
+    },
+    {
+      "Time": "2026-12-22T14:18:47.6851814+08:00",
+      "CpuPercent": 18.70803743521482,
+      "AvailableMemoryMb": 2579,
+      "DiskBusyPercent": 1.3555455637625349,
+      "DiskLatencyMs": 0.38086944444444437
+    },
+    {
+      "Time": "2026-12-22T14:18:48.6992358+08:00",
+      "CpuPercent": 14.266260682677313,
+      "AvailableMemoryMb": 2579,
+      "DiskBusyPercent": 2.433220874926536,
+      "DiskLatencyMs": 2.2424727272727276
+    },
+    {
+      "Time": "2026-12-22T14:18:49.7133024+08:00",
+      "CpuPercent": 21.06032432074353,
+      "AvailableMemoryMb": 2579,
+      "DiskBusyPercent": 0.6035951320836296,
+      "DiskLatencyMs": 6.123
+    },
+    {
+      "Time": "2026-12-22T14:18:50.7273901+08:00",
+      "CpuPercent": 13.123699544650158,
+      "AvailableMemoryMb": 2580,
+      "DiskBusyPercent": 1.7771652837388061,
+      "DiskLatencyMs": 0.9483736842105263
+    },
+    {
+      "Time": "2026-12-22T14:18:51.7936171+08:00",
+      "CpuPercent": 18.103484761905975,
+      "AvailableMemoryMb": 2579,
+      "DiskBusyPercent": 2.3902249476181465,
+      "DiskLatencyMs": 4.86812
+    },
+    {
+      "Time": "2026-12-22T14:18:52.801285+08:00",
+      "CpuPercent": 65.03091359218537,
+      "AvailableMemoryMb": 2579,
+      "DiskBusyPercent": 0.7470303228491926,
+      "DiskLatencyMs": 0.18775714285714284
+    },
+    {
+      "Time": "2026-12-22T14:18:53.8075018+08:00",
+      "CpuPercent": 53.80685927501474,
+      "AvailableMemoryMb": 2567,
+      "DiskBusyPercent": 2.4826379607128897,
+      "DiskLatencyMs": 0.1850585185185185
+    },
+    {
+      "Time": "2026-12-22T14:18:54.8155412+08:00",
+      "CpuPercent": 32.15561317153749,
+      "AvailableMemoryMb": 2518,
+      "DiskBusyPercent": 1.5919954807050642,
+      "DiskLatencyMs": 0.03280327198364008
+    },
+    {
+      "Time": "2026-12-22T14:18:55.8287148+08:00",
+      "CpuPercent": 19.998284578210058,
+      "AvailableMemoryMb": 2542,
+      "DiskBusyPercent": 2.653050810536796,
+      "DiskLatencyMs": 0.6399928571428571
+    },
+    {
+      "Time": "2026-12-22T14:18:56.8427455+08:00",
+      "CpuPercent": 17.392589443563487,
+      "AvailableMemoryMb": 2543,
+      "DiskBusyPercent": 2.4911357971039068,
+      "DiskLatencyMs": 1.0528208333333335
+    },
+    {
+      "Time": "2026-12-22T14:18:57.8565415+08:00",
+      "CpuPercent": 15.442861386244067,
+      "AvailableMemoryMb": 2547,
+      "DiskBusyPercent": 0.6573474075526313,
+      "DiskLatencyMs": 0.8331999999999999
+    },
+    {
+      "Time": "2026-12-22T14:18:58.869757+08:00",
+      "CpuPercent": 19.422026202842158,
+      "AvailableMemoryMb": 2547,
+      "DiskBusyPercent": 2.399170222933991,
+      "DiskLatencyMs": 3.472585714285714
+    },
+    {
+      "Time": "2026-12-22T14:18:59.880483+08:00",
+      "CpuPercent": 14.956443844880162,
+      "AvailableMemoryMb": 2546,
+      "DiskBusyPercent": 3.225633431620181,
+      "DiskLatencyMs": 0.7580325581395347
+    },
+    {
+      "Time": "2026-12-22T14:19:00.8911731+08:00",
+      "CpuPercent": 53.43264076343453,
+      "AvailableMemoryMb": 2516,
+      "DiskBusyPercent": 0.8199639790443316,
+      "DiskLatencyMs": 0.3069703703703704
+    },
+    {
+      "Time": "2026-12-22T14:19:01.8921993+08:00",
+      "CpuPercent": 27.027107215993706,
+      "AvailableMemoryMb": 2519,
+      "DiskBusyPercent": 0.6203909855797207,
+      "DiskLatencyMs": 0.8871714285714285
+    },
+    {
+      "Time": "2026-12-22T14:19:02.8929666+08:00",
+      "CpuPercent": 21.517405475775796,
+      "AvailableMemoryMb": 2514,
+      "DiskBusyPercent": 0.14213019161536825,
+      "DiskLatencyMs": 0.03159777777777778
+    },
+    {
+      "Time": "2026-12-22T14:19:03.905507+08:00",
+      "CpuPercent": 20.291845978730873,
+      "AvailableMemoryMb": 2534,
+      "DiskBusyPercent": 1.321590560880528,
+      "DiskLatencyMs": 0.32620487804878046
+    },
+    {
+      "Time": "2026-12-22T14:19:04.9186243+08:00",
+      "CpuPercent": 44.53060963670459,
+      "AvailableMemoryMb": 2535,
+      "DiskBusyPercent": 2.4230015833182783,
+      "DiskLatencyMs": 1.890076923076923
+    },
+    {
+      "Time": "2026-12-22T14:19:05.9211146+08:00",
+      "CpuPercent": 30.23782956056994,
+      "AvailableMemoryMb": 2536,
+      "DiskBusyPercent": 0.5932718820077079,
+      "DiskLatencyMs": 5.9463
+    },
+    {
+      "Time": "2026-12-22T14:19:06.9290468+08:00",
+      "CpuPercent": 7.774239174363496,
+      "AvailableMemoryMb": 2533,
+      "DiskBusyPercent": 3.7439281659097974,
+      "DiskLatencyMs": 2.9031461538461536
+    },
+    {
+      "Time": "2026-12-22T14:19:07.9383328+08:00",
+      "CpuPercent": 27.413131507437704,
+      "AvailableMemoryMb": 2554,
+      "DiskBusyPercent": 0.8438615336877139,
+      "DiskLatencyMs": 0.5008705882352941
+    },
+    {
+      "Time": "2026-12-22T14:19:08.9485004+08:00",
+      "CpuPercent": 17.470284293470073,
+      "AvailableMemoryMb": 2554,
+      "DiskBusyPercent": 2.5287518522528165,
+      "DiskLatencyMs": 5.11074
+    },
+    {
+      "Time": "2026-12-22T14:19:09.9621699+08:00",
+      "CpuPercent": 14.267640549718896,
+      "AvailableMemoryMb": 2548,
+      "DiskBusyPercent": 1.680624938103161,
+      "DiskLatencyMs": 0.8518950000000001
+    },
+    {
+      "Time": "2026-12-22T14:19:10.9768097+08:00",
+      "CpuPercent": 15.86892944060514,
+      "AvailableMemoryMb": 2546,
+      "DiskBusyPercent": 4.430674209246462,
+      "DiskLatencyMs": 1.0453372093023257
+    },
+    {
+      "Time": "2026-12-22T14:19:11.9888253+08:00",
+      "CpuPercent": 16.225108620433037,
+      "AvailableMemoryMb": 2546,
+      "DiskBusyPercent": 3.453359875441059,
+      "DiskLatencyMs": 1.2479285714285715
+    },
+    {
+      "Time": "2026-12-22T14:19:13.0030004+08:00",
+      "CpuPercent": 38.74816185915564,
+      "AvailableMemoryMb": 2545,
+      "DiskBusyPercent": 2.9754040458181414,
+      "DiskLatencyMs": 2.742781818181818
+    },
+    {
+      "Time": "2026-12-22T14:19:14.0138575+08:00",
+      "CpuPercent": 18.058440448164546,
+      "AvailableMemoryMb": 2547,
+      "DiskBusyPercent": 0.8928698647812134,
+      "DiskLatencyMs": 0.11140246913580246
+    },
+    {
+      "Time": "2026-12-22T14:19:15.0233278+08:00",
+      "CpuPercent": 15.499177381953967,
+      "AvailableMemoryMb": 2546,
+      "DiskBusyPercent": 2.415847728241609,
+      "DiskLatencyMs": 4.8803399999999995
+    },
+    {
+      "Time": "2026-12-22T14:19:16.0371653+08:00",
+      "CpuPercent": 15.03321320194444,
+      "AvailableMemoryMb": 2548,
+      "DiskBusyPercent": 0.515554834780375,
+      "DiskLatencyMs": 0.435525
+    },
+    {
+      "Time": "2026-12-22T14:19:17.0513012+08:00",
+      "CpuPercent": 22.156108934537688,
+      "AvailableMemoryMb": 2548,
+      "DiskBusyPercent": 0.7237132679187327,
+      "DiskLatencyMs": 1.0479857142857143
+    },
+    {
+      "Time": "2026-12-22T14:19:18.0637168+08:00",
+      "CpuPercent": 19.003944387571327,
+      "AvailableMemoryMb": 2546,
+      "DiskBusyPercent": 0.6913144482991779,
+      "DiskLatencyMs": 0.7779444444444444
+    },
+    {
+      "Time": "2026-12-22T14:19:19.069943+08:00",
+      "CpuPercent": 13.427173747979527,
+      "AvailableMemoryMb": 2548,
+      "DiskBusyPercent": 4.112234018447271,
+      "DiskLatencyMs": 2.06886
+    },
+    {
+      "Time": "2026-12-22T14:19:20.0840263+08:00",
+      "CpuPercent": 21.438188626625664,
+      "AvailableMemoryMb": 2547,
+      "DiskBusyPercent": 0.8407333835668851,
+      "DiskLatencyMs": 0.1398
+    },
+    {
+      "Time": "2026-12-22T14:19:21.0947781+08:00",
+      "CpuPercent": 35.64116780511737,
+      "AvailableMemoryMb": 2547,
+      "DiskBusyPercent": 0.49824391063532214,
+      "DiskLatencyMs": 5.0351
+    },
+    {
+      "Time": "2026-12-22T14:19:22.1098352+08:00",
+      "CpuPercent": 12.250020321047927,
+      "AvailableMemoryMb": 2547,
+      "DiskBusyPercent": 3.274678989021708,
+      "DiskLatencyMs": 0.536074193548387
+    },
+    {
+      "Time": "2026-12-22T14:19:23.1219891+08:00",
+      "CpuPercent": 14.527191758899605,
+      "AvailableMemoryMb": 2557,
+      "DiskBusyPercent": 3.5654534462388323,
+      "DiskLatencyMs": 0.5230840579710145
+    },
+    {
+      "Time": "2026-12-22T14:19:24.1342658+08:00",
+      "CpuPercent": 34.79447689846121,
+      "AvailableMemoryMb": 2554,
+      "DiskBusyPercent": 1.7939224864209549,
+      "DiskLatencyMs": 0.21882048192771084
+    },
+    {
+      "Time": "2026-12-22T14:19:25.1471636+08:00",
+      "CpuPercent": 17.955036869316455,
+      "AvailableMemoryMb": 2561,
+      "DiskBusyPercent": 0.623908064518042,
+      "DiskLatencyMs": 1.578075
+    },
+    {
+      "Time": "2026-12-22T14:19:26.1593239+08:00",
+      "CpuPercent": 24.431132369809095,
+      "AvailableMemoryMb": 2554,
+      "DiskBusyPercent": 2.8698255251178826,
+      "DiskLatencyMs": 0.5013034482758622
+    },
+    {
+      "Time": "2026-12-22T14:19:27.1734491+08:00",
+      "CpuPercent": 20.84991343361079,
+      "AvailableMemoryMb": 2559,
+      "DiskBusyPercent": 3.512606627912033,
+      "DiskLatencyMs": 2.5446142857142857
+    },
+    {
+      "Time": "2026-12-22T14:19:28.1842884+08:00",
+      "CpuPercent": 19.43138131054556,
+      "AvailableMemoryMb": 2557,
+      "DiskBusyPercent": 1.4348074299128888,
+      "DiskLatencyMs": 0.17474939759036143
+    },
+    {
+      "Time": "2026-12-22T14:19:29.1992047+08:00",
+      "CpuPercent": 11.08207762435589,
+      "AvailableMemoryMb": 2558,
+      "DiskBusyPercent": 0.7046869684940518,
+      "DiskLatencyMs": 0.3972888888888889
+    },
+    {
+      "Time": "2026-12-22T14:19:30.2145633+08:00",
+      "CpuPercent": 19.008693212856166,
+      "AvailableMemoryMb": 2556,
+      "DiskBusyPercent": 4.180243758247954,
+      "DiskLatencyMs": 0.7445614035087719
+    },
+    {
+      "Time": "2026-12-22T14:19:31.2265771+08:00",
+      "CpuPercent": 27.057057199472958,
+      "AvailableMemoryMb": 2556,
+      "DiskBusyPercent": 0.7511545888335867,
+      "DiskLatencyMs": 0.42237222222222226
+    },
+    {
+      "Time": "2026-12-22T14:19:32.2389901+08:00",
+      "CpuPercent": 40.15102488372836,
+      "AvailableMemoryMb": 2743,
+      "DiskBusyPercent": 3.877078825459231,
+      "DiskLatencyMs": 0.5687304347826087
+    },
+    {
+      "Time": "2026-12-22T14:19:33.2506329+08:00",
+      "CpuPercent": 47.51456131311899,
+      "AvailableMemoryMb": 2747,
+      "DiskBusyPercent": 0.6132457564502697,
+      "DiskLatencyMs": 3.1020499999999998
+    },
+    {
+      "Time": "2026-12-22T14:19:34.2668873+08:00",
+      "CpuPercent": 23.31964993943182,
+      "AvailableMemoryMb": 2739,
+      "DiskBusyPercent": 1.6972472595739398,
+      "DiskLatencyMs": 0.12872388059701492
+    },
+    {
+      "Time": "2026-12-22T14:19:35.278202+08:00",
+      "CpuPercent": 25.10029703399894,
+      "AvailableMemoryMb": 2750,
+      "DiskBusyPercent": 3.6245896669963527,
+      "DiskLatencyMs": 1.8336249999999998
+    },
+    {
+      "Time": "2026-12-22T14:19:36.2789003+08:00",
+      "CpuPercent": 26.989661674331998,
+      "AvailableMemoryMb": 2749,
+      "DiskBusyPercent": 2.4991491758374935,
+      "DiskLatencyMs": 4.167333333333333
+    },
+    {
+      "Time": "2026-12-22T14:19:37.2936355+08:00",
+      "CpuPercent": 16.252700736733484,
+      "AvailableMemoryMb": 2749,
+      "DiskBusyPercent": 0.576722313253031,
+      "DiskLatencyMs": 0.73135
+    },
+    {
+      "Time": "2026-12-22T14:19:38.2956185+08:00",
+      "CpuPercent": 12.430606031587176,
+      "AvailableMemoryMb": 2759,
+      "DiskBusyPercent": 0.6589924347780327,
+      "DiskLatencyMs": 1.0999
+    },
+    {
+      "Time": "2026-12-22T14:19:39.2970183+08:00",
+      "CpuPercent": 19.885826975971767,
+      "AvailableMemoryMb": 2759,
+      "DiskBusyPercent": 2.4817562685381462,
+      "DiskLatencyMs": 6.216725
+    },
+    {
+      "Time": "2026-12-22T14:19:40.3120333+08:00",
+      "CpuPercent": 22.106337031650202,
+      "AvailableMemoryMb": 2760,
+      "DiskBusyPercent": 2.9359324948030885,
+      "DiskLatencyMs": 1.7538
+    },
+    {
+      "Time": "2026-12-22T14:19:41.3234514+08:00",
+      "CpuPercent": 15.762161458482748,
+      "AvailableMemoryMb": 2761,
+      "DiskBusyPercent": 0.6323161103750252,
+      "DiskLatencyMs": 0.7990125
+    },
+    {
+      "Time": "2026-12-22T14:19:42.3345914+08:00",
+      "CpuPercent": 12.902847839334386,
+      "AvailableMemoryMb": 2759,
+      "DiskBusyPercent": 0.6400437750351584,
+      "DiskLatencyMs": 1.29462
+    },
+    {
+      "Time": "2026-12-22T14:19:43.3452363+08:00",
+      "CpuPercent": 15.928620855589093,
+      "AvailableMemoryMb": 2759,
+      "DiskBusyPercent": 4.850052083905405,
+      "DiskLatencyMs": 0.08659664310954063
+    },
+    {
+      "Time": "2026-12-22T14:19:44.3587381+08:00",
+      "CpuPercent": 16.957608764920906,
+      "AvailableMemoryMb": 2761,
+      "DiskBusyPercent": 2.4101717340337148,
+      "DiskLatencyMs": 1.879369230769231
+    },
+    {
+      "Time": "2026-12-22T14:19:45.372894+08:00",
+      "CpuPercent": 34.70969250979636,
+      "AvailableMemoryMb": 2730,
+      "DiskBusyPercent": 0.6079278525227182,
+      "DiskLatencyMs": 6.165
+    },
+    {
+      "Time": "2026-12-22T14:19:46.387003+08:00",
+      "CpuPercent": 18.113316954906978,
+      "AvailableMemoryMb": 2733,
+      "DiskBusyPercent": 3.090073189941868,
+      "DiskLatencyMs": 1.9577375
+    },
+    {
+      "Time": "2026-12-22T14:19:47.4020248+08:00",
+      "CpuPercent": 39.98351300935838,
+      "AvailableMemoryMb": 2688,
+      "DiskBusyPercent": 5.3191621378328175,
+      "DiskLatencyMs": 0.45384789915966384
+    },
+    {
+      "Time": "2026-12-22T14:19:48.4143948+08:00",
+      "CpuPercent": 14.544446775316933,
+      "AvailableMemoryMb": 2689,
+      "DiskBusyPercent": 2.9036942748635943,
+      "DiskLatencyMs": 0.4388029850746269
+    },
+    {
+      "Time": "2026-12-22T14:19:49.4279511+08:00",
+      "CpuPercent": 16.562051431408918,
+      "AvailableMemoryMb": 2688,
+      "DiskBusyPercent": 1.4253166008153544,
+      "DiskLatencyMs": 1.111276923076923
+    },
+    {
+      "Time": "2026-12-22T14:19:50.4403581+08:00",
+      "CpuPercent": 35.752824980421316,
+      "AvailableMemoryMb": 2690,
+      "DiskBusyPercent": 1.8255193783502068,
+      "DiskLatencyMs": 0.35538846153846154
+    },
+    {
+      "Time": "2026-12-22T14:19:51.449373+08:00",
+      "CpuPercent": 15.58531611499301,
+      "AvailableMemoryMb": 2696,
+      "DiskBusyPercent": 2.9538311838164093,
+      "DiskLatencyMs": 2.708890909090909
+    },
+    {
+      "Time": "2026-12-22T14:19:52.4641737+08:00",
+      "CpuPercent": 28.384276333862413,
+      "AvailableMemoryMb": 2695,
+      "DiskBusyPercent": 0.50481538581488,
+      "DiskLatencyMs": 0.7316428571428572
+    },
+    {
+      "Time": "2026-12-22T14:19:53.4746707+08:00",
+      "CpuPercent": 26.963230699052698,
+      "AvailableMemoryMb": 2697,
+      "DiskBusyPercent": 4.099353099234484,
+      "DiskLatencyMs": 0.4102742574257426
+    },
+    {
+      "Time": "2026-12-22T14:19:54.4888531+08:00",
+      "CpuPercent": 68.40395393845176,
+      "AvailableMemoryMb": 2717,
+      "DiskBusyPercent": 1.1502169122506594,
+      "DiskLatencyMs": 0.2242423076923077
+    },
+    {
+      "Time": "2026-12-22T14:19:55.4985737+08:00",
+      "CpuPercent": 49.15825435704537,
+      "AvailableMemoryMb": 2694,
+      "DiskBusyPercent": 4.200716020004852,
+      "DiskLatencyMs": 0.09431400000000001
+    },
+    {
+      "Time": "2026-12-22T14:19:56.5112345+08:00",
+      "CpuPercent": 9.145114203929472,
+      "AvailableMemoryMb": 2697,
+      "DiskBusyPercent": 2.003955091352971,
+      "DiskLatencyMs": 0.9662095238095239
+    },
+    {
+      "Time": "2026-12-22T14:19:57.5236299+08:00",
+      "CpuPercent": 17.80467509815402,
+      "AvailableMemoryMb": 2700,
+      "DiskBusyPercent": 3.489267739321406,
+      "DiskLatencyMs": 1.6819285714285714
+    },
+    {
+      "Time": "2026-12-22T14:19:58.5359189+08:00",
+      "CpuPercent": 29.141720434210505,
+      "AvailableMemoryMb": 2698,
+      "DiskBusyPercent": 2.2345271957866744,
+      "DiskLatencyMs": 0.9428166666666667
+    },
+    {
+      "Time": "2026-12-22T14:19:59.545063+08:00",
+      "CpuPercent": 14.917300358488372,
+      "AvailableMemoryMb": 2700,
+      "DiskBusyPercent": 1.8699922160879012,
+      "DiskLatencyMs": 0.589634375
+    },
+    {
+      "Time": "2026-12-22T14:20:00.5583361+08:00",
+      "CpuPercent": 31.968247584141118,
+      "AvailableMemoryMb": 2698,
+      "DiskBusyPercent": 1.822338904258061,
+      "DiskLatencyMs": 0.06239222972972973
+    },
+    {
+      "Time": "2026-12-22T14:20:01.5731343+08:00",
+      "CpuPercent": 41.47508607967549,
+      "AvailableMemoryMb": 2678,
+      "DiskBusyPercent": 1.2666122044085253,
+      "DiskLatencyMs": 0.2379648148148148
+    },
+    {
+      "Time": "2026-12-22T14:20:02.5829576+08:00",
+      "CpuPercent": 42.36269390645907,
+      "AvailableMemoryMb": 2698,
+      "DiskBusyPercent": 0.4937232179143781,
+      "DiskLatencyMs": 0.05730689655172414
+    },
+    {
+      "Time": "2026-12-22T14:20:03.5976151+08:00",
+      "CpuPercent": 61.878950110380075,
+      "AvailableMemoryMb": 2701,
+      "DiskBusyPercent": 6.52839791433679,
+      "DiskLatencyMs": 0.04576869384934347
+    },
+    {
+      "Time": "2026-12-22T14:20:04.60963+08:00",
+      "CpuPercent": 37.49949382306108,
+      "AvailableMemoryMb": 2697,
+      "DiskBusyPercent": 8.514844268368396,
+      "DiskLatencyMs": 0.03698502788502788
+    },
+    {
+      "Time": "2026-12-22T14:20:05.623549+08:00",
+      "CpuPercent": 26.113585141148775,
+      "AvailableMemoryMb": 2682,
+      "DiskBusyPercent": 3.846731484067175,
+      "DiskLatencyMs": 0.05960733944954129
+    },
+    {
+      "Time": "2026-12-22T14:20:06.6334319+08:00",
+      "CpuPercent": 15.226358850137178,
+      "AvailableMemoryMb": 2671,
+      "DiskBusyPercent": 2.2110715486744317,
+      "DiskLatencyMs": 0.5077636363636363
+    },
+    {
+      "Time": "2026-12-22T14:20:07.6367897+08:00",
+      "CpuPercent": 37.706316679158626,
+      "AvailableMemoryMb": 2669,
+      "DiskBusyPercent": 0.7588965346771493,
+      "DiskLatencyMs": 0.27193214285714284
+    },
+    {
+      "Time": "2026-12-22T14:20:08.6483068+08:00",
+      "CpuPercent": 15.984810585717636,
+      "AvailableMemoryMb": 2673,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:20:09.660912+08:00",
+      "CpuPercent": 14.174889008263158,
+      "AvailableMemoryMb": 2674,
+      "DiskBusyPercent": 2.0971809678795443,
+      "DiskLatencyMs": 0.6850935483870968
+    },
+    {
+      "Time": "2026-12-22T14:20:10.6746523+08:00",
+      "CpuPercent": 33.288117127905856,
+      "AvailableMemoryMb": 2663,
+      "DiskBusyPercent": 32.94804295700755,
+      "DiskLatencyMs": 0.3926572941176471
+    },
+    {
+      "Time": "2026-12-22T14:20:11.6862725+08:00",
+      "CpuPercent": 27.465224297527545,
+      "AvailableMemoryMb": 2666,
+      "DiskBusyPercent": 1.7494869352954738,
+      "DiskLatencyMs": 0.9322421052631578
+    },
+    {
+      "Time": "2026-12-22T14:20:12.6968967+08:00",
+      "CpuPercent": 29.082552006271,
+      "AvailableMemoryMb": 2660,
+      "DiskBusyPercent": 0.46566489401960903,
+      "DiskLatencyMs": 4.7067000000000005
+    },
+    {
+      "Time": "2026-12-22T14:20:13.7088656+08:00",
+      "CpuPercent": 34.949587650323366,
+      "AvailableMemoryMb": 2509,
+      "DiskBusyPercent": 17.003081726533782,
+      "DiskLatencyMs": 0.1760933469805527
+    },
+    {
+      "Time": "2026-12-22T14:20:14.7234995+08:00",
+      "CpuPercent": 48.40095324233007,
+      "AvailableMemoryMb": 2380,
+      "DiskBusyPercent": 47.14962306511276,
+      "DiskLatencyMs": 0.14384995488721802
+    },
+    {
+      "Time": "2026-12-22T14:20:15.7322854+08:00",
+      "CpuPercent": 21.024965377344817,
+      "AvailableMemoryMb": 2455,
+      "DiskBusyPercent": 3.142866940185808,
+      "DiskLatencyMs": 0.17520552486187846
+    },
+    {
+      "Time": "2026-12-22T14:20:16.7442644+08:00",
+      "CpuPercent": 19.343358760465822,
+      "AvailableMemoryMb": 2452,
+      "DiskBusyPercent": 1.789034494777512,
+      "DiskLatencyMs": 0.5030166666666667
+    },
+    {
+      "Time": "2026-12-22T14:20:17.7575078+08:00",
+      "CpuPercent": 17.49438357281161,
+      "AvailableMemoryMb": 2458,
+      "DiskBusyPercent": 1.3656983507315419,
+      "DiskLatencyMs": 0.2345271186440678
+    },
+    {
+      "Time": "2026-12-22T14:20:18.7672185+08:00",
+      "CpuPercent": 16.22526353974213,
+      "AvailableMemoryMb": 2458,
+      "DiskBusyPercent": 4.748524685618091,
+      "DiskLatencyMs": 1.0894590909090909
+    },
+    {
+      "Time": "2026-12-22T14:20:19.777937+08:00",
+      "CpuPercent": 24.24150970579435,
+      "AvailableMemoryMb": 2430,
+      "DiskBusyPercent": 4.655951647910834,
+      "DiskLatencyMs": 0.2960823899371069
+    },
+    {
+      "Time": "2026-12-22T14:20:20.7882611+08:00",
+      "CpuPercent": 25.398964816485837,
+      "AvailableMemoryMb": 2416,
+      "DiskBusyPercent": 2.0203344229166733,
+      "DiskLatencyMs": 0.1686528925619835
+    },
+    {
+      "Time": "2026-12-22T14:20:21.802145+08:00",
+      "CpuPercent": 28.649835421639114,
+      "AvailableMemoryMb": 2416,
+      "DiskBusyPercent": 4.1833747914014445,
+      "DiskLatencyMs": 0.56494
+    },
+    {
+      "Time": "2026-12-22T14:20:22.8102784+08:00",
+      "CpuPercent": 24.705734049761276,
+      "AvailableMemoryMb": 2424,
+      "DiskBusyPercent": 5.141776761520133,
+      "DiskLatencyMs": 1.4022621621621623
+    },
+    {
+      "Time": "2026-12-22T14:20:23.8291498+08:00",
+      "CpuPercent": 19.7180476765366,
+      "AvailableMemoryMb": 2425,
+      "DiskBusyPercent": 1.9281879259968076,
+      "DiskLatencyMs": 0.4782487804878049
+    },
+    {
+      "Time": "2026-12-22T14:20:24.8327762+08:00",
+      "CpuPercent": 42.498485441188414,
+      "AvailableMemoryMb": 2365,
+      "DiskBusyPercent": 1.5003257880405403,
+      "DiskLatencyMs": 0.14097570093457945
+    },
+    {
+      "Time": "2026-12-22T14:20:25.8459968+08:00",
+      "CpuPercent": 21.543684425789422,
+      "AvailableMemoryMb": 2366,
+      "DiskBusyPercent": 1.9193188493680242,
+      "DiskLatencyMs": 0.5401833333333333
+    },
+    {
+      "Time": "2026-12-22T14:20:26.8658+08:00",
+      "CpuPercent": 34.454715370855595,
+      "AvailableMemoryMb": 2384,
+      "DiskBusyPercent": 3.771019270255971,
+      "DiskLatencyMs": 0.7982895833333333
+    },
+    {
+      "Time": "2026-12-22T14:20:27.8699424+08:00",
+      "CpuPercent": 27.32923476122553,
+      "AvailableMemoryMb": 2385,
+      "DiskBusyPercent": 0.735079919576387,
+      "DiskLatencyMs": 0.21167428571428573
+    },
+    {
+      "Time": "2026-12-22T14:20:28.8822569+08:00",
+      "CpuPercent": 26.296276612244064,
+      "AvailableMemoryMb": 2418,
+      "DiskBusyPercent": 0.07674694884201903,
+      "DiskLatencyMs": 0.05549285714285714
+    },
+    {
+      "Time": "2026-12-22T14:20:29.892638+08:00",
+      "CpuPercent": 19.394023907852322,
+      "AvailableMemoryMb": 2425,
+      "DiskBusyPercent": 0.9603599637692634,
+      "DiskLatencyMs": 0.19026666666666667
+    },
+    {
+      "Time": "2026-12-22T14:20:30.9042791+08:00",
+      "CpuPercent": 29.88523275351398,
+      "AvailableMemoryMb": 2452,
+      "DiskBusyPercent": 4.065074660519375,
+      "DiskLatencyMs": 0.6044867647058824
+    },
+    {
+      "Time": "2026-12-22T14:20:31.9144743+08:00",
+      "CpuPercent": 25.992279538561046,
+      "AvailableMemoryMb": 2457,
+      "DiskBusyPercent": 0.6570643369807887,
+      "DiskLatencyMs": 2.2138
+    },
+    {
+      "Time": "2026-12-22T14:20:32.915955+08:00",
+      "CpuPercent": 29.018521404694198,
+      "AvailableMemoryMb": 2455,
+      "DiskBusyPercent": 1.2965192954304179,
+      "DiskLatencyMs": 0.341728947368421
+    },
+    {
+      "Time": "2026-12-22T14:20:33.9287656+08:00",
+      "CpuPercent": 25.139371042789982,
+      "AvailableMemoryMb": 2456,
+      "DiskBusyPercent": 1.0660993237365528,
+      "DiskLatencyMs": 0.09722612612612613
+    },
+    {
+      "Time": "2026-12-22T14:20:34.9444267+08:00",
+      "CpuPercent": 28.288075897831654,
+      "AvailableMemoryMb": 2453,
+      "DiskBusyPercent": 1.5456761151775977,
+      "DiskLatencyMs": 0.35687272727272723
+    },
+    {
+      "Time": "2026-12-22T14:20:35.9569914+08:00",
+      "CpuPercent": 20.937758645389525,
+      "AvailableMemoryMb": 2453,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:20:36.9984508+08:00",
+      "CpuPercent": 70.94322666181986,
+      "AvailableMemoryMb": 2382,
+      "DiskBusyPercent": 18.28866346868431,
+      "DiskLatencyMs": 0.318324531516184
+    },
+    {
+      "Time": "2026-12-22T14:20:38.0085828+08:00",
+      "CpuPercent": 67.75089213311527,
+      "AvailableMemoryMb": 2374,
+      "DiskBusyPercent": 2.310255929852759,
+      "DiskLatencyMs": 0.09591129032258065
+    },
+    {
+      "Time": "2026-12-22T14:20:39.0191138+08:00",
+      "CpuPercent": 45.49673142399795,
+      "AvailableMemoryMb": 2379,
+      "DiskBusyPercent": 8.672638811194451,
+      "DiskLatencyMs": 0.3729408510638298
+    },
+    {
+      "Time": "2026-12-22T14:20:40.0249112+08:00",
+      "CpuPercent": 13.793977559668358,
+      "AvailableMemoryMb": 2388,
+      "DiskBusyPercent": 1.3032287861486238,
+      "DiskLatencyMs": 1.638725
+    },
+    {
+      "Time": "2026-12-22T14:20:41.0366918+08:00",
+      "CpuPercent": 17.18766184118038,
+      "AvailableMemoryMb": 2399,
+      "DiskBusyPercent": 0.7444793131885292,
+      "DiskLatencyMs": 0.31385833333333335
+    },
+    {
+      "Time": "2026-12-22T14:20:42.2940278+08:00",
+      "CpuPercent": 26.850180940269496,
+      "AvailableMemoryMb": 2406,
+      "DiskBusyPercent": 4.981696357123549,
+      "DiskLatencyMs": 0.7597863636363636
+    },
+    {
+      "Time": "2026-12-22T14:20:43.4913736+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 2210,
+      "DiskBusyPercent": 36.62988702450799,
+      "DiskLatencyMs": 0.5300286529680365
+    },
+    {
+      "Time": "2026-12-22T14:20:44.8042869+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 2164,
+      "DiskBusyPercent": 7.122338251578353,
+      "DiskLatencyMs": 0.2349007731958763
+    },
+    {
+      "Time": "2026-12-22T14:20:45.9252993+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 2126,
+      "DiskBusyPercent": 30.34524199049497,
+      "DiskLatencyMs": 0.7583333333333333
+    },
+    {
+      "Time": "2026-12-22T14:20:46.94041+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 2160,
+      "DiskBusyPercent": 25.34912846547379,
+      "DiskLatencyMs": 1.1685300411522632
+    },
+    {
+      "Time": "2026-12-22T14:20:48.0760307+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 2207,
+      "DiskBusyPercent": 11.38363675446376,
+      "DiskLatencyMs": 0.41474444444444447
+    },
+    {
+      "Time": "2026-12-22T14:20:49.1295722+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 2218,
+      "DiskBusyPercent": 2.16358579593528,
+      "DiskLatencyMs": 0.13564120879120878
+    },
+    {
+      "Time": "2026-12-22T14:20:50.350269+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 2175,
+      "DiskBusyPercent": 13.054209134512194,
+      "DiskLatencyMs": 0.1400059405940594
+    },
+    {
+      "Time": "2026-12-22T14:20:52.115842+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 2158,
+      "DiskBusyPercent": 12.143513807361739,
+      "DiskLatencyMs": 0.11507647987371745
+    },
+    {
+      "Time": "2026-12-22T14:20:53.1618986+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 2110,
+      "DiskBusyPercent": 3.8044628710320154,
+      "DiskLatencyMs": 0.235745390070922
+    },
+    {
+      "Time": "2026-12-22T14:20:54.1741193+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 2182,
+      "DiskBusyPercent": 8.52892451185996,
+      "DiskLatencyMs": 0.291062091503268
+    },
+    {
+      "Time": "2026-12-22T14:20:55.3056703+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 2211,
+      "DiskBusyPercent": 2.049561350694885,
+      "DiskLatencyMs": 0.3463716666666667
+    },
+    {
+      "Time": "2026-12-22T14:20:56.3119196+08:00",
+      "CpuPercent": 99.6524592410102,
+      "AvailableMemoryMb": 2258,
+      "DiskBusyPercent": 4.546705404889611,
+      "DiskLatencyMs": 0.319393125
+    },
+    {
+      "Time": "2026-12-22T14:20:57.4504212+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 2251,
+      "DiskBusyPercent": 4.84190260460066,
+      "DiskLatencyMs": 0.08434520547945205
+    },
+    {
+      "Time": "2026-12-22T14:20:58.4570715+08:00",
+      "CpuPercent": 99.48044826831902,
+      "AvailableMemoryMb": 2238,
+      "DiskBusyPercent": 5.662940082546249,
+      "DiskLatencyMs": 0.15278827751196172
+    },
+    {
+      "Time": "2026-12-22T14:20:59.4585603+08:00",
+      "CpuPercent": 74.27426099961502,
+      "AvailableMemoryMb": 2290,
+      "DiskBusyPercent": 0.6165096953793106,
+      "DiskLatencyMs": 0.14368372093023254
+    },
+    {
+      "Time": "2026-12-22T14:21:00.4614686+08:00",
+      "CpuPercent": 75.0623789652563,
+      "AvailableMemoryMb": 2279,
+      "DiskBusyPercent": 2.7378615132108544,
+      "DiskLatencyMs": 0.3229070588235294
+    },
+    {
+      "Time": "2026-12-22T14:21:01.4703022+08:00",
+      "CpuPercent": 79.8495519185161,
+      "AvailableMemoryMb": 2275,
+      "DiskBusyPercent": 0.9338201251713594,
+      "DiskLatencyMs": 0.15182741935483868
+    },
+    {
+      "Time": "2026-12-22T14:21:02.4923708+08:00",
+      "CpuPercent": 94.0744096517982,
+      "AvailableMemoryMb": 2230,
+      "DiskBusyPercent": 3.2859888188025135,
+      "DiskLatencyMs": 0.39500941176470594
+    },
+    {
+      "Time": "2026-12-22T14:21:03.5087299+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 2229,
+      "DiskBusyPercent": 2.730304463316491,
+      "DiskLatencyMs": 0.30866067415730336
+    },
+    {
+      "Time": "2026-12-22T14:21:04.5313277+08:00",
+      "CpuPercent": 99.61922761166169,
+      "AvailableMemoryMb": 2221,
+      "DiskBusyPercent": 2.5287119459124234,
+      "DiskLatencyMs": 0.4716563636363637
+    },
+    {
+      "Time": "2026-12-22T14:21:05.5397022+08:00",
+      "CpuPercent": 71.47462367719966,
+      "AvailableMemoryMb": 2227,
+      "DiskBusyPercent": 1.2884366648078194,
+      "DiskLatencyMs": 0.20724444444444443
+    },
+    {
+      "Time": "2026-12-22T14:21:06.5857647+08:00",
+      "CpuPercent": 93.86855877383734,
+      "AvailableMemoryMb": 2221,
+      "DiskBusyPercent": 1.1964126907570598,
+      "DiskLatencyMs": 0.1566602564102564
+    },
+    {
+      "Time": "2026-12-22T14:21:08.1450782+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 2134,
+      "DiskBusyPercent": 4.267077294255919,
+      "DiskLatencyMs": 0.18449761904761905
+    },
+    {
+      "Time": "2026-12-22T14:21:09.1788262+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 1990,
+      "DiskBusyPercent": 6.979816470711054,
+      "DiskLatencyMs": 0.17889510135135134
+    },
+    {
+      "Time": "2026-12-22T14:21:10.8258129+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 1773,
+      "DiskBusyPercent": 3.595632365346859,
+      "DiskLatencyMs": 0.24312602040816325
+    },
+    {
+      "Time": "2026-12-22T14:21:12.1060216+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 1723,
+      "DiskBusyPercent": 3.32292749154775,
+      "DiskLatencyMs": 0.13782305389221558
+    },
+    {
+      "Time": "2026-12-22T14:21:13.4276332+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 1675,
+      "DiskBusyPercent": 2.6303267642749875,
+      "DiskLatencyMs": 0.07094504310344828
+    },
+    {
+      "Time": "2026-12-22T14:21:15.2676028+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 1702,
+      "DiskBusyPercent": 1.6293470120916735,
+      "DiskLatencyMs": 0.16712180451127817
+    },
+    {
+      "Time": "2026-12-22T14:21:16.4620828+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 1687,
+      "DiskBusyPercent": 1.0934060552610325,
+      "DiskLatencyMs": 0.07854979919678716
+    },
+    {
+      "Time": "2026-12-22T14:21:17.6110067+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 1706,
+      "DiskBusyPercent": 2.6051606193603645,
+      "DiskLatencyMs": 0.1041485342019544
+    },
+    {
+      "Time": "2026-12-22T14:21:19.3263776+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 1664,
+      "DiskBusyPercent": 1.4216059505911445,
+      "DiskLatencyMs": 0.1273056338028169
+    },
+    {
+      "Time": "2026-12-22T14:21:20.5461792+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 1715,
+      "DiskBusyPercent": 5.2632080413011355,
+      "DiskLatencyMs": 0.17305560165975103
+    },
+    {
+      "Time": "2026-12-22T14:21:21.8455051+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 1735,
+      "DiskBusyPercent": 7.365301273520589,
+      "DiskLatencyMs": 0.28572285714285717
+    },
+    {
+      "Time": "2026-12-22T14:21:22.9275253+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 1734,
+      "DiskBusyPercent": 2.0278624835672074,
+      "DiskLatencyMs": 0.2779064516129032
+    },
+    {
+      "Time": "2026-12-22T14:21:23.9651401+08:00",
+      "CpuPercent": 100,
+      "AvailableMemoryMb": 1814,
+      "DiskBusyPercent": 3.7054788655859636,
+      "DiskLatencyMs": 0.3134125
+    },
+    {
+      "Time": "2026-12-22T14:21:24.9757516+08:00",
+      "CpuPercent": 99.62177414388674,
+      "AvailableMemoryMb": 1917,
+      "DiskBusyPercent": 4.397830509734937,
+      "DiskLatencyMs": 0.1241
+    },
+    {
+      "Time": "2026-12-22T14:21:25.9933563+08:00",
+      "CpuPercent": 98.84465080034553,
+      "AvailableMemoryMb": 2128,
+      "DiskBusyPercent": 10.143030746148524,
+      "DiskLatencyMs": 0.22316854663774405
+    },
+    {
+      "Time": "2026-12-22T14:21:27.0053481+08:00",
+      "CpuPercent": 70.94395575218188,
+      "AvailableMemoryMb": 2204,
+      "DiskBusyPercent": 3.592726267804664,
+      "DiskLatencyMs": 0.43982289156626503
+    },
+    {
+      "Time": "2026-12-22T14:21:28.0172285+08:00",
+      "CpuPercent": 63.16653524795876,
+      "AvailableMemoryMb": 2219,
+      "DiskBusyPercent": 4.576971692022297,
+      "DiskLatencyMs": 0.29494203821656045
+    },
+    {
+      "Time": "2026-12-22T14:21:29.0214701+08:00",
+      "CpuPercent": 76.797070076259,
+      "AvailableMemoryMb": 2227,
+      "DiskBusyPercent": 2.3814615196932865,
+      "DiskLatencyMs": 0.14199345238095237
+    },
+    {
+      "Time": "2026-12-22T14:21:30.0343949+08:00",
+      "CpuPercent": 72.68150851876291,
+      "AvailableMemoryMb": 2230,
+      "DiskBusyPercent": 3.053070963571871,
+      "DiskLatencyMs": 0.33690760869565217
+    },
+    {
+      "Time": "2026-12-22T14:21:31.0405428+08:00",
+      "CpuPercent": 81.6849944379729,
+      "AvailableMemoryMb": 2222,
+      "DiskBusyPercent": 1.6392492465500816,
+      "DiskLatencyMs": 0.51350625
+    },
+    {
+      "Time": "2026-12-22T14:21:32.053081+08:00",
+      "CpuPercent": 66.37944339080062,
+      "AvailableMemoryMb": 2212,
+      "DiskBusyPercent": 1.961243153487299,
+      "DiskLatencyMs": 0.5247
+    },
+    {
+      "Time": "2026-12-22T14:21:33.0724972+08:00",
+      "CpuPercent": 87.72910858649246,
+      "AvailableMemoryMb": 2194,
+      "DiskBusyPercent": 3.329279358034082,
+      "DiskLatencyMs": 0.19160677966101694
+    },
+    {
+      "Time": "2026-12-22T14:21:34.0726145+08:00",
+      "CpuPercent": 76.38081590730307,
+      "AvailableMemoryMb": 2175,
+      "DiskBusyPercent": 2.3424986125504197,
+      "DiskLatencyMs": 0.1639055944055944
+    },
+    {
+      "Time": "2026-12-22T14:21:35.0728804+08:00",
+      "CpuPercent": 57.42560803161483,
+      "AvailableMemoryMb": 2172,
+      "DiskBusyPercent": 2.7955345520663286,
+      "DiskLatencyMs": 0.2612878504672897
+    },
+    {
+      "Time": "2026-12-22T14:21:36.087576+08:00",
+      "CpuPercent": 57.06408099671583,
+      "AvailableMemoryMb": 2173,
+      "DiskBusyPercent": 1.3188106840119749,
+      "DiskLatencyMs": 0.12168181818181817
+    },
+    {
+      "Time": "2026-12-22T14:21:37.1009144+08:00",
+      "CpuPercent": 36.24649075990506,
+      "AvailableMemoryMb": 2230,
+      "DiskBusyPercent": 2.5727388857299283,
+      "DiskLatencyMs": 0.38345882352941174
+    },
+    {
+      "Time": "2026-12-22T14:21:38.1134517+08:00",
+      "CpuPercent": 40.771854309738195,
+      "AvailableMemoryMb": 2249,
+      "DiskBusyPercent": 3.813952257094326,
+      "DiskLatencyMs": 0.7020254545454544
+    },
+    {
+      "Time": "2026-12-22T14:21:39.1256715+08:00",
+      "CpuPercent": 56.19195569547835,
+      "AvailableMemoryMb": 2253,
+      "DiskBusyPercent": 17.29575272056663,
+      "DiskLatencyMs": 0.16686530028598665
+    },
+    {
+      "Time": "2026-12-22T14:21:40.1321151+08:00",
+      "CpuPercent": 64.64690737131635,
+      "AvailableMemoryMb": 2206,
+      "DiskBusyPercent": 29.258120390515508,
+      "DiskLatencyMs": 0.13569414206642066
+    },
+    {
+      "Time": "2026-12-22T14:21:41.1455204+08:00",
+      "CpuPercent": 70.32337690450814,
+      "AvailableMemoryMb": 2213,
+      "DiskBusyPercent": 29.755150664598386,
+      "DiskLatencyMs": 0.18433814180929092
+    },
+    {
+      "Time": "2026-12-22T14:21:42.1470703+08:00",
+      "CpuPercent": 75.83341598824776,
+      "AvailableMemoryMb": 2194,
+      "DiskBusyPercent": 10.768556720360829,
+      "DiskLatencyMs": 0.15271951909476664
+    },
+    {
+      "Time": "2026-12-22T14:21:43.1474628+08:00",
+      "CpuPercent": 67.40195483192721,
+      "AvailableMemoryMb": 2174,
+      "DiskBusyPercent": 8.0302324651702,
+      "DiskLatencyMs": 0.18428646788990827
+    },
+    {
+      "Time": "2026-12-22T14:21:44.1534502+08:00",
+      "CpuPercent": 73.60184698124884,
+      "AvailableMemoryMb": 2156,
+      "DiskBusyPercent": 7.307493140273308,
+      "DiskLatencyMs": 0.14160558766859344
+    },
+    {
+      "Time": "2026-12-22T14:21:45.1681469+08:00",
+      "CpuPercent": 66.69129482987,
+      "AvailableMemoryMb": 2139,
+      "DiskBusyPercent": 2.271541419723738,
+      "DiskLatencyMs": 0.13243103448275864
+    },
+    {
+      "Time": "2026-12-22T14:21:46.1688585+08:00",
+      "CpuPercent": 62.89700058499956,
+      "AvailableMemoryMb": 2129,
+      "DiskBusyPercent": 14.991387514507695,
+      "DiskLatencyMs": 0.3153478991596639
+    },
+    {
+      "Time": "2026-12-22T14:21:47.1892133+08:00",
+      "CpuPercent": 77.37334450845454,
+      "AvailableMemoryMb": 2104,
+      "DiskBusyPercent": 14.599265291608585,
+      "DiskLatencyMs": 0.14053207190160832
+    },
+    {
+      "Time": "2026-12-22T14:21:48.1958634+08:00",
+      "CpuPercent": 75.22722579412596,
+      "AvailableMemoryMb": 2031,
+      "DiskBusyPercent": 12.442908664565143,
+      "DiskLatencyMs": 0.14790388692579506
+    },
+    {
+      "Time": "2026-12-22T14:21:49.2092155+08:00",
+      "CpuPercent": 74.170461784736,
+      "AvailableMemoryMb": 1986,
+      "DiskBusyPercent": 9.550976137758221,
+      "DiskLatencyMs": 0.13329972451790634
+    },
+    {
+      "Time": "2026-12-22T14:21:50.2180655+08:00",
+      "CpuPercent": 56.61302747649864,
+      "AvailableMemoryMb": 1956,
+      "DiskBusyPercent": 4.772814903142426,
+      "DiskLatencyMs": 0.18726653696498055
+    },
+    {
+      "Time": "2026-12-22T14:21:51.232124+08:00",
+      "CpuPercent": 40.89991188350487,
+      "AvailableMemoryMb": 1943,
+      "DiskBusyPercent": 11.277699035843899,
+      "DiskLatencyMs": 0.13572918149466193
+    },
+    {
+      "Time": "2026-12-22T14:21:52.2389834+08:00",
+      "CpuPercent": 38.70297962984868,
+      "AvailableMemoryMb": 1930,
+      "DiskBusyPercent": 9.453161304906116,
+      "DiskLatencyMs": 0.1355868945868946
+    },
+    {
+      "Time": "2026-12-22T14:21:53.2523034+08:00",
+      "CpuPercent": 46.40640727982971,
+      "AvailableMemoryMb": 1915,
+      "DiskBusyPercent": 1.4732076848349844,
+      "DiskLatencyMs": 0.266525
+    },
+    {
+      "Time": "2026-12-22T14:21:54.265369+08:00",
+      "CpuPercent": 24.63511270905967,
+      "AvailableMemoryMb": 2001,
+      "DiskBusyPercent": 0.870364843868425,
+      "DiskLatencyMs": 0.09799333333333334
+    },
+    {
+      "Time": "2026-12-22T14:21:55.278684+08:00",
+      "CpuPercent": 26.36942800876547,
+      "AvailableMemoryMb": 2039,
+      "DiskBusyPercent": 4.371379072302349,
+      "DiskLatencyMs": 0.8357528301886792
+    },
+    {
+      "Time": "2026-12-22T14:21:56.2915286+08:00",
+      "CpuPercent": 26.140460977060943,
+      "AvailableMemoryMb": 2048,
+      "DiskBusyPercent": 0.8118708139423059,
+      "DiskLatencyMs": 0.19577619047619046
+    },
+    {
+      "Time": "2026-12-22T14:21:57.2996898+08:00",
+      "CpuPercent": 15.352806228808834,
+      "AvailableMemoryMb": 2062,
+      "DiskBusyPercent": 0.8566516304526771,
+      "DiskLatencyMs": 0.22731052631578944
+    },
+    {
+      "Time": "2026-12-22T14:21:58.3142803+08:00",
+      "CpuPercent": 53.03024120662052,
+      "AvailableMemoryMb": 2061,
+      "DiskBusyPercent": 0.9975502052205782,
+      "DiskLatencyMs": 2.530325
+    },
+    {
+      "Time": "2026-12-22T14:21:59.3162746+08:00",
+      "CpuPercent": 34.48577145761945,
+      "AvailableMemoryMb": 2059,
+      "DiskBusyPercent": 4.278366138532968,
+      "DiskLatencyMs": 0.03881884057971015
+    },
+    {
+      "Time": "2026-12-22T14:22:00.3288705+08:00",
+      "CpuPercent": 18.242571439826182,
+      "AvailableMemoryMb": 2043,
+      "DiskBusyPercent": 3.0961939269915666,
+      "DiskLatencyMs": 0.9223970588235294
+    },
+    {
+      "Time": "2026-12-22T14:22:01.3425752+08:00",
+      "CpuPercent": 38.90794580756999,
+      "AvailableMemoryMb": 2057,
+      "DiskBusyPercent": 3.5293617320232804,
+      "DiskLatencyMs": 0.05615149136577709
+    },
+    {
+      "Time": "2026-12-22T14:22:02.3567114+08:00",
+      "CpuPercent": 20.083685927438022,
+      "AvailableMemoryMb": 2061,
+      "DiskBusyPercent": 0.42659334838953056,
+      "DiskLatencyMs": 4.3267
+    },
+    {
+      "Time": "2026-12-22T14:22:03.3706402+08:00",
+      "CpuPercent": 25.45749848199883,
+      "AvailableMemoryMb": 2061,
+      "DiskBusyPercent": 1.5793918310876187,
+      "DiskLatencyMs": 0.6963043478260871
+    },
+    {
+      "Time": "2026-12-22T14:22:04.3799929+08:00",
+      "CpuPercent": 29.56601918508943,
+      "AvailableMemoryMb": 2067,
+      "DiskBusyPercent": 4.649972775021816,
+      "DiskLatencyMs": 1.2685216216216217
+    },
+    {
+      "Time": "2026-12-22T14:22:05.3910837+08:00",
+      "CpuPercent": 26.589172858110068,
+      "AvailableMemoryMb": 2066,
+      "DiskBusyPercent": 1.9229766801466461,
+      "DiskLatencyMs": 0.97207
+    },
+    {
+      "Time": "2026-12-22T14:22:06.4015413+08:00",
+      "CpuPercent": 30.02517794791807,
+      "AvailableMemoryMb": 2067,
+      "DiskBusyPercent": 0.7018550922003784,
+      "DiskLatencyMs": 1.7729
+    },
+    {
+      "Time": "2026-12-22T14:22:07.4102232+08:00",
+      "CpuPercent": 19.46672999637823,
+      "AvailableMemoryMb": 2089,
+      "DiskBusyPercent": 2.397988382989074,
+      "DiskLatencyMs": 3.4561857142857146
+    },
+    {
+      "Time": "2026-12-22T14:22:08.423093+08:00",
+      "CpuPercent": 23.048684416590582,
+      "AvailableMemoryMb": 2091,
+      "DiskBusyPercent": 3.237152199505053,
+      "DiskLatencyMs": 4.097887500000001
+    },
+    {
+      "Time": "2026-12-22T14:22:09.4336881+08:00",
+      "CpuPercent": 14.00797231841031,
+      "AvailableMemoryMb": 2089,
+      "DiskBusyPercent": 4.3232745532576065,
+      "DiskLatencyMs": 1.9861954545454548
+    },
+    {
+      "Time": "2026-12-22T14:22:10.4433012+08:00",
+      "CpuPercent": 6.55365055742344,
+      "AvailableMemoryMb": 2089,
+      "DiskBusyPercent": 0.8985262101842877,
+      "DiskLatencyMs": 0.17443846153846154
+    },
+    {
+      "Time": "2026-12-22T14:22:11.4533538+08:00",
+      "CpuPercent": 34.244063065098786,
+      "AvailableMemoryMb": 2089,
+      "DiskBusyPercent": 0.6515166308244722,
+      "DiskLatencyMs": 0.32898
+    },
+    {
+      "Time": "2026-12-22T14:22:12.4652478+08:00",
+      "CpuPercent": 8.296918368799378,
+      "AvailableMemoryMb": 2090,
+      "DiskBusyPercent": 2.5556306787180034,
+      "DiskLatencyMs": 2.872733333333333
+    },
+    {
+      "Time": "2026-12-22T14:22:13.4747886+08:00",
+      "CpuPercent": 34.43725606788486,
+      "AvailableMemoryMb": 2090,
+      "DiskBusyPercent": 1.685427025710315,
+      "DiskLatencyMs": 0.2075719512195122
+    },
+    {
+      "Time": "2026-12-22T14:22:14.4874984+08:00",
+      "CpuPercent": 51.78694325018015,
+      "AvailableMemoryMb": 2092,
+      "DiskBusyPercent": 0.5391419504809345,
+      "DiskLatencyMs": 0.4550166666666667
+    },
+    {
+      "Time": "2026-12-22T14:22:15.5016679+08:00",
+      "CpuPercent": 11.576560644148104,
+      "AvailableMemoryMb": 2094,
+      "DiskBusyPercent": 2.564886574375911,
+      "DiskLatencyMs": 1.8574428571428574
+    },
+    {
+      "Time": "2026-12-22T14:22:16.5122234+08:00",
+      "CpuPercent": 13.409417591742724,
+      "AvailableMemoryMb": 2098,
+      "DiskBusyPercent": 2.7717299066553522,
+      "DiskLatencyMs": 5.601679999999999
+    },
+    {
+      "Time": "2026-12-22T14:22:17.5265421+08:00",
+      "CpuPercent": 27.404907804892186,
+      "AvailableMemoryMb": 2098,
+      "DiskBusyPercent": 0.4162893108175869,
+      "DiskLatencyMs": 4.2224
+    },
+    {
+      "Time": "2026-12-22T14:22:18.5391805+08:00",
+      "CpuPercent": 9.970916789841356,
+      "AvailableMemoryMb": 2101,
+      "DiskBusyPercent": 0.7341326733308493,
+      "DiskLatencyMs": 0.3914578947368421
+    },
+    {
+      "Time": "2026-12-22T14:22:19.5481852+08:00",
+      "CpuPercent": 33.21496945143411,
+      "AvailableMemoryMb": 2104,
+      "DiskBusyPercent": 3.9168014931947126,
+      "DiskLatencyMs": 1.8818380952380953
+    },
+    {
+      "Time": "2026-12-22T14:22:20.5527189+08:00",
+      "CpuPercent": 18.71135171819539,
+      "AvailableMemoryMb": 2102,
+      "DiskBusyPercent": 2.397568766995785,
+      "DiskLatencyMs": 3.4399285714285717
+    },
+    {
+      "Time": "2026-12-22T14:22:21.5599423+08:00",
+      "CpuPercent": 10.427658135951368,
+      "AvailableMemoryMb": 2103,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:22:22.5637669+08:00",
+      "CpuPercent": 28.208313535170003,
+      "AvailableMemoryMb": 2107,
+      "DiskBusyPercent": 2.9010609823275866,
+      "DiskLatencyMs": 1.45616
+    },
+    {
+      "Time": "2026-12-22T14:22:23.5682869+08:00",
+      "CpuPercent": 12.888439160937459,
+      "AvailableMemoryMb": 2107,
+      "DiskBusyPercent": 2.338223627024734,
+      "DiskLatencyMs": 3.914416666666667
+    },
+    {
+      "Time": "2026-12-22T14:22:24.5829516+08:00",
+      "CpuPercent": 9.721462932865155,
+      "AvailableMemoryMb": 2106,
+      "DiskBusyPercent": 3.4437521565213944,
+      "DiskLatencyMs": 6.988440000000001
+    },
+    {
+      "Time": "2026-12-22T14:22:25.5840663+08:00",
+      "CpuPercent": 26.21930360970932,
+      "AvailableMemoryMb": 2104,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:22:26.5994926+08:00",
+      "CpuPercent": 15.407861824752944,
+      "AvailableMemoryMb": 2112,
+      "DiskBusyPercent": 2.7466470506418865,
+      "DiskLatencyMs": 2.325275
+    },
+    {
+      "Time": "2026-12-22T14:22:27.613481+08:00",
+      "CpuPercent": 20.642626212679293,
+      "AvailableMemoryMb": 2110,
+      "DiskBusyPercent": 2.8902627374409606,
+      "DiskLatencyMs": 4.884566666666667
+    },
+    {
+      "Time": "2026-12-22T14:22:28.6197706+08:00",
+      "CpuPercent": 24.112230980778925,
+      "AvailableMemoryMb": 2122,
+      "DiskBusyPercent": 2.5038221038588713,
+      "DiskLatencyMs": 0.2117344537815126
+    },
+    {
+      "Time": "2026-12-22T14:22:29.6316694+08:00",
+      "CpuPercent": 19.481323089489234,
+      "AvailableMemoryMb": 2114,
+      "DiskBusyPercent": 1.3193169052592055,
+      "DiskLatencyMs": 0.6065909090909091
+    },
+    {
+      "Time": "2026-12-22T14:22:30.6411302+08:00",
+      "CpuPercent": 26.311615838385173,
+      "AvailableMemoryMb": 2115,
+      "DiskBusyPercent": 3.1363039919179907,
+      "DiskLatencyMs": 2.2622785714285714
+    },
+    {
+      "Time": "2026-12-22T14:22:31.6518759+08:00",
+      "CpuPercent": 35.8261670594497,
+      "AvailableMemoryMb": 2115,
+      "DiskBusyPercent": 3.291786709362296,
+      "DiskLatencyMs": 1.039421875
+    },
+    {
+      "Time": "2026-12-22T14:22:32.6584451+08:00",
+      "CpuPercent": 22.007768069263978,
+      "AvailableMemoryMb": 2115,
+      "DiskBusyPercent": 0.9338828058780332,
+      "DiskLatencyMs": 0.49481578947368426
+    },
+    {
+      "Time": "2026-12-22T14:22:33.6641282+08:00",
+      "CpuPercent": 49.49406291365139,
+      "AvailableMemoryMb": 2115,
+      "DiskBusyPercent": 0.7850804479700704,
+      "DiskLatencyMs": 0.9867000000000001
+    },
+    {
+      "Time": "2026-12-22T14:22:34.6700664+08:00",
+      "CpuPercent": 19.440487101978977,
+      "AvailableMemoryMb": 2115,
+      "DiskBusyPercent": 1.7639874745886932,
+      "DiskLatencyMs": 0.10822134146341464
+    },
+    {
+      "Time": "2026-12-22T14:22:35.6762259+08:00",
+      "CpuPercent": 15.574486605945093,
+      "AvailableMemoryMb": 2112,
+      "DiskBusyPercent": 4.522478441722595,
+      "DiskLatencyMs": 2.395347368421053
+    },
+    {
+      "Time": "2026-12-22T14:22:36.6856964+08:00",
+      "CpuPercent": 28.771766604874415,
+      "AvailableMemoryMb": 2113,
+      "DiskBusyPercent": 1.3465332091542377,
+      "DiskLatencyMs": 1.1322999999999999
+    },
+    {
+      "Time": "2026-12-22T14:22:37.6942682+08:00",
+      "CpuPercent": 11.529927525314598,
+      "AvailableMemoryMb": 2112,
+      "DiskBusyPercent": 0.9296721987423977,
+      "DiskLatencyMs": 1.3399285714285716
+    },
+    {
+      "Time": "2026-12-22T14:22:38.7046918+08:00",
+      "CpuPercent": 14.148955095949722,
+      "AvailableMemoryMb": 2112,
+      "DiskBusyPercent": 2.6520950105191816,
+      "DiskLatencyMs": 1.4099473684210526
+    },
+    {
+      "Time": "2026-12-22T14:22:39.7187276+08:00",
+      "CpuPercent": 27.423323060491423,
+      "AvailableMemoryMb": 2114,
+      "DiskBusyPercent": 0.4843023832881525,
+      "DiskLatencyMs": 0.8189166666666667
+    },
+    {
+      "Time": "2026-12-22T14:22:40.7339291+08:00",
+      "CpuPercent": 11.667459850605532,
+      "AvailableMemoryMb": 2112,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:22:41.7356178+08:00",
+      "CpuPercent": 24.927288752010213,
+      "AvailableMemoryMb": 2112,
+      "DiskBusyPercent": 2.8093118319161148,
+      "DiskLatencyMs": 1.7586875
+    },
+    {
+      "Time": "2026-12-22T14:22:42.7504604+08:00",
+      "CpuPercent": 27.441255329730595,
+      "AvailableMemoryMb": 2115,
+      "DiskBusyPercent": 3.3087318352621646,
+      "DiskLatencyMs": 4.796728571428571
+    },
+    {
+      "Time": "2026-12-22T14:22:43.7525225+08:00",
+      "CpuPercent": 13.260131004915932,
+      "AvailableMemoryMb": 2113,
+      "DiskBusyPercent": 6.918536195611972,
+      "DiskLatencyMs": 4.951735714285714
+    },
+    {
+      "Time": "2026-12-22T14:22:44.7671998+08:00",
+      "CpuPercent": 27.0616348825069,
+      "AvailableMemoryMb": 2112,
+      "DiskBusyPercent": 0.7130620609441581,
+      "DiskLatencyMs": 0.24122333333333335
+    },
+    {
+      "Time": "2026-12-22T14:22:45.771019+08:00",
+      "CpuPercent": 26.66355723251197,
+      "AvailableMemoryMb": 2102,
+      "DiskBusyPercent": 4.212625936067165,
+      "DiskLatencyMs": 0.8811770833333333
+    },
+    {
+      "Time": "2026-12-22T14:22:46.7821089+08:00",
+      "CpuPercent": 12.48037087291266,
+      "AvailableMemoryMb": 2103,
+      "DiskBusyPercent": 3.5796306761500434,
+      "DiskLatencyMs": 1.9046157894736844
+    },
+    {
+      "Time": "2026-12-22T14:22:47.7872227+08:00",
+      "CpuPercent": 32.74395917948942,
+      "AvailableMemoryMb": 2106,
+      "DiskBusyPercent": 4.200274883582524,
+      "DiskLatencyMs": 2.3446611111111113
+    },
+    {
+      "Time": "2026-12-22T14:22:48.7969888+08:00",
+      "CpuPercent": 7.766748748306962,
+      "AvailableMemoryMb": 2105,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:22:49.8067827+08:00",
+      "CpuPercent": 27.18184029374957,
+      "AvailableMemoryMb": 2104,
+      "DiskBusyPercent": 3.6126830468813598,
+      "DiskLatencyMs": 5.204871428571428
+    },
+    {
+      "Time": "2026-12-22T14:22:50.8177952+08:00",
+      "CpuPercent": 27.26835687777728,
+      "AvailableMemoryMb": 2105,
+      "DiskBusyPercent": 3.184562317517266,
+      "DiskLatencyMs": 1.535247619047619
+    },
+    {
+      "Time": "2026-12-22T14:22:51.8196044+08:00",
+      "CpuPercent": 10.50544588579937,
+      "AvailableMemoryMb": 2106,
+      "DiskBusyPercent": 7.257770264031,
+      "DiskLatencyMs": 0.4084410112359551
+    },
+    {
+      "Time": "2026-12-22T14:22:52.8312293+08:00",
+      "CpuPercent": 31.85417679780812,
+      "AvailableMemoryMb": 2105,
+      "DiskBusyPercent": 1.667714374953051,
+      "DiskLatencyMs": 0.2595815384615385
+    },
+    {
+      "Time": "2026-12-22T14:22:53.8349935+08:00",
+      "CpuPercent": 22.93940914111099,
+      "AvailableMemoryMb": 2110,
+      "DiskBusyPercent": 4.037962506768878,
+      "DiskLatencyMs": 0.45031111111111116
+    },
+    {
+      "Time": "2026-12-22T14:22:54.8361953+08:00",
+      "CpuPercent": 10.288386235913126,
+      "AvailableMemoryMb": 2107,
+      "DiskBusyPercent": 1.0498536705286783,
+      "DiskLatencyMs": 0.1523768115942029
+    },
+    {
+      "Time": "2026-12-22T14:22:55.8524345+08:00",
+      "CpuPercent": 34.0535167896187,
+      "AvailableMemoryMb": 2107,
+      "DiskBusyPercent": 2.864704664603843,
+      "DiskLatencyMs": 3.233477777777778
+    },
+    {
+      "Time": "2026-12-22T14:22:56.8533106+08:00",
+      "CpuPercent": 29.372081670229377,
+      "AvailableMemoryMb": 2096,
+      "DiskBusyPercent": 25.60910885997501,
+      "DiskLatencyMs": 1.3857502702702702
+    },
+    {
+      "Time": "2026-12-22T14:22:57.8663061+08:00",
+      "CpuPercent": 30.980416118129305,
+      "AvailableMemoryMb": 2086,
+      "DiskBusyPercent": 3.5193814778778503,
+      "DiskLatencyMs": 0.9382605263157896
+    },
+    {
+      "Time": "2026-12-22T14:22:58.8823952+08:00",
+      "CpuPercent": 39.562346302054785,
+      "AvailableMemoryMb": 2092,
+      "DiskBusyPercent": 3.4164428148544963,
+      "DiskLatencyMs": 0.6419962962962963
+    },
+    {
+      "Time": "2026-12-22T14:22:59.8964736+08:00",
+      "CpuPercent": 59.80211802429993,
+      "AvailableMemoryMb": 2078,
+      "DiskBusyPercent": 6.681158277121227,
+      "DiskLatencyMs": 0.0920571234735414
+    },
+    {
+      "Time": "2026-12-22T14:23:00.8983098+08:00",
+      "CpuPercent": 64.48512889886213,
+      "AvailableMemoryMb": 2049,
+      "DiskBusyPercent": 6.6006827848108856,
+      "DiskLatencyMs": 0.1540006993006993
+    },
+    {
+      "Time": "2026-12-22T14:23:01.9018226+08:00",
+      "CpuPercent": 38.13253416490837,
+      "AvailableMemoryMb": 2083,
+      "DiskBusyPercent": 4.093433854940412,
+      "DiskLatencyMs": 0.15928062015503877
+    },
+    {
+      "Time": "2026-12-22T14:23:02.9019984+08:00",
+      "CpuPercent": 16.664469991603337,
+      "AvailableMemoryMb": 2043,
+      "DiskBusyPercent": 7.199864822045837,
+      "DiskLatencyMs": 0.12552787456445993
+    },
+    {
+      "Time": "2026-12-22T14:23:03.9061617+08:00",
+      "CpuPercent": 35.40408514651835,
+      "AvailableMemoryMb": 1991,
+      "DiskBusyPercent": 12.356930166031985,
+      "DiskLatencyMs": 0.15276280788177338
+    },
+    {
+      "Time": "2026-12-22T14:23:04.913557+08:00",
+      "CpuPercent": 61.228995917096896,
+      "AvailableMemoryMb": 1973,
+      "DiskBusyPercent": 1.3370872432701975,
+      "DiskLatencyMs": 0.18453972602739724
+    },
+    {
+      "Time": "2026-12-22T14:23:05.9203126+08:00",
+      "CpuPercent": 33.831151186813834,
+      "AvailableMemoryMb": 1970,
+      "DiskBusyPercent": 1.1166675525401637,
+      "DiskLatencyMs": 0.12772386363636365
+    },
+    {
+      "Time": "2026-12-22T14:23:06.9206295+08:00",
+      "CpuPercent": 33.424377862384816,
+      "AvailableMemoryMb": 1977,
+      "DiskBusyPercent": 3.863554759065868,
+      "DiskLatencyMs": 0.6663896551724138
+    },
+    {
+      "Time": "2026-12-22T14:23:07.9221723+08:00",
+      "CpuPercent": 15.764914477053615,
+      "AvailableMemoryMb": 2015,
+      "DiskBusyPercent": 2.5712291883182035,
+      "DiskLatencyMs": 0.04682727272727273
+    },
+    {
+      "Time": "2026-12-22T14:23:08.9256446+08:00",
+      "CpuPercent": 21.965001561291608,
+      "AvailableMemoryMb": 2003,
+      "DiskBusyPercent": 0.7426048880084635,
+      "DiskLatencyMs": 0.1307578947368421
+    },
+    {
+      "Time": "2026-12-22T14:23:09.9376579+08:00",
+      "CpuPercent": 28.783586166784403,
+      "AvailableMemoryMb": 1996,
+      "DiskBusyPercent": 2.7344432056315164,
+      "DiskLatencyMs": 0.6015717391304348
+    },
+    {
+      "Time": "2026-12-22T14:23:10.9388791+08:00",
+      "CpuPercent": 17.475148803518625,
+      "AvailableMemoryMb": 1995,
+      "DiskBusyPercent": 2.5409671659347524,
+      "DiskLatencyMs": 0.6694236842105263
+    },
+    {
+      "Time": "2026-12-22T14:23:11.9538887+08:00",
+      "CpuPercent": 21.102919841433653,
+      "AvailableMemoryMb": 1996,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:23:12.9616258+08:00",
+      "CpuPercent": 23.454546807523734,
+      "AvailableMemoryMb": 1998,
+      "DiskBusyPercent": 3.6977807322814527,
+      "DiskLatencyMs": 1.285141379310345
+    },
+    {
+      "Time": "2026-12-22T14:23:13.9742388+08:00",
+      "CpuPercent": 16.856528767622002,
+      "AvailableMemoryMb": 1997,
+      "DiskBusyPercent": 1.7039044097319516,
+      "DiskLatencyMs": 0.11129935483870967
+    },
+    {
+      "Time": "2026-12-22T14:23:14.989167+08:00",
+      "CpuPercent": 38.80244520714707,
+      "AvailableMemoryMb": 2002,
+      "DiskBusyPercent": 3.2372460056890353,
+      "DiskLatencyMs": 0.9387085714285716
+    },
+    {
+      "Time": "2026-12-22T14:23:15.9982024+08:00",
+      "CpuPercent": 13.03105463171591,
+      "AvailableMemoryMb": 2005,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:23:17.0105963+08:00",
+      "CpuPercent": 19.79069171224118,
+      "AvailableMemoryMb": 2004,
+      "DiskBusyPercent": 4.012064664596263,
+      "DiskLatencyMs": 1.563123076923077
+    },
+    {
+      "Time": "2026-12-22T14:23:18.0109011+08:00",
+      "CpuPercent": 28.549744641958995,
+      "AvailableMemoryMb": 2004,
+      "DiskBusyPercent": 1.79732159920422,
+      "DiskLatencyMs": 0.1404828125
+    },
+    {
+      "Time": "2026-12-22T14:23:19.0222328+08:00",
+      "CpuPercent": 14.625352599632047,
+      "AvailableMemoryMb": 2001,
+      "DiskBusyPercent": 2.2704929081524625,
+      "DiskLatencyMs": 0.2733154761904762
+    },
+    {
+      "Time": "2026-12-22T14:23:20.0242395+08:00",
+      "CpuPercent": 21.261038796971953,
+      "AvailableMemoryMb": 2006,
+      "DiskBusyPercent": 0.4174929943841315,
+      "DiskLatencyMs": 4.1838
+    },
+    {
+      "Time": "2026-12-22T14:23:21.037669+08:00",
+      "CpuPercent": 38.12728770989692,
+      "AvailableMemoryMb": 2006,
+      "DiskBusyPercent": 2.402824448951194,
+      "DiskLatencyMs": 1.2173850000000002
+    },
+    {
+      "Time": "2026-12-22T14:23:22.038904+08:00",
+      "CpuPercent": 6.957945350467398,
+      "AvailableMemoryMb": 2004,
+      "DiskBusyPercent": 3.61022555021345,
+      "DiskLatencyMs": 1.6431636363636362
+    },
+    {
+      "Time": "2026-12-22T14:23:23.054427+08:00",
+      "CpuPercent": 19.805420697714304,
+      "AvailableMemoryMb": 2001,
+      "DiskBusyPercent": 3.7606875646049085,
+      "DiskLatencyMs": 0.54562
+    },
+    {
+      "Time": "2026-12-22T14:23:24.0566647+08:00",
+      "CpuPercent": 23.77289255535103,
+      "AvailableMemoryMb": 2002,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:23:25.0588003+08:00",
+      "CpuPercent": 11.917068719777424,
+      "AvailableMemoryMb": 2003,
+      "DiskBusyPercent": 3.6949009305548555,
+      "DiskLatencyMs": 1.2344066666666667
+    },
+    {
+      "Time": "2026-12-22T14:23:26.0721556+08:00",
+      "CpuPercent": 23.50321632722,
+      "AvailableMemoryMb": 2002,
+      "DiskBusyPercent": 2.4126868997225897,
+      "DiskLatencyMs": 6.1139
+    },
+    {
+      "Time": "2026-12-22T14:23:27.0738726+08:00",
+      "CpuPercent": 19.277793173839008,
+      "AvailableMemoryMb": 2010,
+      "DiskBusyPercent": 1.4094450709354664,
+      "DiskLatencyMs": 0.2107223880597015
+    },
+    {
+      "Time": "2026-12-22T14:23:28.0748564+08:00",
+      "CpuPercent": 7.9020284381552734,
+      "AvailableMemoryMb": 2008,
+      "DiskBusyPercent": 0.7993629392867194,
+      "DiskLatencyMs": 0.15096981132075474
+    },
+    {
+      "Time": "2026-12-22T14:23:29.0881807+08:00",
+      "CpuPercent": 34.28373974330018,
+      "AvailableMemoryMb": 2008,
+      "DiskBusyPercent": 3.3232205694544796,
+      "DiskLatencyMs": 2.1049937499999998
+    },
+    {
+      "Time": "2026-12-22T14:23:30.0901137+08:00",
+      "CpuPercent": 10.691818248165053,
+      "AvailableMemoryMb": 2014,
+      "DiskBusyPercent": 3.2941439338098197,
+      "DiskLatencyMs": 0.36661
+    },
+    {
+      "Time": "2026-12-22T14:23:31.1048815+08:00",
+      "CpuPercent": 27.44866200948797,
+      "AvailableMemoryMb": 2027,
+      "DiskBusyPercent": 1.056521178359027,
+      "DiskLatencyMs": 3.5742333333333334
+    },
+    {
+      "Time": "2026-12-22T14:23:32.1095433+08:00",
+      "CpuPercent": 36.62365025648897,
+      "AvailableMemoryMb": 2024,
+      "DiskBusyPercent": 3.2424899451368323,
+      "DiskLatencyMs": 0.6264634615384614
+    },
+    {
+      "Time": "2026-12-22T14:23:33.1112064+08:00",
+      "CpuPercent": 32.153651597153576,
+      "AvailableMemoryMb": 2019,
+      "DiskBusyPercent": 6.245083245317123,
+      "DiskLatencyMs": 0.30819458128078814
+    },
+    {
+      "Time": "2026-12-22T14:23:34.1239491+08:00",
+      "CpuPercent": 46.959266792588885,
+      "AvailableMemoryMb": 1938,
+      "DiskBusyPercent": 18.499100910623632,
+      "DiskLatencyMs": 0.14409884615384616
+    },
+    {
+      "Time": "2026-12-22T14:23:35.1253273+08:00",
+      "CpuPercent": 18.083899462525533,
+      "AvailableMemoryMb": 1938,
+      "DiskBusyPercent": 1.26654961121152,
+      "DiskLatencyMs": 1.5854125
+    },
+    {
+      "Time": "2026-12-22T14:23:36.1257344+08:00",
+      "CpuPercent": 10.586651057609576,
+      "AvailableMemoryMb": 1931,
+      "DiskBusyPercent": 4.603252473299876,
+      "DiskLatencyMs": 0.8528333333333332
+    },
+    {
+      "Time": "2026-12-22T14:23:37.1410456+08:00",
+      "CpuPercent": 38.435060612406645,
+      "AvailableMemoryMb": 1932,
+      "DiskBusyPercent": 3.544416690422525,
+      "DiskLatencyMs": 0.71965
+    },
+    {
+      "Time": "2026-12-22T14:23:38.1461222+08:00",
+      "CpuPercent": 22.261979864235837,
+      "AvailableMemoryMb": 1933,
+      "DiskBusyPercent": 3.5499782084781955,
+      "DiskLatencyMs": 1.783825
+    },
+    {
+      "Time": "2026-12-22T14:23:39.1465833+08:00",
+      "CpuPercent": 20.747477636766696,
+      "AvailableMemoryMb": 1927,
+      "DiskBusyPercent": 0.6802992365173213,
+      "DiskLatencyMs": 0.3781555555555556
+    },
+    {
+      "Time": "2026-12-22T14:23:40.1574994+08:00",
+      "CpuPercent": 29.284092693113205,
+      "AvailableMemoryMb": 1920,
+      "DiskBusyPercent": 3.2735466954155883,
+      "DiskLatencyMs": 0.04336985583224115
+    },
+    {
+      "Time": "2026-12-22T14:23:41.1596135+08:00",
+      "CpuPercent": 12.303757491145129,
+      "AvailableMemoryMb": 1919,
+      "DiskBusyPercent": 1.870284327759089,
+      "DiskLatencyMs": 0.6046548387096774
+    },
+    {
+      "Time": "2026-12-22T14:23:42.1678009+08:00",
+      "CpuPercent": 23.063040947846247,
+      "AvailableMemoryMb": 1918,
+      "DiskBusyPercent": 2.4620224584424752,
+      "DiskLatencyMs": 0.9543423076923077
+    },
+    {
+      "Time": "2026-12-22T14:23:43.1759494+08:00",
+      "CpuPercent": 32.96090117023087,
+      "AvailableMemoryMb": 1919,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:23:44.1888578+08:00",
+      "CpuPercent": 9.028327308356543,
+      "AvailableMemoryMb": 1921,
+      "DiskBusyPercent": 6.734434950332304,
+      "DiskLatencyMs": 1.7959052631578944
+    },
+    {
+      "Time": "2026-12-22T14:23:45.1910101+08:00",
+      "CpuPercent": 30.037685575441643,
+      "AvailableMemoryMb": 1914,
+      "DiskBusyPercent": 1.8803474747950462,
+      "DiskLatencyMs": 1.3460785714285715
+    },
+    {
+      "Time": "2026-12-22T14:23:46.1942083+08:00",
+      "CpuPercent": 13.341902023991736,
+      "AvailableMemoryMb": 1917,
+      "DiskBusyPercent": 0,
+      "DiskLatencyMs": 0
+    },
+    {
+      "Time": "2026-12-22T14:23:47.2092027+08:00",
+      "CpuPercent": 13.61159829633375,
+      "AvailableMemoryMb": 1914,
+      "DiskBusyPercent": 3.5992885235010665,
+      "DiskLatencyMs": 1.9230210526315787
+    },
+    {
+      "Time": "2026-12-22T14:23:48.2235837+08:00",
+      "CpuPercent": 36.088375478989136,
+      "AvailableMemoryMb": 1913,
+      "DiskBusyPercent": 3.0175699493171884,
+      "DiskLatencyMs": 1.9134875
+    },
+    {
+      "Time": "2026-12-22T14:23:49.2254138+08:00",
+      "CpuPercent": 11.681371371713102,
+      "AvailableMemoryMb": 1914,
+      "DiskBusyPercent": 1.426588973597413,
+      "DiskLatencyMs": 0.7939666666666666
+    },
+    {
+      "Time": "2026-12-22T14:23:50.2259609+08:00",
+      "CpuPercent": 22.691425401442345,
+      "AvailableMemoryMb": 1909,
+      "DiskBusyPercent": 2.059693631461818,
+      "DiskLatencyMs": 0.4581511111111112
+    },
+    {
+      "Time": "2026-12-22T14:23:51.241929+08:00",
+      "CpuPercent": 34.23768951607107,
+      "AvailableMemoryMb": 1885,
+      "DiskBusyPercent": 6.853493382336717,
+      "DiskLatencyMs": 0.18603796791443852
+    },
+    {
+      "Time": "2026-12-22T14:23:52.2462769+08:00",
+      "CpuPercent": 28.249329238243625,
+      "AvailableMemoryMb": 1853,
+      "DiskBusyPercent": 1.704715492480997,
+      "DiskLatencyMs": 0.18216063829787232
+    },
+    {
+      "Time": "2026-12-22T14:23:53.2595109+08:00",
+      "CpuPercent": 43.327471177845176,
+      "AvailableMemoryMb": 1855,
+      "DiskBusyPercent": 1.2955202426950136,
+      "DiskLatencyMs": 0.17981506849315068
+    },
+    {
+      "Time": "2026-12-22T14:23:54.261314+08:00",
+      "CpuPercent": 15.808747408780333,
+      "AvailableMemoryMb": 1857,
+      "DiskBusyPercent": 1.0197543860524405,
+      "DiskLatencyMs": 0.06858926174496645
+    },
+    {
+      "Time": "2026-12-22T14:23:55.2748364+08:00",
+      "CpuPercent": 17.505342816586055,
+      "AvailableMemoryMb": 1856,
+      "DiskBusyPercent": 1.4761233138647176,
+      "DiskLatencyMs": 0.467434375
+    },
+    {
+      "Time": "2026-12-22T14:23:56.2817453+08:00",
+      "CpuPercent": 24.553819107059283,
+      "AvailableMemoryMb": 1854,
+      "DiskBusyPercent": 2.495338023230492,
+      "DiskLatencyMs": 0.18752835820895522
+    },
+    {
+      "Time": "2026-12-22T14:23:57.2944272+08:00",
+      "CpuPercent": 26.68123056296269,
+      "AvailableMemoryMb": 1843,
+      "DiskBusyPercent": 1.2001976933340934,
+      "DiskLatencyMs": 0.30373249999999996
+    },
+    {
+      "Time": "2026-12-22T14:23:58.2949825+08:00",
+      "CpuPercent": 29.154899276334845,
+      "AvailableMemoryMb": 1837,
+      "DiskBusyPercent": 0.9362451010634093,
+      "DiskLatencyMs": 0.1801826923076923
+    },
+    {
+      "Time": "2026-12-22T14:23:59.2956557+08:00",
+      "CpuPercent": 21.742155411550502,
+      "AvailableMemoryMb": 1843,
+      "DiskBusyPercent": 1.256736872628268,
+      "DiskLatencyMs": 0.196521875
+    },
+    {
+      "Time": "2026-12-22T14:24:00.300563+08:00",
+      "CpuPercent": 16.974064163723035,
+      "AvailableMemoryMb": 1838,
+      "DiskBusyPercent": 2.613882554530842,
+      "DiskLatencyMs": 0.3017942528735632
+    },
+    {
+      "Time": "2026-12-22T14:24:01.3163965+08:00",
+      "CpuPercent": 76.14715502716774,
+      "AvailableMemoryMb": 1825,
+      "DiskBusyPercent": 3.184410819586462,
+      "DiskLatencyMs": 0.05712473498233216
+    },
+    {
+      "Time": "2026-12-22T14:24:02.3271113+08:00",
+      "CpuPercent": 17.75927562880899,
+      "AvailableMemoryMb": 1826,
+      "DiskBusyPercent": 0.6827502517291895,
+      "DiskLatencyMs": 0.5313384615384615
+    },
+    {
+      "Time": "2026-12-22T14:24:03.3315387+08:00",
+      "CpuPercent": 26.286021282655415,
+      "AvailableMemoryMb": 1839,
+      "DiskBusyPercent": 3.076006922937508,
+      "DiskLatencyMs": 1.2870499999999998
+    },
+    {
+      "Time": "2026-12-22T14:24:04.3432244+08:00",
+      "CpuPercent": 24.30782378060584,
+      "AvailableMemoryMb": 1839,
+      "DiskBusyPercent": 0.7951867833279388,
+      "DiskLatencyMs": 0.24373636363636364
+    },
+    {
+      "Time": "2026-12-22T14:24:05.3594496+08:00",
+      "CpuPercent": 23.660032406970743,
+      "AvailableMemoryMb": 1852,
+      "DiskBusyPercent": 0.6841438784437329,
+      "DiskLatencyMs": 0.3021260869565217
+    },
+    {
+      "Time": "2026-12-22T14:24:06.3602379+08:00",
+      "CpuPercent": 30.97145474607428,
+      "AvailableMemoryMb": 1836,
+      "DiskBusyPercent": 0.07449904335321172,
+      "DiskLatencyMs": 0.062183333333333334
+    },
+    {
+      "Time": "2026-12-22T14:24:07.3692365+08:00",
+      "CpuPercent": 11.140622387263344,
+      "AvailableMemoryMb": 1835,
+      "DiskBusyPercent": 2.4732267880130667,
+      "DiskLatencyMs": 2.269490909090909
+    },
+    {
+      "Time": "2026-12-22T14:24:08.3752166+08:00",
+      "CpuPercent": 31.074696281960957,
+      "AvailableMemoryMb": 1849,
+      "DiskBusyPercent": 3.361692723609426,
+      "DiskLatencyMs": 1.0562562500000001
+    },
+    {
+      "Time": "2026-12-22T14:24:09.3810614+08:00",
+      "CpuPercent": 20.310961729356414,
+      "AvailableMemoryMb": 1848,
+      "DiskBusyPercent": 0.7908387299012571,
+      "DiskLatencyMs": 0.1499433962264151
+    },
+    {
+      "Time": "2026-12-22T14:24:10.3922799+08:00",
+      "CpuPercent": 29.003805099714707,
+      "AvailableMemoryMb": 1849,
+      "DiskBusyPercent": 3.5380157336457856,
+      "DiskLatencyMs": 1.1939366666666666
+    },
+    {
+      "Time": "2026-12-22T14:24:11.3947258+08:00",
+      "CpuPercent": 26.54366150759415,
+      "AvailableMemoryMb": 1847,
+      "DiskBusyPercent": 1.4898607585137467,
+      "DiskLatencyMs": 0.37335999999999997
+    },
+    {
+      "Time": "2026-12-22T14:24:12.3990855+08:00",
+      "CpuPercent": 14.223307671210673,
+      "AvailableMemoryMb": 1850,
+      "DiskBusyPercent": 3.660980341816845,
+      "DiskLatencyMs": 1.5317416666666666
+    },
+    {
+      "Time": "2026-12-22T14:24:13.4000039+08:00",
+      "CpuPercent": 37.184739468060165,
+      "AvailableMemoryMb": 1849,
+      "DiskBusyPercent": 2.864093946492393,
+      "DiskLatencyMs": 1.433765
+    },
+    {
+      "Time": "2026-12-22T14:24:14.4128008+08:00",
+      "CpuPercent": 16.499844690477893,
+      "AvailableMemoryMb": 1844,
+      "DiskBusyPercent": 0.2541823481891384,
+      "DiskLatencyMs": 0.02959080459770115
+    },
+    {
+      "Time": "2026-12-22T14:24:15.4275807+08:00",
+      "CpuPercent": 20.27713324390159,
+      "AvailableMemoryMb": 1844,
+      "DiskBusyPercent": 4.801658516520192,
+      "DiskLatencyMs": 0.08759190647482014
+    },
+    {
+      "Time": "2026-12-22T14:24:16.4302834+08:00",
+      "CpuPercent": 17.049092235059305,
+      "AvailableMemoryMb": 1844,
+      "DiskBusyPercent": 0.846675682587094,
+      "DiskLatencyMs": 0.16985
+    },
+    {
+      "Time": "2026-12-22T14:24:17.4469851+08:00",
+      "CpuPercent": 17.31385042857606,
+      "AvailableMemoryMb": 1844,
+      "DiskBusyPercent": 0.6127297145704438,
+      "DiskLatencyMs": 2.0745
+    },
+    {
+      "Time": "2026-12-22T14:24:18.4458877+08:00",
+      "CpuPercent": 11.918508115340176,
+      "AvailableMemoryMb": 1844,
+      "DiskBusyPercent": 1.5623611007644114,
+      "DiskLatencyMs": 0.30046923076923077
+    },
+    {
+      "Time": "2026-12-22T14:24:19.4477403+08:00",
+      "CpuPercent": 24.917141597030124,
+      "AvailableMemoryMb": 1843,
+      "DiskBusyPercent": 3.1691236035789196,
+      "DiskLatencyMs": 0.37339647058823533
+    },
+    {
+      "Time": "2026-12-22T14:24:20.448005+08:00",
+      "CpuPercent": 18.01403085076112,
+      "AvailableMemoryMb": 1847,
+      "DiskBusyPercent": 3.7522576281119937,
+      "DiskLatencyMs": 1.211074193548387
+    },
+    {
+      "Time": "2026-12-22T14:24:21.4482056+08:00",
+      "CpuPercent": 24.81323121693375,
+      "AvailableMemoryMb": 1867,
+      "DiskBusyPercent": 0.7650630888331085,
+      "DiskLatencyMs": 0.40271052631578946
+    },
+    {
+      "Time": "2026-12-22T14:24:22.4490558+08:00",
+      "CpuPercent": 17.448356005331767,
+      "AvailableMemoryMb": 1867,
+      "DiskBusyPercent": 2.5278229086105632,
+      "DiskLatencyMs": 0.8160741935483871
+    },
+    {
+      "Time": "2026-12-22T14:24:23.448972+08:00",
+      "CpuPercent": 21.487151503551928,
+      "AvailableMemoryMb": 1868,
+      "DiskBusyPercent": 2.472042736891388,
+      "DiskLatencyMs": 0.9156037037037038
+    },
+    {
+      "Time": "2026-12-22T14:24:24.4513984+08:00",
+      "CpuPercent": 22.463609173974252,
+      "AvailableMemoryMb": 1869,
+      "DiskBusyPercent": 2.328544062735804,
+      "DiskLatencyMs": 0.21615648148148145
+    },
+    {
+      "Time": "2026-12-22T14:24:25.464973+08:00",
+      "CpuPercent": 18.49486604764592,
+      "AvailableMemoryMb": 1870,
+      "DiskBusyPercent": 1.5554376092592666,
+      "DiskLatencyMs": 0.28154642857142853
+    }
+  ]
+}

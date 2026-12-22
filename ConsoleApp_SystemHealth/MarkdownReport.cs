@@ -32,6 +32,7 @@ internal static class MarkdownReport
         m.AppendLine($"| 機器 | {C(run.Machine)}({C(run.OsVersion)}) |");
         m.AppendLine($"| 工具版本 | {C(run.ToolVersion)} |");
         if (run.CaptureSeconds is { } cs) m.AppendLine($"| 擷取設定 | {cs} 秒,stack {(run.StacksEnabled ? "開" : "關")} |");
+        if (run.CaptureSources.Count > 0) m.AppendLine($"| 擷取來源 | {C(string.Join("；", run.CaptureSources))} |");
         m.AppendLine($"| Trace | `{r.TracePath}`({F(run.TraceFileBytes / 1048576.0)} MB) |");
         m.AppendLine($"| Trace 開始 / 長度 | {r.TraceStart:yyyy-MM-dd HH:mm:ss} / {F(r.DurationSeconds)} 秒 |");
         m.AppendLine($"| 環境 | {r.Cores} 核心、{F(r.MemoryGb)} GB、{r.ProcessCount} 個行程 |");
@@ -46,6 +47,33 @@ internal static class MarkdownReport
         int[] counts = [.. Enumerable.Range(0, 5).Select(i => r.Findings.Count(f => (int)f.Severity == i))];
         m.AppendLine($"- **發現**:{r.Findings.Count(f => f.Severity > Severity.Info)} 項(嚴重 {counts[4]}、高 {counts[3]}、中 {counts[2]}、低 {counts[1]})");
         foreach (var (k, v) in r.Kpi) m.AppendLine($"- **{k}**:{v}");
+        m.AppendLine();
+
+        if (r.PowerSegments.Count > 0)
+        {
+            m.AppendLine("## 電源來源分段(Windows 擴充)").AppendLine();
+            m.AppendLine("| 來源 | 起點 (s) | 終點 (s) | CPU 平均 % | Delivered Frequency 平均 % 基頻 | 散熱事件 | 最高觀測熱區溫度 |");
+            m.AppendLine("|---|---:|---:|---:|---:|---:|---:|");
+            foreach (PowerSegmentRow p in r.PowerSegments)
+                m.AppendLine($"| {C(p.Source)} | {F(p.StartSec, "F2")} | {F(p.EndSec, "F2")} | {F(p.AverageCpuPercent ?? double.NaN)} | {F(p.AverageDeliveredFrequencyPercent ?? double.NaN)} | {p.ThermalEvents} | {(p.MaxObservedTemperatureC is { } temp ? $"{F(temp)} °C" : "?")} |");
+            m.AppendLine();
+            m.AppendLine("AC/DC 來源只在觀察到 Kernel-Power 來源事件後標示；熱區溫度是 ACPI 事件樣本，不保證代表 CPU 封裝溫度。").AppendLine();
+        }
+        m.AppendLine("## C-state / Core Parking").AppendLine();
+        m.AppendLine($"- **Core Parking 擷取**:{(r.ProcessorIdleParkingMonitoringEnabled ? "已啟用" : "未啟用/未知")};ParkCore {r.CoreParkEvents} 次、UnparkCore {r.CoreUnparkEvents} 次");
+        m.AppendLine("- **C-state 說明**:下表是 CPU 從 idle thread 切回工作執行緒時，CSwitch 記錄的 PreviousCState 原始值分布；它代表 idle loop 中最後進入的狀態，不是各 C-state 停留時間，也未映射成 C1/C2 等名稱。");
+        m.AppendLine("| PreviousCState (raw) | Idle exit 次數 | 佔比 |").AppendLine("|---:|---:|---:|");
+        if (r.CStateExits.Count == 0) m.AppendLine("| ? | 0 | ? |");
+        foreach (CStateExitRow c in r.CStateExits)
+            m.AppendLine($"| {c.PreviousCState} | {c.ExitCount:N0} | {F(c.PercentOfObservedExits)}% |");
+        m.AppendLine();
+
+        m.AppendLine("## Off-CPU Waiting 堆疊分類").AppendLine();
+        m.AppendLine($"- **兜底 Waiting**:{r.OffCpuWaitingCount:N0} 段、累積執行緒等待 {F(r.OffCpuWaitingMs)} ms；等待執行緒恢復執行時的 CSwitch switch-in 堆疊對應 {r.OffCpuMatchedStackCount:N0} 段。");
+        m.AppendLine("- **解讀限制**:以等待執行緒下一次 switch-in 的模組堆疊啟發式分類其剛結束的等待；不是函式符號或因果證明。未命中堆疊/模組者保留為「未知」。需以 `--stacks` 擷取。");
+        m.AppendLine("| 等待類別 | 等待段數 | 累積等待時間 (ms) | 兜底 Waiting 時間占比 | 有分類堆疊 | 主要模組 |").AppendLine("|---|---:|---:|---:|---:|---|");
+        foreach (OffCpuWaitRow w in r.OffCpuWaits)
+            m.AppendLine($"| {C(w.Category)} | {w.WaitCount:N0} | {F(w.WaitMs)} | {F(w.PercentOfWaitingMs)}% | {w.MatchedStackCount:N0} | {C(w.TopModules.Length > 0 ? w.TopModules : "—")} |");
         m.AppendLine();
 
         m.AppendLine("## 問題清單").AppendLine();
@@ -115,6 +143,13 @@ internal static class MarkdownReport
         m.AppendLine("## 未涵蓋").AppendLine();
         if (r.Gaps.Count == 0) m.AppendLine("(無)");
         foreach (Gap g in r.Gaps) m.AppendLine($"- **{g.Area}**:缺 {g.Missing};{g.HowToEnable}");
+        m.AppendLine();
+
+        m.AppendLine("## Provider 欄位驗證").AppendLine();
+        m.AppendLine("事件為零可能只是測試期間未觸發；需同時檢查欄位解碼數，不能單靠事件數判定 provider 正常。").AppendLine();
+        m.AppendLine("| Provider／來源 | 狀態 | 事件數 | 有效 payload 樣本 | 詳情 |").AppendLine("|---|---|---:|---:|---|");
+        foreach (ProviderValidationRow provider in r.ProviderValidation)
+            m.AppendLine($"| {C(provider.Provider)} | {C(provider.Status)} | {provider.EventCount:N0} | {provider.PayloadSamples:N0} | {C(provider.Detail)} |");
         m.AppendLine();
         return m.ToString();
     }
