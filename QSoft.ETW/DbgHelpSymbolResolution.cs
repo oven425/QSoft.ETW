@@ -35,6 +35,40 @@ public enum HandlerSymbolResolutionStatus
     PdbFileNotFound,
 }
 
+public readonly record struct DbgHelpAddressSymbolRequest(ModuleInfo Module, ulong Address);
+
+public readonly record struct DbgHelpAddressSymbolResult(
+    ModuleInfo Module,
+    ulong Address,
+    string? SymbolName,
+    ulong? SymbolDisplacement,
+    HandlerSymbolResolutionStatus Status,
+    int? NativeErrorCode);
+
+/// <summary>以本機映像與 PDB 符號解析任意 ETW 指令位址；不會自行連線至符號伺服器。</summary>
+public static class DbgHelpAddressSymbolResolver
+{
+    public static IReadOnlyList<DbgHelpAddressSymbolResult> Resolve(
+        IEnumerable<DbgHelpAddressSymbolRequest> requests,
+        DbgHelpSymbolResolutionOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(requests);
+        ArgumentNullException.ThrowIfNull(options);
+        DbgHelpAddressSymbolRequest[] requested = [.. requests.Distinct()];
+        IReadOnlyDictionary<HandlerSymbolRequest, HandlerSymbolResolution> resolved =
+            DbgHelpHandlerSymbolResolver.Resolve(
+                requested.Select(r => new HandlerSymbolRequest(r.Module, r.Address)),
+                options);
+        return [.. requested.Select(r =>
+        {
+            if (!resolved.TryGetValue(new HandlerSymbolRequest(r.Module, r.Address), out HandlerSymbolResolution result))
+                throw new InvalidOperationException($"DbgHelp did not return a result for address 0x{r.Address:X}.");
+            return new DbgHelpAddressSymbolResult(r.Module, r.Address, result.SymbolName,
+                result.SymbolDisplacement, result.Status, result.NativeErrorCode);
+        })];
+    }
+}
+
 /// <summary>
 /// DPC/ISR 處理常式的單一可符號化 frame，語意對應 TraceProcessor 的 HandlerStackFrame。
 /// 這不是完整呼叫堆疊；Address 直接來自 PerfInfo DPC/ISR payload 的 Routine 欄位。

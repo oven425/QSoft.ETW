@@ -58,6 +58,15 @@ internal sealed class FrameStream
     public List<(long Start, long End, double Ms)> Hitches { get; } = [];
 }
 
+internal sealed record ProfileProcessStats(int Samples, double EstimatedCpuPercent, string? GraphId);
+internal sealed record ProfileBuildResult(int SampleCount, int MatchedStackCount, int ResolvedSymbolCount,
+    ProfileFlamegraph? Machine, List<ProfileFlamegraph> Processes,
+    Dictionary<ProcessIdentity, ProfileProcessStats> ProcessStats);
+internal sealed record ApplicationStartupBuildResult(ApplicationStartupSummary Summary, List<ApplicationStartupRow> Rows);
+internal sealed record ProfileFrameSource(string FallbackName, DbgHelpAddressSymbolRequest? SymbolRequest);
+internal sealed record ProfileSamplePath(ProcessIdentity Process, string ProcessName, uint Pid, long Time,
+    List<ProfileFrameSource> Frames, bool HasStack);
+
 /// <summary>分析流程:先算各資源的 USE 與各路徑的 RED,再由 <see cref="Rules"/> 轉成依影響排序的發現。</summary>
 internal sealed partial class Analyzer
 {
@@ -118,6 +127,8 @@ internal sealed partial class Analyzer
         ComputeFrequency();
         ComputePeriodic();
         ComputeFrames();
+        ProfileBuildResult profiles = BuildProfileReport();
+        ApplicationStartupBuildResult startups = BuildApplicationStartups();
 
         List<Finding> findings = [];
         List<Check> healthy = [];
@@ -153,8 +164,8 @@ internal sealed partial class Analyzer
             Findings = findings,
             Healthy = healthy,
             Use = BuildUse(findings),
-            Red = BuildRed(),
-            Processes = BuildProcesses(),
+            Red = BuildRed(startups),
+            Processes = BuildProcesses(profiles.ProcessStats),
             Drivers = _drivers,
             Heat = BuildHeat(),
             PowerSegments = BuildPowerSegments(),
@@ -168,9 +179,16 @@ internal sealed partial class Analyzer
             OffCpuWaitingMs = Stats.TicksToMs(offCpuWaitingTicks),
             OffCpuMatchedStackCount = offCpuMatchedStackCount,
             OffCpuWaits = offCpuWaitRows,
-            Markers = BuildMarkers(findings),
-            Gaps = BuildGaps(offCpuMatchedStackCount),
-            ProviderValidation = BuildProviderValidation(),
+            ProfileSampleCount = profiles.SampleCount,
+            ProfileMatchedStackCount = profiles.MatchedStackCount,
+            ProfileResolvedSymbolCount = profiles.ResolvedSymbolCount,
+            MachineProfile = profiles.Machine,
+            ProfileProcesses = profiles.Processes,
+            ApplicationStarts = startups.Rows,
+            ApplicationStartup = startups.Summary,
+            Markers = BuildMarkers(findings, startups.Rows),
+            Gaps = BuildGaps(offCpuMatchedStackCount, profiles, startups),
+            ProviderValidation = BuildProviderValidation(profiles),
         };
         report.Kpi["CPU 平均使用率"] = Stats.Pct(_cpuUtil.Average());
         report.Kpi["CPU 壓力 (some)"] = Stats.Pct(_m.CpuSome.Average());
@@ -618,7 +636,7 @@ internal sealed partial class Analyzer
     private static Status Consistent(Status measured, bool hasFinding) =>
         hasFinding && measured is Status.Ok or Status.Unknown ? Status.Warn : measured;
 
-    private List<RedRow> BuildRed()
+    private List<RedRow> BuildRed(ApplicationStartupBuildResult startups)
     {
         List<RedRow> rows = [];
         foreach (PeriodicThread p in _periodic.Take(8))
@@ -647,13 +665,22 @@ internal sealed partial class Analyzer
             rows.Add(new($"磁碟 I/O(裝置 #{_diskWorstDevice})", $"{_diskObservedCount / _dur:F1} IOPS", "?",
                 $"P50 {Stats.Ms(Stats.Percentile(_diskWorstLatSorted, 50))} / P95 {Stats.Ms(Stats.Percentile(_diskWorstLatSorted, 95))} / P99 {Stats.Ms(Stats.Percentile(_diskWorstLatSorted, 99))}",
                 Grade(Stats.Percentile(_diskWorstLatSorted, 95), 50, 200), ""));
+        if (startups.Summary.Starts > 0)
+        {
+            string duration = startups.Summary.MedianMs is { } p50 && startups.Summary.P95Ms is { } p95
+                ? $"P50 {Stats.Ms(p50)} / P95 {Stats.Ms(p95)}"
+                : "首幀延遲未量得";
+            rows.Add(new("應用啟動到首幀(DxgKrnl Present)", $"{startups.Summary.Starts / _dur:F1}/s ({startups.Summary.Starts} 次)",
+                $"{startups.Summary.NoFirstPresentCount} 次未觀測首幀(不直接判為失敗)", duration,
+                Status.Unknown, "僅適用於有畫面 Present 的應用；未觀測首幀可能是非 GUI 程式或追蹤未涵蓋，逾時門檻尚未校準"));
+        }
         if (_t.Wmi.Count > 0)
             rows.Add(new("WMI 查詢", $"{_t.Wmi.Count / _dur:F1}/s", "?", "?", _t.Wmi.Count / _dur > 20 ? Status.Warn : Status.Ok, "WMI-Activity 11(只有起點)"));
         AddDeviceRed(rows);
         return rows;
     }
 
-    private List<ProcessRow> BuildProcesses()
+    private List<ProcessRow> BuildProcesses(Dictionary<ProcessIdentity, ProfileProcessStats> profileStats)
     {
         Dictionary<ProcessIdentity, double> imposed = [];
         foreach (var ((victim, culprit), ticks) in _m.OccupantBlame.Concat(_m.LockBlame))
@@ -670,13 +697,266 @@ internal sealed partial class Analyzer
             double imp = imposed.GetValueOrDefault(g.Key);
             string role = imp > suffered * 1.5 && imp > 100 ? "加害者" : suffered > imp * 1.5 && suffered > 100 ? "受害者" : imp + suffered > 100 ? "兩者" : "";
             long processTime = g.Key.StartTicks == long.MinValue ? _m.Start : g.Key.StartTicks;
+            ProfileProcessStats? profile = profileStats.GetValueOrDefault(g.Key);
             rows.Add(new(_id.ProcessName(g.Key.Pid, processTime), g.Key.Pid,
-                cpu * 100, imp, suffered, runnable, paging, disk, lck, intr, thr, role));
+                cpu * 100, imp, suffered, runnable, paging, disk, lck, intr, thr, role,
+                Sum(TState.Running) / (_dur * 1000 * _m.Cores) * 100,
+                profile?.Samples ?? 0, profile?.EstimatedCpuPercent ?? double.NaN, profile?.GraphId));
         }
         return [.. rows.OrderByDescending(r => Math.Max(r.ImposedMs, r.SufferedMs) + r.CpuPercent * _dur * 10).Take(30)];
     }
 
-    private List<ProviderValidationRow> BuildProviderValidation()
+    private ProfileBuildResult BuildProfileReport()
+    {
+        List<ProfileEventInfo> profileEvents = [.. _t.Profiles
+            .Where(p => p.InstructionPointer is > 0)
+            .OrderBy(p => p.Timestamp)];
+        if (profileEvents.Count == 0)
+            return new(0, 0, 0, null, [], []);
+
+        Dictionary<(long Time, uint Tid), StackRec> stacks = _t.Stacks
+            .Where(s => s.Addresses.Length > 0)
+            .GroupBy(s => (s.EventTime, s.Tid))
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.Addresses.Length).First());
+        Dictionary<(long Time, byte Processor), StackRec> stacksByProcessor = _t.Stacks
+            .Where(s => s.Addresses.Length > 0)
+            .GroupBy(s => (s.EventTime, s.Processor))
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.Addresses.Length).First());
+        Dictionary<(uint Pid, ulong Base, ulong Size, string Path), ModuleInfo> modules = [];
+        Dictionary<string, string> normalizedImagePaths = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, bool> imageFileExists = new(StringComparer.OrdinalIgnoreCase);
+        List<DbgHelpAddressSymbolRequest> symbolRequests = [];
+        List<ProfileSamplePath> paths = [];
+        int matchedStackCount = 0;
+
+        foreach (ProfileEventInfo sample in profileEvents)
+        {
+            long time = sample.Timestamp.Ticks;
+            StackRec? matchedStack = null;
+            if (sample.ThreadId != uint.MaxValue && stacks.TryGetValue((time, sample.ThreadId), out StackRec exactStack))
+                matchedStack = exactStack;
+            else if (sample.ThreadId == uint.MaxValue &&
+                     stacksByProcessor.TryGetValue((time, sample.ProcessorNumber), out StackRec processorStack))
+                matchedStack = processorStack;
+
+            uint tid = sample.ThreadId != uint.MaxValue ? sample.ThreadId : matchedStack?.Tid ?? uint.MaxValue;
+            uint pid = sample.ProcessId != uint.MaxValue ? sample.ProcessId
+                : tid != uint.MaxValue ? _id.Pid(tid, time)
+                : matchedStack?.Pid ?? uint.MaxValue;
+            if (pid == uint.MaxValue && matchedStack is { } stackProcess && stackProcess.Pid != uint.MaxValue)
+                pid = stackProcess.Pid;
+            ProcessIdentity process = _id.Process(pid, time);
+            bool hasStack = matchedStack is { Addresses.Length: > 0 };
+            if (hasStack) matchedStackCount++;
+            List<ulong> addresses = hasStack ? [.. matchedStack!.Value.Addresses.Where(a => a != 0)] : [];
+            ulong instructionPointer = sample.InstructionPointer!.Value;
+            if (!addresses.Contains(instructionPointer)) addresses.Insert(0, instructionPointer);
+
+            List<ProfileFrameSource> frames = [];
+            foreach (ulong address in addresses.AsEnumerable().Reverse())
+            {
+                ImageRec? image = _mods.ResolveImage(address, pid);
+                if (image is not { } moduleImage)
+                {
+                    frames.Add(new($"0x{address:X}", null));
+                    continue;
+                }
+
+                string moduleName = Path.GetFileName(moduleImage.Name);
+                string fallback = $"{moduleName}+0x{address - moduleImage.Base:X}";
+                if (!normalizedImagePaths.TryGetValue(moduleImage.FullPath, out string? fullPath))
+                    normalizedImagePaths[moduleImage.FullPath] = fullPath = NormalizeImagePath(moduleImage.FullPath);
+                if (fullPath.Length == 0 || moduleImage.Size > uint.MaxValue)
+                {
+                    frames.Add(new(fallback, null));
+                    continue;
+                }
+                if (!imageFileExists.TryGetValue(fullPath, out bool imageExists))
+                    imageFileExists[fullPath] = imageExists = File.Exists(fullPath);
+                if (!imageExists)
+                {
+                    frames.Add(new(fallback, null));
+                    continue;
+                }
+
+                var moduleKey = (moduleImage.Pid, moduleImage.Base, moduleImage.Size, fullPath);
+                if (!modules.TryGetValue(moduleKey, out ModuleInfo? module))
+                {
+                    module = new ModuleInfo
+                    {
+                        ProcessId = moduleImage.Pid,
+                        LoadTime = new DateTime(moduleImage.Time),
+                        FileName = fullPath,
+                        ImageBase = moduleImage.Base,
+                        ImageSize = moduleImage.Size,
+                        ImageCheckSum = moduleImage.CheckSum,
+                        TimeDateStamp = moduleImage.TimeDateStamp,
+                    };
+                    modules.Add(moduleKey, module);
+                }
+
+                DbgHelpAddressSymbolRequest request = new(module, address);
+                symbolRequests.Add(request);
+                frames.Add(new(fallback, request));
+            }
+            paths.Add(new(process, _id.ProcessName(pid, time), pid, time, frames, hasStack));
+        }
+
+        Dictionary<(ModuleInfo Module, ulong Address), DbgHelpAddressSymbolResult> resolvedSymbols = [];
+        if (symbolRequests.Count > 0)
+        {
+            string[] symbolDirectories = [.. symbolRequests
+                .Select(r => Path.GetDirectoryName(r.Module.FileName))
+                .Where(path => !string.IsNullOrWhiteSpace(path))
+                .Select(path => path!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)];
+            string symbolPath = string.Join(Path.PathSeparator, symbolDirectories);
+            DbgHelpSymbolResolutionOptions options = DbgHelpSymbolResolutionOptions.CreateLocalOnly(
+                symbolPath, symbolDirectories);
+            foreach (DbgHelpAddressSymbolResult result in DbgHelpAddressSymbolResolver.Resolve(symbolRequests, options))
+                resolvedSymbols[(result.Module, result.Address)] = result;
+        }
+
+        int resolvedSymbolCount = resolvedSymbols.Values.Count(r => r.Status == HandlerSymbolResolutionStatus.Resolved);
+        Dictionary<ProcessIdentity, Dictionary<string, int>> processStacks = [];
+        Dictionary<ProcessIdentity, int> processSamples = [];
+        Dictionary<ProcessIdentity, int> processMatchedStacks = [];
+        Dictionary<string, int> machineStacks = [];
+        foreach (ProfileSamplePath path in paths)
+        {
+            string[] frames = [.. path.Frames.Select(frame =>
+            {
+                if (frame.SymbolRequest is not { } request ||
+                    !resolvedSymbols.TryGetValue((request.Module, request.Address), out DbgHelpAddressSymbolResult result) ||
+                    result.Status != HandlerSymbolResolutionStatus.Resolved ||
+                    string.IsNullOrWhiteSpace(result.SymbolName))
+                    return frame.FallbackName;
+                string symbol = $"{Path.GetFileName(request.Module.FileName)}!{result.SymbolName}";
+                return result.SymbolDisplacement is > 0 ? $"{symbol}+0x{result.SymbolDisplacement:X}" : symbol;
+            })];
+            string folded = string.Join(';', frames.Select(SanitizeFoldedFrame));
+            if (folded.Length == 0) folded = "(unknown)";
+            if (!processStacks.TryGetValue(path.Process, out Dictionary<string, int>? stackCounts))
+                processStacks[path.Process] = stackCounts = [];
+            stackCounts[folded] = stackCounts.GetValueOrDefault(folded) + 1;
+            processSamples[path.Process] = processSamples.GetValueOrDefault(path.Process) + 1;
+            if (path.HasStack) processMatchedStacks[path.Process] = processMatchedStacks.GetValueOrDefault(path.Process) + 1;
+
+            string processFrame = SanitizeFoldedFrame($"{path.ProcessName} ({path.Pid})");
+            string machineFolded = $"{processFrame};{folded}";
+            machineStacks[machineFolded] = machineStacks.GetValueOrDefault(machineFolded) + 1;
+        }
+
+        const int maxGraphs = 15;
+        const int maxFoldedStacks = 400;
+        List<ProfileFlamegraph> processGraphs = [];
+        Dictionary<ProcessIdentity, ProfileProcessStats> processStats = [];
+        foreach (var (process, count) in processSamples.OrderByDescending(p => p.Value).ThenBy(p => p.Key.Pid))
+        {
+            long processTime = process.StartTicks == long.MinValue ? _m.Start : process.StartTicks;
+            string name = _id.ProcessName(process.Pid, processTime);
+            double cpuPercent = count / (_dur * _m.Cores * 1000.0) * 100;
+            string? graphId = null;
+            if (processGraphs.Count < maxGraphs)
+            {
+                graphId = $"profile-p{process.Pid}-{process.StartTicks}";
+                processGraphs.Add(new(graphId, name, process.Pid, count, 100.0 * count / paths.Count, cpuPercent,
+                    processMatchedStacks.GetValueOrDefault(process), LimitFoldedStacks(processStacks[process], maxFoldedStacks)));
+            }
+            processStats[process] = new(count, cpuPercent, graphId);
+        }
+
+        ProfileFlamegraph machine = new("profile-machine", "全機", uint.MaxValue, paths.Count, 100,
+            paths.Count / (_dur * _m.Cores * 1000.0) * 100, matchedStackCount,
+            LimitFoldedStacks(machineStacks, maxFoldedStacks));
+        return new(paths.Count, matchedStackCount, resolvedSymbolCount, machine, processGraphs, processStats);
+    }
+
+    private static List<FoldedProfileStack> LimitFoldedStacks(Dictionary<string, int> stacks, int limit)
+    {
+        var top = stacks.OrderByDescending(s => s.Value).ThenBy(s => s.Key, StringComparer.Ordinal).Take(limit).ToList();
+        int other = stacks.Values.Sum() - top.Sum(s => s.Value);
+        List<FoldedProfileStack> result = [.. top.Select(s => new FoldedProfileStack(s.Key, s.Value))];
+        if (other > 0) result.Add(new("(other stacks)", other));
+        return result;
+    }
+
+    private static string SanitizeFoldedFrame(string frame) =>
+        frame.Replace(';', '_').Replace('\r', ' ').Replace('\n', ' ');
+
+    private static string NormalizeImagePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return "";
+        string normalized = Environment.ExpandEnvironmentVariables(path);
+        if (normalized.StartsWith(@"\??\", StringComparison.Ordinal)) normalized = normalized[4..];
+        const string systemRoot = @"\SystemRoot\";
+        if (normalized.StartsWith(systemRoot, StringComparison.OrdinalIgnoreCase))
+            normalized = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), normalized[systemRoot.Length..]);
+        else if (normalized.StartsWith(@"\Device\", StringComparison.OrdinalIgnoreCase))
+            normalized = DevicePath.ToDosPath(normalized) ?? normalized;
+        return normalized;
+    }
+
+    private static class DevicePath
+    {
+        [System.Runtime.InteropServices.DllImport(
+            "kernel32.dll",
+            EntryPoint = "QueryDosDeviceW",
+            CharSet = System.Runtime.InteropServices.CharSet.Unicode,
+            SetLastError = true)]
+        private static extern uint QueryDosDevice(string deviceName, [System.Runtime.InteropServices.Out] char[] targetPath, uint max);
+
+        public static string? ToDosPath(string path)
+        {
+            foreach (string drive in Environment.GetLogicalDrives())
+            {
+                char[] targetPath = new char[32768];
+                if (QueryDosDevice(drive[..2], targetPath, (uint)targetPath.Length) == 0)
+                    continue;
+                int terminator = Array.IndexOf(targetPath, '\0');
+                string device = new(targetPath, 0, terminator < 0 ? targetPath.Length : terminator);
+                if (path.Equals(device, StringComparison.OrdinalIgnoreCase))
+                    return drive;
+                if (path.StartsWith(device + @"\", StringComparison.OrdinalIgnoreCase))
+                    return drive[..2] + path[device.Length..];
+            }
+            return null;
+        }
+    }
+
+    private ApplicationStartupBuildResult BuildApplicationStartups()
+    {
+        List<ApplicationStartupRow> rows = [];
+        foreach (ProcRec start in _t.Processes.Where(p => p.Start && !p.Rundown && p.Time >= _m.Start && p.Time < _m.End)
+                     .OrderBy(p => p.Time))
+        {
+            ProcessIdentity process = _id.Process(start.Pid, start.Time);
+            long? firstPresent = _t.Presents
+                .Where(p => p.Pid == start.Pid && p.Time >= start.Time && _id.Process(p.Pid, p.Time) == process)
+                .Select(p => (long?)p.Time)
+                .Min();
+            long[] imageTimes = [.. _t.Images
+                .Where(i => i.Pid == start.Pid && !i.Rundown && !i.Unload && i.Time >= start.Time &&
+                            _id.Process(i.Pid, i.Time) == process && (firstPresent is null || i.Time <= firstPresent))
+                .Select(i => i.Time)
+                .Order()];
+            long? firstImage = imageTimes.Length > 0 ? imageTimes[0] : null;
+            long? lastImage = imageTimes.Length > 0 ? imageTimes[^1] : null;
+            rows.Add(new(start.Name, start.Pid, (start.Time - _m.Start) / (double)TimeSpan.TicksPerSecond,
+                firstImage is { } first ? Stats.TicksToMs(first - start.Time) : null,
+                firstImage is { } firstLoad && lastImage is { } lastLoad ? Stats.TicksToMs(lastLoad - firstLoad) : null,
+                firstPresent is { } present && lastImage is { } finalImage ? Stats.TicksToMs(present - finalImage) : null,
+                firstPresent is { } frame ? Stats.TicksToMs(frame - start.Time) : null,
+                firstPresent.HasValue));
+        }
+
+        double[] durations = [.. rows.Where(r => r.StartupMs.HasValue).Select(r => r.StartupMs!.Value).Order()];
+        return new(new(rows.Count, durations.Length, rows.Count - durations.Length,
+            durations.Length > 0 ? Stats.Percentile(durations, 50) : null,
+            durations.Length > 0 ? Stats.Percentile(durations, 95) : null), rows);
+    }
+
+    private List<ProviderValidationRow> BuildProviderValidation(ProfileBuildResult profiles)
     {
             List<ProviderValidationRow> rows = [];
 
@@ -722,8 +1002,9 @@ internal sealed partial class Analyzer
             HashSet<(long, uint)> readyThreads = _t.Readies.Select(r => (r.Time, r.Tid)).ToHashSet();
             Add("Kernel Profile/Stack", _t.ProfileMonitoringEnabled || _t.StackMonitoringEnabled, _t.Profiles.Count + _t.Stacks.Count,
                 _t.Profiles.Count(p => p.InstructionPointer is > 0) + _t.Stacks.Count(s => s.Addresses.Length > 0),
-                    $"Profile {_t.Profiles.Count}; Stack {_t.Stacks.Count}; exact stack keys: switch-out {_t.Stacks.Count(s => switchOuts.Contains((s.EventTime, s.Tid)))}, " +
-                $"switch-in {_t.Stacks.Count(s => switchIns.Contains((s.EventTime, s.Tid)))}, ReadyThread {_t.Stacks.Count(s => readyThreads.Contains((s.EventTime, s.Tid)))}");
+                    $"Profile {_t.Profiles.Count}; Profile stack match {profiles.MatchedStackCount}/{profiles.SampleCount}; " +
+                    $"resolved symbols {profiles.ResolvedSymbolCount}; Stack {_t.Stacks.Count}; exact stack keys: switch-out {_t.Stacks.Count(s => switchOuts.Contains((s.EventTime, s.Tid)))}, " +
+                    $"switch-in {_t.Stacks.Count(s => switchIns.Contains((s.EventTime, s.Tid)))}, ReadyThread {_t.Stacks.Count(s => readyThreads.Contains((s.EventTime, s.Tid)))}");
             Add("DxgKrnl GPU", _t.GpuMonitoringEnabled,
                 (_t.Gpu?.DmaPackets.Count ?? 0) + (_t.Gpu?.EngineExecutions.Count ?? 0) + _t.DeviceEvents.Count(e => e.Source == DeviceSource.Gpu),
                 (_t.Gpu?.DmaPackets.Count ?? 0) + (_t.Gpu?.EngineExecutions.Count ?? 0) + _t.DeviceEvents.Count(e => e.Source == DeviceSource.Gpu && e.Fields.Count > 0),
@@ -855,7 +1136,7 @@ internal sealed partial class Analyzer
             .Select(g => new CStateExitRow(g.Key, g.Count(), 100.0 * g.Count() / total))];
     }
 
-    private List<Marker> BuildMarkers(List<Finding> findings)
+    private List<Marker> BuildMarkers(List<Finding> findings, List<ApplicationStartupRow> startups)
     {
         List<Marker> markers = [];
         double Sec(long t) => (t - _m.Start) / (double)TimeSpan.TicksPerSecond;
@@ -867,6 +1148,8 @@ internal sealed partial class Analyzer
                 markers.Add(new(Sec(h.Start), "畫面卡頓", $"{f.Label}:{h.Ms:F0} ms"));
         foreach (ProcRec p in _t.Processes.Where(p => p.Start && !p.Rundown && p.Time >= _m.Start && p.Time <= _m.End))
             markers.Add(new(Sec(p.Time), "程式啟動", p.Name));
+        foreach (ApplicationStartupRow startup in startups.Where(s => s.StartupMs.HasValue))
+            markers.Add(new(startup.StartSec + startup.StartupMs!.Value / 1000, "首幀 Present", $"{startup.Name} ({startup.Pid})"));
         foreach (PowerRec p in _t.Power.Where(p => p.Kind == SystemPowerEventKind.PowerSourceChange))
             markers.Add(new(Sec(p.Time), "AC/DC 供電", p.Text));
         foreach (PowerRec p in ThermalEvents()) markers.Add(new(Sec(p.Time), "散熱/降頻", p.Text));
@@ -1014,7 +1297,8 @@ internal sealed partial class Analyzer
         return null;
     }
 
-    private List<Gap> BuildGaps(int offCpuMatchedStackCount)
+    private List<Gap> BuildGaps(int offCpuMatchedStackCount, ProfileBuildResult profiles,
+        ApplicationStartupBuildResult startups)
     {
         List<Gap> gaps = [];
         if (_t.Switches.Count == 0) gaps.Add(new("CPU/TSA", "CSwitch", "EVENT_TRACE_FLAG_CSWITCH"));
@@ -1045,6 +1329,22 @@ internal sealed partial class Analyzer
         if (!_t.PnPMonitoringEnabled && !Dev(DeviceSource.PnP).Any()) gaps.Add(new("PnP 裝置事件", "Kernel-PnP", "WithPnPMonitoring()"));
         if (!_t.WlanMonitoringEnabled && !Dev(DeviceSource.Wlan).Any()) gaps.Add(new("Wi-Fi 連線事件", "WLAN-AutoConfig", "WithWlanMonitoring()"));
         if (!_t.AudioMonitoringEnabled && !Dev(DeviceSource.Audio).Any()) gaps.Add(new("音訊引擎 Pump/glitch", "Microsoft-Windows-Audio", "WithAudioGlitchMonitoring()(需有播放音訊)"));
+        if (profiles.SampleCount == 0)
+            gaps.Add(new("On-CPU 火焰圖", "PerfInfo SampledProfile 與 Profile StackWalk", "--profile"));
+        else if (profiles.MatchedStackCount == 0)
+            gaps.Add(new("On-CPU 火焰圖", "Profile 樣本沒有精確匹配的呼叫堆疊;僅能顯示指令位址", "WithKernelStackTracing(Profile)"));
+        else if (profiles.ResolvedSymbolCount == 0)
+            gaps.Add(new("On-CPU 火焰圖符號", "本機映像/PDB 沒有解析出函式名稱;圖表使用模組+位移", "將與 ETL 相符的映像及 PDB 放在本機符號路徑"));
+        if (_t.Presents.Count == 0)
+            gaps.Add(new("應用啟動到首幀", "DxgKrnl Present 事件", "WithGpuMonitoring();首幀只適用於圖形應用"));
+        else if (startups.Summary.Starts == 0)
+            gaps.Add(new("應用啟動到首幀", "追蹤期間沒有 ProcessStart 事件", "在擷取期間啟動目標應用"));
+        else if (startups.Summary.FirstPresentCount == 0)
+            gaps.Add(new("應用啟動到首幀", $"{startups.Summary.Starts} 次啟動均沒有可配對的首幀 Present;不等同啟動失敗",
+                "確認目標是圖形應用且 GPU Present 擷取涵蓋啟動"));
+        else if (startups.Summary.NoFirstPresentCount > 0)
+            gaps.Add(new("應用啟動到首幀", $"{startups.Summary.NoFirstPresentCount} 次啟動沒有可配對的首幀 Present;可能是非 GUI 程式或資料被截斷",
+                "只對有畫面 Present 的目標判定啟動完成"));
         gaps.Add(new("Memory/Disk full PSI", "全執行緒同時停頓定義", "尚未實作;目前只提供 some 與 stall 總秒數"));
         gaps.Add(new("網路 loopback 分離", "TcpIp 位址資訊", "尚未實作位址分層,loopback 不應納入對外 Mbps"));
         string offCpuGap = _t.Stacks.Count == 0 ? "沒有 StackWalk 樣本"

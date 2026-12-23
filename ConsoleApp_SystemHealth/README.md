@@ -9,6 +9,8 @@
 dotnet run --project ConsoleApp_SystemHealth -- --seconds 60
 # 同時收集 CSwitch/ReadyThread 呼叫堆疊(增加 ETL 大小與分析時間)
 dotnet run --project ConsoleApp_SystemHealth -- --seconds 60 --stacks
+# 以約 1 ms 間隔採樣 CPU 指令與呼叫堆疊,產生 On-CPU 火焰圖
+dotnet run --project ConsoleApp_SystemHealth -- --seconds 30 --profile
 # 分析既有 ETL(不需系統管理員)
 dotnet run --project ConsoleApp_SystemHealth -- --analyze trace.etl --output out
 # 自我測試(合成事件,不需 ETL)
@@ -24,6 +26,8 @@ dotnet run --project ConsoleApp_SystemHealth -- --seconds 60 --focus cpu,memory,
 
 CPU 焦點也收集電源/散熱事件；Kernel-Power AC/DC 來源變更會形成分段與時間標記，頻率與 ACPI 熱區樣本按來源分段彙總。Processor-Power idle exit 會列出 CSwitch `PreviousCState` 原始值分布，並收集 ParkCore/UnparkCore、SoftParkStateChange 與 idle rundown 事件；原始狀態分布不是 C-state residency，亦未映射為 C1/C2。AC/DC 狀態未觀察到時顯示未知；ACPI 熱區溫度不保證代表 CPU 封裝溫度。C-state 停留時間與按深 C-state 分組的喚醒延遲仍未實作。
 
+`--profile` 會額外啟用約 1 ms 的 On-CPU 指令採樣與 Profile StackWalk，請用短時間、針對性的擷取以控制 ETL 大小與分析成本。報告提供全機及高採樣行程的自包含 SVG 火焰圖；可解析時使用本機映像/PDB 符號，否則顯示模組與位移，不連線外部符號伺服器。應用啟動量測以 ProcessStart 到 DxgKrnl 首個 Present 作圖形應用首幀代理；Present 不保證畫面已實際顯示，沒有 Present 也不代表啟動失敗。
+
 ## 報告內容
 
 | 區塊 | 說明 |
@@ -32,8 +36,9 @@ CPU 焦點也收集電源/散熱事件；Kernel-Power AC/DC 來源變更會形�
 | 問題清單 | 每項以「症狀 × 資源 × 機制」描述，附信心等級、證據、加害者／受害者、時間窗與建議 |
 | 時間軸熱圖 | 各資源壓力的時間分佈，疊加 RED 症狀與程式啟動標記 |
 | USE 表 | 各資源的 Utilization／Saturation／Errors；量不到的標 `?` |
-| RED 表 | 自動辨識的使用者可感受路徑（即時週期執行緒、畫面 Present、執行緒喚醒、磁碟 I/O） |
-| 行程 | 加害者（造成他人等待）與受害者（受到延誤）排名 |
+| RED 表 | 自動辨識的使用者可感受路徑（即時週期執行緒、畫面 Present、執行緒喚醒、磁碟 I/O、應用啟動到首個 Present） |
+| 行程 | 加害者（造成他人等待）與受害者（受到延誤）排名，含 Running 占比與 Profile 樣本 |
+| On-CPU 火焰圖 | 使用 `--profile` 時提供全機與高採樣行程的內嵌 SVG；JSON 保留 folded stacks |
 | 驅動程式 | DPC/ISR 依模組彙總 |
 | 已排除／未涵蓋 | 檢查過且正常的項目；因缺少事件而無法判斷的項目及開啟方式 |
 | Provider 驗證 | 每種事件來源的啟用狀態、事件數、解碼 payload 樣本數；零事件只代表該段時間未觀察到,不等於 provider 故障 |

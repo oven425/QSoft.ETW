@@ -30,6 +30,8 @@ internal static class SelfTests
             ("AC/DC 分段與無症狀散熱事件", PowerSourceSegmentsAndThermalCorrelation),
             ("C-state idle-exit 分布與 Core Parking provider", ProcessorIdleAndParking),
             ("Off-CPU Waiting 堆疊模組分類與 Unknown 兜底", OffCpuWaitingStackClassification),
+            ("On-CPU Profile folded stack 聚合與 TID/PID 關聯", ProfileFlamegraphAggregation),
+            ("應用啟動到首個 Present 的分段與未知結果", ApplicationStartupPresent),
             ("同一因果鏈只扣最高嚴重度", CausalChainPenalty),
             ("TCP 重傳代理分母不誇大", TcpProxyDenominator),
             ("高 hard fault 無停頓不報記憶體問題", MemoryHardFaultOnly),
@@ -53,7 +55,8 @@ internal static class SelfTests
         List<InterruptRec>? interrupts = null, List<ProcRec>? processes = null, List<ThreadRec>? threads = null,
         List<ImageRec>? images = null, List<DiskRec>? disk = null, List<HardFaultRec>? faults = null,
         bool captureSelectionKnown = true, bool pnpMonitoringEnabled = false, List<StackRec>? stacks = null,
-        List<FreqRec>? frequencies = null, List<PowerRec>? power = null, bool powerMonitoringEnabled = false) => new()
+        List<FreqRec>? frequencies = null, List<PowerRec>? power = null, bool powerMonitoringEnabled = false,
+        List<ProfileEventInfo>? profiles = null, List<PresentRec>? presents = null) => new()
     {
         Metadata = new EtlReadResult(),
         Start = T0, End = Ms(lengthMs), Cores = 2,
@@ -64,6 +67,8 @@ internal static class SelfTests
         Disk = [.. (disk ?? [])],
         HardFaults = [.. (faults ?? [])],
         Stacks = stacks ?? [],
+        Profiles = profiles ?? [],
+        Presents = presents ?? [],
         Frequency = frequencies ?? [],
         Power = power ?? [],
         PowerMonitoringEnabled = powerMonitoringEnabled,
@@ -324,13 +329,13 @@ internal static class SelfTests
             {
                 ulong address = baseAddress + (ulong)i * 0x1000 + 0x10;
                 images.Add(new(T0, 0, address - 0x10, 0x100, $@"C:\Windows\System32\drivers\{module}", false));
-                stacks.Add(new(Ms(wakeTime + 1), 10, 100, [address]));
+                stacks.Add(new(Ms(wakeTime + 1), 0, 10, 100, [address]));
             }
             if (i == 0)
             {
                 ulong switchOutAddress = baseAddress + 0x8000;
                 images.Add(new(T0, 0, switchOutAddress - 0x10, 0x100, @"C:\Windows\System32\drivers\ntfs.sys", false));
-                stacks.Add(new(Ms(waitStart), 10, 100, [switchOutAddress]));
+                stacks.Add(new(Ms(waitStart), 0, 10, 100, [switchOutAddress]));
             }
             currentMs = wakeTime + 2;
         }
@@ -347,6 +352,65 @@ internal static class SelfTests
         if (Row("未知").WaitCount != 2 || Row("未知").MatchedStackCount != 1 ||
             Math.Abs(report.OffCpuWaits.Sum(r => r.PercentOfWaitingMs) - 100) > 0.01)
             throw new Exception("unrecognized and missing stacks must remain Unknown without losing waiting time");
+    }
+
+    private static void ProfileFlamegraphAggregation()
+    {
+        ProfileEventInfo Sample(double ms) => new()
+        {
+            Timestamp = new DateTime(Ms(ms)), ProcessorNumber = 0, ProcessId = uint.MaxValue,
+            ThreadId = ms <= 20 ? uint.MaxValue : 200,
+            EventId = 46, Version = 2, Opcode = 46, InstructionPointer = 0x1010,
+        };
+        List<ProfileEventInfo> profiles = [Sample(10), Sample(20), Sample(30)];
+        List<StackRec> stacks = [new(Ms(10), 0, 20, 200, [0x1010, 0x1020]),
+            new(Ms(20), 0, 20, 200, [0x1010, 0x1020])];
+        List<ImageRec> images = [new ImageRec(T0, 20, 0x1000, 0x1000, "profileprobe.exe", false)];
+        List<SwitchRec> switches = [new(Ms(0), 0, 0, 200, 0, 0, 8, 0), new(Ms(100), 0, 200, 0, 5, 0, 8, 8)];
+        HealthReport report = new Analyzer(Trace(100, switches, processes: [Pr(20, "profileprobe.exe")],
+            threads: [Th(200, 20)], images: images, stacks: stacks, profiles: profiles)).Run("profile.etl");
+        ProfileFlamegraph graph = report.ProfileProcesses.Single();
+        if (report.ProfileSampleCount != 3 || report.ProfileMatchedStackCount != 2 || graph.Samples != 3)
+            throw new Exception("Profile events should retain unmatched samples and count exact stack matches");
+        if (!graph.FoldedStacks.Any(s => s.Stack == "profileprobe.exe+0x20;profileprobe.exe+0x10" && s.Samples == 2))
+            throw new Exception("folded stacks must aggregate repeated samples in outer-to-inner order");
+        if (report.Processes.Single(p => p.Pid == 20).ProfileSamples != 3 ||
+            report.MachineProfile?.Samples != 3)
+            throw new Exception("profile samples should be associated to the process via TID and included in machine/process graphs");
+        string html = HtmlReport.Build(report);
+        if (!html.Contains("<svg role=\"img\" aria-label=\"profileprobe.exe On-CPU 火焰圖\"", StringComparison.Ordinal) ||
+            !html.Contains("id=\"profile-machine\"", StringComparison.Ordinal) ||
+            html.Contains("<script", StringComparison.OrdinalIgnoreCase))
+            throw new Exception("flamegraphs should render as self-contained inline SVG without scripts");
+    }
+
+    private static void ApplicationStartupPresent()
+    {
+        List<SwitchRec> switches = [new(Ms(10), 0, 0, 200, 0, 0, 8, 0), new(Ms(200), 0, 200, 0, 5, 0, 8, 8)];
+        List<ProcRec> processes =
+        [
+            new(Ms(10), 20, 0, "app.exe", "", true, false),
+            new(Ms(40), 30, 0, "background.exe", "", true, false),
+        ];
+        List<ImageRec> images =
+        [
+            new(Ms(12), 20, 0x1000, 0x100, "app.exe", false),
+            new(Ms(30), 20, 0x2000, 0x100, "appui.dll", false),
+        ];
+        HealthReport report = new Analyzer(Trace(200, switches, processes: processes,
+            threads: [new(Ms(10), 200, 20, true, false)], images: images,
+            presents: [new(Ms(80), 20, 200)])).Run("startup.etl");
+        ApplicationStartupRow measured = report.ApplicationStarts.Single(s => s.Pid == 20);
+        ApplicationStartupRow unobserved = report.ApplicationStarts.Single(s => s.Pid == 30);
+        if (measured.StartupMs != 70 || measured.CreationToFirstImageMs != 2 ||
+            measured.ImageLoadWindowMs != 18 || measured.LastImageToFirstPresentMs != 50)
+            throw new Exception("startup phases should use process start, image-load window, and first Present timestamps");
+        if (!measured.FirstPresentObserved || unobserved.FirstPresentObserved ||
+            report.ApplicationStartup.FirstPresentCount != 1 || report.ApplicationStartup.NoFirstPresentCount != 1)
+            throw new Exception("no observed Present must be reported as unmeasured, not a launch failure");
+        if (!report.Red.Any(r => r.Path.StartsWith("應用啟動到首幀", StringComparison.Ordinal)) ||
+            !report.Markers.Any(m => m.Kind == "首幀 Present"))
+            throw new Exception("startup duration should appear in RED and the trace timeline");
     }
 
     private static void CausalChainPenalty()
