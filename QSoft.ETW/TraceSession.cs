@@ -884,6 +884,10 @@ namespace QSoft.ETW
         public static readonly Guid PowerMeterPollingProviderGuid = new("306c4e0b-e148-543d-315b-c618eb93157c");
         public static readonly Guid SystemMemoryProviderGuid = new("82958ca9-b6cd-47f8-a3a8-03ae85a4bc24");
         public static readonly Guid DxgKrnlProviderGuid = new("802ec45a-1e99-4b83-9920-87c98277ba9d");
+        /// <summary>Microsoft-Windows-Dwm-Core:composition and frame pacing events.</summary>
+        public static readonly Guid DwmCoreProviderGuid = new("9e9bba3c-2e38-40cb-99f4-9e8281425164");
+        /// <summary>DWM Core:Composition, DetailedFrameInformation, FrameDrawInconsistencyInformation and DwmFrameRate.</summary>
+        public const ulong DwmCoreDisplayMonitoringKeywords = 0x000000000000000F;
         /// <summary>Microsoft-Windows-Kernel-Processor-Power(PPM:交付頻率 111、韌體限頻 7/8/37/38、效能狀態降級 136)。</summary>
         public static readonly Guid KernelProcessorPowerProviderGuid = new("0f67e49f-fe51-4e9f-b490-6f2948cc6027");
         /// <summary>Microsoft-Windows-UserModePowerService(UMPO:電源計畫 12、電源模式 overlay 51、重新套用設定 22)。</summary>
@@ -1276,6 +1280,10 @@ namespace QSoft.ETW
                 captureStateOnEnable: true, captureStateOnStop: true);
         }
 
+        /// <summary>Captures DWM frame timing, frame inconsistency and output-target composition events.</summary>
+        public TraceSessionBuilder WithDisplayFrameMonitoring() =>
+            WithProvider(DwmCoreProviderGuid, TraceLevelVerbose, DwmCoreDisplayMonitoringKeywords);
+
         /// <summary>Kernel-Power 預設在擷取端排除的事件:557(核心內部要求計時器解析度,實測約 7,000 筆/秒)。</summary>
         public static readonly IReadOnlyList<ushort> KernelPowerAlwaysExcludedEventIds = [557];
         /// <summary>Kernel-Power 95(每次全系統計時器解析度切換,實測約 65 筆/秒);預設排除。</summary>
@@ -1298,7 +1306,7 @@ namespace QSoft.ETW
 
         /// <summary>
         /// 啟用 Microsoft-Windows-Kernel-Processor-Power(<see cref="KernelProcessorPowerCapKeywords"/>,level 4):
-        /// 韌體限頻(7/8/37/38)與效能狀態降級(136)。
+        /// 韌體限頻(7/8/37/38)與效能狀態降級(136)；選用 idle/parking 時於開始與停止各要求一次 CaptureState。
         /// </summary>
         /// <param name="includeDeliveredFrequency">同時啟用 111 DeliveredPerfChange(每核實際頻率,每核約 30 ms 一筆)。</param>
         /// <remarks>建立在 <c>WithProvider</c> 之上,同一 GUID 後呼叫者覆蓋先前設定。</remarks>
@@ -1307,7 +1315,8 @@ namespace QSoft.ETW
                 KernelProcessorPowerCapKeywords |
                 (includeDeliveredFrequency ? KernelProcessorPowerPerfDiagKeyword : 0) |
                 (includeIdleAndParking ? KernelProcessorPowerIdleParkingKeywords : 0),
-                captureStateOnEnable: includeIdleAndParking);
+                captureStateOnEnable: includeIdleAndParking,
+                captureStateOnStop: includeIdleAndParking);
 
         /// <summary>
         /// 啟用 Microsoft-Windows-UserModePowerService(UMPO,<see cref="UserModePowerServicePolicyKeywords"/>,level 4):
@@ -1333,7 +1342,7 @@ namespace QSoft.ETW
         /// </summary>
         /// <param name="includeProcessorDeliveredFrequency">同時啟用 Kernel-Processor-Power 111(每核實際頻率,量較大)。</param>
         /// <param name="includeTimerResolutionChanges">保留 Kernel-Power 95(約 65 筆/秒);557 一律排除。</param>
-        /// <param name="includeProcessorIdleAndParking">同時啟用 Processor-Power idle rundown 與 Core Park/Unpark 事件。</param>
+        /// <param name="includeProcessorIdleAndParking">同時啟用 Processor-Power idle rundown 與 Core Park/Unpark 事件；event 19 會於擷取開始/停止各要求 accounting snapshot。</param>
         public TraceSessionBuilder WithSystemPowerMonitoring(bool includeProcessorDeliveredFrequency = false, bool includeTimerResolutionChanges = false,
             bool includeProcessorIdleAndParking = false)
             => WithKernelPowerMonitoring(includeTimerResolutionChanges)

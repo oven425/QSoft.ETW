@@ -5,16 +5,18 @@ namespace ConsoleApp_SystemHealth;
 /// <summary>Brendan Gregg TSA(Thread State Analysis)狀態;前兩項為 On-CPU,其餘為 Off-CPU。</summary>
 internal enum TState
 {
-    Running, Interrupted, Runnable, Preempted, Paging, DiskIO, Lock, Ipc, Sleep, Throttled, Suspended, Waiting,
+    Running, Interrupted, Runnable, Preempted, Paging, DiskIO, Lock, Ipc, Sleep, Throttled, Suspended, Waiting, QueueWait,
 }
 
 internal readonly record struct ProcessIdentity(uint Pid, long StartTicks);
 internal readonly record struct ThreadIdentity(uint Pid, uint Tid, long StartTicks, long ProcessStartTicks);
 internal readonly record struct RunSlice(long Start, long End, byte Core, uint Tid, ThreadIdentity Identity);
-/// <summary>可執行但未取得 CPU 的區間(排程延遲)。Occupant 為取得 CPU 前最後讓出核心的執行緒。</summary>
-internal readonly record struct RunnableSpan(long Start, long End, uint Tid, byte Core, uint OccupantTid, bool AfterWake, ThreadIdentity Identity);
+/// <summary>可執行但未取得 CPU 的區間(排程延遲)。Occupant 為取得 CPU 前最後讓出核心的執行緒;Truncated 表示 trace 結束時仍在等 CPU,長度只是下限。</summary>
+internal readonly record struct RunnableSpan(long Start, long End, uint Tid, byte Core, uint OccupantTid, bool AfterWake,
+    ThreadIdentity Identity, byte? PreviousCState = null, bool Truncated = false);
 internal readonly record struct WaitSpan(long Start, long End, uint Tid, TState State, uint WakerTid, bool FromDpc, ThreadIdentity Identity);
 internal readonly record struct OffCpuWaitSpan(long Start, long End, long WaitingTicks, uint Tid, ThreadIdentity Identity);
+internal readonly record struct KernelQueueWaitSpan(long Start, long End, uint Tid, ThreadIdentity Identity);
 
 internal sealed class ThreadStats
 {
@@ -50,6 +52,10 @@ internal sealed class SchedModel
     public required int Bins { get; init; }
     public required int Cores { get; init; }
     public required bool HasReady { get; init; }
+    /// <summary>CSwitch OldTid 與該核心上一筆 NewTid 不一致的次數(事件遺失或亂序);斷點前後的執行時間不歸給任何執行緒。</summary>
+    public int SwitchResyncs { get; init; }
+    /// <summary>各核心首個 CSwitch 前的時間總和;無法得知誰在執行,不計入執行緒或 CPU busy。</summary>
+    public long UnobservedLeadInTicks { get; init; }
     public required Dictionary<uint, ThreadStats> Threads { get; init; }
     public required Dictionary<uint, List<ThreadStats>> ThreadsByTid { get; init; }
     public required Dictionary<ThreadIdentity, ThreadStats> ThreadInstances { get; init; }
@@ -57,6 +63,7 @@ internal sealed class SchedModel
     public required List<RunnableSpan> Runnable { get; init; }
     public required List<WaitSpan> ResourceWaits { get; init; }
     public required List<OffCpuWaitSpan> OffCpuWaits { get; init; }
+    public required List<KernelQueueWaitSpan> KernelQueueWaits { get; init; }
     /// <summary>(受害行程, 佔用行程) → 排程延遲 ticks;佔用 PID=0 表示核心閒置仍延遲(C-state/parking/親和性)。</summary>
     public required Dictionary<(ProcessIdentity Victim, ProcessIdentity Culprit), long> OccupantBlame { get; init; }
     /// <summary>(受害行程, 喚醒者行程) → 鎖等待 ticks;喚醒者即釋放鎖者。</summary>
@@ -101,6 +108,7 @@ internal sealed class SchedModel
         public long ReadyAt = -1;
     }
 
+    // [分類] TSA-State / TSA-Blame | 資料: CSwitch、ReadyThread、同執行緒磁碟 I/O 與 hard-fault 區間 | 分母: 每個執行緒在 trace 內的時間 ticks | 判讀: ReadyThread 拆 Runnable,佔用者/喚醒者只提供時間窗歸因
     public static SchedModel Build(TraceData trace, Identity id)
     {
         long start = trace.Start, end = trace.End;
@@ -113,13 +121,16 @@ internal sealed class SchedModel
         List<RunnableSpan> runnable = new(trace.Switches.Count);
         List<WaitSpan> waits = [];
         List<OffCpuWaitSpan> offCpuWaits = [];
+        List<KernelQueueWaitSpan> kernelQueueWaits = [];
         Dictionary<(ProcessIdentity, ProcessIdentity), long> occupant = [], lockBlame = [], dependency = [];
-        var diskByThread = IntervalsByThread(trace.Disk.Where(d => d.IssuingTid != 0 && d.IsSynchronous).Select(d => (d.IssuingTid, d.Start, d.End)));
+        var diskByThread = IntervalsByThread(trace.Disk.Where(d => d.IssuingTid != 0).Select(d => (d.IssuingTid, d.Start, d.End)));
         var faultByThread = IntervalsByThread(trace.HardFaults.Select(f => (f.Tid, f.Start, f.End)));
         uint[] coreTid = new uint[cores];
         long[] coreSince = new long[cores];
         bool[] coreSeen = new bool[cores];
         Array.Fill(coreSince, start);
+        int resyncs = 0;
+        long leadIn = 0;
 
         int si = 0, ri = 0;
         var sw = trace.Switches;
@@ -150,10 +161,21 @@ internal sealed class SchedModel
             SwitchRec s = sw[si++];
             if (s.Time < start || s.Time > end || s.Core >= cores) continue;
             byte core = s.Core;
-            // 舊執行緒離開 CPU
-            if (!coreSeen[core]) { coreSeen[core] = true; coreTid[core] = s.OldTid; coreSince[core] = start; }
+            // 舊執行緒離開 CPU。首個 CSwitch 前無法得知它從何時開始執行,不假設自 trace 起點就在跑。
+            if (!coreSeen[core])
+            {
+                coreSeen[core] = true; coreTid[core] = s.OldTid; coreSince[core] = s.Time;
+                leadIn += s.Time - start;
+            }
+            else if (coreTid[core] != s.OldTid)
+            {
+                // 事件遺失:上一筆 NewTid 的離開點不明,放棄該段執行並讓它回到未知狀態,等下一筆事件重新同步。
+                resyncs++;
+                if (coreTid[core] != 0 && Get(coreTid[core], coreSince[core]) is { Mode: ModeRunning } lost) lost.Mode = ModeUnknown;
+                coreSince[core] = s.Time;
+            }
             uint oldTid = s.OldTid;
-            long runStart = coreTid[core] == oldTid ? coreSince[core] : s.Time;
+            long runStart = coreSince[core];
             if (s.Time > runStart)
             {
                 ThreadIdentity oldIdentity = id.Thread(oldTid, runStart);
@@ -186,7 +208,8 @@ internal sealed class SchedModel
                 n.Stats.Time[(int)state] += s.Time - n.Since;
                 if (s.Time > n.Since)
                 {
-                    runnable.Add(new(n.Since, s.Time, newTid, core, oldTid, n.AfterWake, n.Stats.Identity));
+                    runnable.Add(new(n.Since, s.Time, newTid, core, oldTid, n.AfterWake, n.Stats.Identity,
+                        oldTid == 0 ? s.PreviousCState : null));
                     ProcessIdentity victim = n.Stats.ProcessIdentity;
                     for (int i = slices.Count - 1; i >= 0; i--)
                     {
@@ -228,7 +251,7 @@ internal sealed class SchedModel
             if (t.Mode == ModeRunnable && end > t.Since)
             {
                 t.Stats.Time[(int)(t.AfterWake ? TState.Runnable : TState.Preempted)] += end - t.Since;
-                runnable.Add(new(t.Since, end, t.Stats.Tid, 0, uint.MaxValue, t.AfterWake, t.Stats.Identity));
+                runnable.Add(new(t.Since, end, t.Stats.Tid, 0, uint.MaxValue, t.AfterWake, t.Stats.Identity, Truncated: true));
             }
             else if (t.Mode == ModeWaiting) CloseWait(t, end, uint.MaxValue, false);
             for (int i = 0; i < t.Stats.ActivationLatency.Count; i++)
@@ -311,7 +334,9 @@ internal sealed class SchedModel
         return new SchedModel
         {
             Start = start, End = end, BinTicks = binTicks, Bins = bins, Cores = cores, HasReady = trace.Readies.Count > 0,
-            Threads = threadsByKey, ThreadsByTid = threadsByTid, ThreadInstances = stats, Slices = slices,             Runnable = runnable, ResourceWaits = waits, OffCpuWaits = offCpuWaits,
+            SwitchResyncs = resyncs, UnobservedLeadInTicks = leadIn,
+            Threads = threadsByKey, ThreadsByTid = threadsByTid, ThreadInstances = stats, Slices = slices,
+            Runnable = runnable, ResourceWaits = waits, OffCpuWaits = offCpuWaits, KernelQueueWaits = kernelQueueWaits,
             OccupantBlame = occupant, LockBlame = lockBlame, WaitDependency = dependency,
             CpuBusy = cpuBusy,
             CpuSome = UnionPerBin(runnable.Select(r => (r.Start, r.End)), start, binTicks, bins),
@@ -335,6 +360,7 @@ internal sealed class SchedModel
             return live[identity] = new Live { Stats = st };
         }
 
+        // [分類] TSA-State | 資料: 等待原因與同執行緒 I/O / hard-fault 重疊 | 分母: 本次 Waiting 區間 | 判讀: 依優先順序拆成 Paging、DiskIO、一般 Waiting,DiskSome 只用 I/O 子區間
         void CloseWait(Live t, long at, uint wakerTid, bool fromDpc)
         {
             long s0 = t.Since;
@@ -345,17 +371,23 @@ internal sealed class SchedModel
             long total = at - s0;
             if (state == TState.Waiting)
             {
-                // 同一執行緒在等待期間有自己發出的磁碟 I/O 或 hard fault → 歸到 Disk/Paging。
-                long faulted = Overlap(faultByThread, t.Stats.Tid, s0, at);
-                long disk = Math.Max(0, Math.Min(total - faulted, Overlap(diskByThread, t.Stats.Tid, s0, at)));
+                // 只把同一 issuing TID 的實際磁碟 I/O 重疊段歸為 DiskIO，避免整段等待被誤算。
+                List<(long Start, long End)> faultIntervals = Intersections(faultByThread, t.Stats.Tid, s0, at);
+                List<(long Start, long End)> diskIntervals = SubtractIntervals(
+                    Intersections(diskByThread, t.Stats.Tid, s0, at), faultIntervals);
+                long faulted = faultIntervals.Sum(i => i.End - i.Start);
+                long disk = diskIntervals.Sum(i => i.End - i.Start);
                 if (faulted > 0) t.Stats.Time[(int)TState.Paging] += faulted;
                 if (disk > 0) t.Stats.Time[(int)TState.DiskIO] += disk;
-                if (disk > 0) waits.Add(new(s0, at, t.Stats.Tid, TState.DiskIO, wakerTid, fromDpc, t.Stats.Identity));
+                foreach (var interval in diskIntervals)
+                    waits.Add(new(interval.Start, interval.End, t.Stats.Tid, TState.DiskIO, wakerTid, fromDpc, t.Stats.Identity));
                 total -= faulted + disk;
             }
             t.Stats.Time[(int)state] += total;
             if (state == TState.Waiting && total > 0)
                 offCpuWaits.Add(new(s0, at, total, t.Stats.Tid, t.Stats.Identity));
+            if (state == TState.QueueWait)
+                kernelQueueWaits.Add(new(s0, at, t.Stats.Tid, t.Stats.Identity));
             if (state is TState.Paging or TState.Lock or TState.Throttled or TState.DiskIO)
                 waits.Add(new(s0, at, t.Stats.Tid, state, wakerTid, fromDpc, t.Stats.Identity));
             if (wakerTid != uint.MaxValue && !fromDpc)
@@ -370,7 +402,7 @@ internal sealed class SchedModel
         }
     }
 
-    /// <summary>KTHREAD_STATE + KWAIT_REASON → TSA 狀態;null 表示執行緒結束。</summary>
+    /// <summary>[分類] TSA-State | 資料: KTHREAD_STATE + KWAIT_REASON | 分母: 無,逐段狀態分類 | 判讀: null 表示執行緒結束,其餘映射為排程/等待類別。</summary>
     public static TState? Categorize(sbyte state, sbyte reason)
     {
         switch (state)
@@ -389,6 +421,7 @@ internal sealed class SchedModel
             5 or 12 => TState.Suspended,
             24 => TState.Throttled,
             16 or 17 => TState.Ipc,
+            15 => TState.QueueWait,
             30 or 31 or 32 or 33 or 38 => TState.Preempted,
             _ => TState.Waiting,
         };
@@ -422,18 +455,50 @@ internal sealed class SchedModel
         return result;
     }
 
-    private static long Overlap(Dictionary<uint, List<(long Start, long End)>> map, uint tid, long s, long e)
+    private static List<(long Start, long End)> Intersections(
+        Dictionary<uint, List<(long Start, long End)>> map, uint tid, long start, long end)
     {
-        if (!map.TryGetValue(tid, out var list)) return 0;
+        List<(long Start, long End)> result = [];
+        if (!map.TryGetValue(tid, out var list)) return result;
         int lo = 0, hi = list.Count;
-        while (lo < hi) { int mid = (lo + hi) >>> 1; if (list[mid].End <= s) lo = mid + 1; else hi = mid; }
-        long total = 0;
-        for (int i = lo; i < list.Count && list[i].Start < e; i++)
-            total += Math.Min(list[i].End, e) - Math.Max(list[i].Start, s);
-        return total;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) >>> 1;
+            if (list[mid].End <= start) lo = mid + 1;
+            else hi = mid;
+        }
+        for (int i = lo; i < list.Count && list[i].Start < end; i++)
+        {
+            long overlapStart = Math.Max(list[i].Start, start);
+            long overlapEnd = Math.Min(list[i].End, end);
+            if (overlapEnd > overlapStart) result.Add((overlapStart, overlapEnd));
+        }
+        return result;
     }
 
-    /// <summary>排序並合併重疊區間(DPC/ISR 巢狀、同執行緒多筆 I/O)。</summary>
+    private static List<(long Start, long End)> SubtractIntervals(
+        List<(long Start, long End)> intervals, List<(long Start, long End)> exclusions)
+    {
+        List<(long Start, long End)> result = [];
+        int firstExclusion = 0;
+        foreach (var interval in intervals)
+        {
+            long cursor = interval.Start;
+            while (firstExclusion < exclusions.Count && exclusions[firstExclusion].End <= cursor)
+                firstExclusion++;
+            for (int i = firstExclusion; i < exclusions.Count && exclusions[i].Start < interval.End; i++)
+            {
+                if (exclusions[i].Start > cursor)
+                    result.Add((cursor, Math.Min(interval.End, exclusions[i].Start)));
+                cursor = Math.Max(cursor, exclusions[i].End);
+                if (cursor >= interval.End) break;
+            }
+            if (cursor < interval.End) result.Add((cursor, interval.End));
+        }
+        return result;
+    }
+
+    /// <summary>[分類] TSA-State | 資料: 同執行緒或同核心的重疊時間區間 | 分母: 時間 ticks | 判讀: 合併重疊區間避免同一時刻重複計時。</summary>
     public static List<(long Start, long End)> MergeNested(IEnumerable<(long Start, long End)> items)
     {
         List<(long Start, long End)> sorted = [.. items.Where(i => i.End > i.Start).OrderBy(i => i.Start)];
@@ -447,7 +512,7 @@ internal sealed class SchedModel
         return merged;
     }
 
-    /// <summary>每個 bin 中「至少一個區間存在」的比例(PSI some 的概念)。</summary>
+    /// <summary>[分類] USE-Saturation | 資料: 至少一個區間存在的時間 union | 分母: bin 時間 | 判讀: 同一 bin 的重疊區間只計一次,代表 some 而非等待者總和。</summary>
     public static double[] UnionPerBin(IEnumerable<(long Start, long End)> items, long start, long binTicks, int bins)
     {
         double[] result = new double[bins];
