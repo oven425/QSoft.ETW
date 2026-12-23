@@ -47,7 +47,7 @@ ul{margin:4px 0 8px;padding-left:20px}svg text{fill:var(--fg);font-size:11px}
 """);
         h.Append($"<h1>系統健檢報告</h1><p class=\"muted\">{E(Path.GetFileName(r.TracePath))} · 開始 {r.TraceStart:yyyy-MM-dd HH:mm:ss} · 長度 {F(r.DurationSeconds)} 秒 · {r.Cores} 核心" +
                  (r.MemoryGb > 0 ? $" · {F(r.MemoryGb)} GB" : "") + $" · {r.ProcessCount} 個行程</p>");
-        h.Append("<nav aria-label=\"目錄\"><a href=\"#findings\">問題清單</a><a href=\"#timeline\">時間軸</a><a href=\"#use\">USE</a><a href=\"#red\">RED</a><a href=\"#procs\">行程</a><a href=\"#drivers\">驅動程式</a><a href=\"#healthy\">已排除</a><a href=\"#gaps\">未涵蓋</a></nav>");
+        h.Append("<nav aria-label=\"目錄\"><a href=\"#findings\">問題清單</a><a href=\"#timeline\">時間軸</a><a href=\"#use\">USE</a><a href=\"#red\">RED</a><a href=\"#startup\">應用啟動</a><a href=\"#procs\">行程</a><a href=\"#profile\">On-CPU 火焰圖</a><a href=\"#drivers\">驅動程式</a><a href=\"#healthy\">已排除</a><a href=\"#gaps\">未涵蓋</a></nav>");
 
         h.Append("<div class=\"kpis\">");
         h.Append($"<div class=\"kpi\"><span class=\"muted\">健康分數</span><b class=\"score\">{(r.HealthScore is { } s ? F(s, "F0") : "N/A")}</b><span class=\"muted\">{E(r.ScoreNote)}</span></div>");
@@ -94,11 +94,34 @@ ul{margin:4px 0 8px;padding-left:20px}svg text{fill:var(--fg);font-size:11px}
             h.Append($"<tr><td>{E(x.Path)}</td><td>{E(x.Rate)}</td><td>{E(x.Errors)}</td><td>{E(x.Duration)}</td><td class=\"st st-{x.Status}\">{StatusName(x.Status)}</td><td class=\"muted\">{E(x.Note)}</td></tr>");
         h.Append("</table></div>");
 
-        h.Append("<h2 id=\"procs\">行程:加害者與受害者</h2><p class=\"muted\">造成他人等待 = 佔用 CPU 使他人排隊 + 持有鎖使他人等待(TSA 喚醒鏈回推)。受到延誤 = 自身在等 CPU/分頁/磁碟/鎖/中斷/配額的時間。</p>");
-        h.Append("<div class=\"scroll\"><table><tr><th>行程</th><th>CPU %</th><th>造成他人等待 (ms)</th><th>受到延誤 (ms)</th><th>等 CPU</th><th>分頁</th><th>磁碟</th><th>鎖</th><th>被中斷</th><th>配額</th><th>角色</th></tr>");
-        foreach (ProcessRow p in r.Processes)
-            h.Append($"<tr><td>{E(p.Name)} ({p.Pid})</td><td>{F(p.CpuPercent, "F2")}</td><td>{F(p.ImposedMs, "F0")}</td><td>{F(p.SufferedMs, "F0")}</td><td>{F(p.RunnableMs, "F0")}</td><td>{F(p.PagingMs, "F0")}</td><td>{F(p.DiskMs, "F0")}</td><td>{F(p.LockMs, "F0")}</td><td>{F(p.InterruptedMs, "F0")}</td><td>{F(p.ThrottledMs, "F0")}</td><td>{E(p.Role)}</td></tr>");
+        h.Append("<h2 id=\"startup\">應用啟動到首幀</h2><p class=\"muted\">以 ProcessStart 到 DxgKrnl 首個 Present 作為圖形應用首幀延遲；分段不是完整的使用者互動時間。沒有 Present 只標示未觀測，不當成啟動失敗。</p>");
+        h.Append($"<p>追蹤內啟動 {r.ApplicationStartup.Starts} 次；首幀可量測 {r.ApplicationStartup.FirstPresentCount} 次；未觀測首幀 {r.ApplicationStartup.NoFirstPresentCount} 次；P50 {F(r.ApplicationStartup.MedianMs ?? double.NaN)} ms / P95 {F(r.ApplicationStartup.P95Ms ?? double.NaN)} ms。</p>");
+        h.Append("<div class=\"scroll\"><table><tr><th>行程</th><th>啟動時間</th><th>建立→首個映像</th><th>映像載入區間</th><th>最後映像→首幀</th><th>啟動→首幀</th><th>結果</th></tr>");
+        if (r.ApplicationStarts.Count == 0) h.Append("<tr><td colspan=\"7\">追蹤期間沒有行程啟動事件。</td></tr>");
+        foreach (ApplicationStartupRow startup in r.ApplicationStarts.Take(100))
+            h.Append($"<tr><td>{E(startup.Name)} ({startup.Pid})</td><td>{F(startup.StartSec)} s</td><td>{F(startup.CreationToFirstImageMs ?? double.NaN)} ms</td><td>{F(startup.ImageLoadWindowMs ?? double.NaN)} ms</td><td>{F(startup.LastImageToFirstPresentMs ?? double.NaN)} ms</td><td>{F(startup.StartupMs ?? double.NaN)} ms</td><td>{(startup.FirstPresentObserved ? "首幀已觀測" : "未觀測（非錯誤判定）")}</td></tr>");
         h.Append("</table></div>");
+        if (r.ApplicationStarts.Count > 100) h.Append($"<p class=\"muted\">明細僅列前 100 次啟動；JSON 保留全部 {r.ApplicationStarts.Count} 筆。</p>");
+
+        h.Append("<h2 id=\"procs\">行程:加害者與受害者</h2><p class=\"muted\">造成他人等待 = 佔用 CPU 使他人排隊 + 持有鎖使他人等待(TSA 喚醒鏈回推)。受到延誤 = 自身在等 CPU/分頁/磁碟/鎖/中斷/配額的時間。</p>");
+        h.Append("<div class=\"scroll\"><table><tr><th>行程</th><th>CPU %</th><th>Running %</th><th>Profile CPU % / samples</th><th>火焰圖</th><th>造成他人等待 (ms)</th><th>受到延誤 (ms)</th><th>等 CPU</th><th>分頁</th><th>磁碟</th><th>鎖</th><th>被中斷</th><th>配額</th><th>角色</th></tr>");
+        foreach (ProcessRow p in r.Processes)
+        {
+            string profile = p.ProfileSamples > 0 ? $"{F(p.ProfileCpuPercent, "F2")}% / {p.ProfileSamples:N0}" : "—";
+            string graph = p.ProfileGraphId is { } graphId ? $"<a href=\"#{E(graphId)}\">查看</a>" : "—";
+            h.Append($"<tr><td>{E(p.Name)} ({p.Pid})</td><td>{F(p.CpuPercent, "F2")}</td><td>{F(p.RunningPercent, "F2")}</td><td>{profile}</td><td>{graph}</td><td>{F(p.ImposedMs, "F0")}</td><td>{F(p.SufferedMs, "F0")}</td><td>{F(p.RunnableMs, "F0")}</td><td>{F(p.PagingMs, "F0")}</td><td>{F(p.DiskMs, "F0")}</td><td>{F(p.LockMs, "F0")}</td><td>{F(p.InterruptedMs, "F0")}</td><td>{F(p.ThrottledMs, "F0")}</td><td>{E(p.Role)}</td></tr>");
+        }
+        h.Append("</table></div>");
+
+        h.Append("<h2 id=\"profile\">On-CPU Profile 火焰圖</h2>");
+        if (r.MachineProfile is null) h.Append("<p>沒有 Profile 樣本；擷取時加上 <code>--profile</code>。</p>");
+        else
+        {
+            h.Append($"<p class=\"muted\">共 {r.ProfileSampleCount:N0} 個樣本；精確匹配堆疊 {r.ProfileMatchedStackCount:N0} 個；解析出函式符號 {r.ProfileResolvedSymbolCount:N0} 個唯一位址。CPU % 由約 1 ms 採樣估算；未解析的 frame 顯示模組+位移。符號只使用本機映像/PDB，不連線外部符號伺服器。</p>");
+            ProfileGraph(h, r.MachineProfile);
+            foreach (ProfileFlamegraph graph in r.ProfileProcesses)
+                ProfileGraph(h, graph);
+        }
 
         h.Append("<h2 id=\"drivers\">驅動程式 DPC/ISR</h2><div class=\"scroll\"><table><tr><th>模組</th><th>DPC (ms)</th><th>ISR (ms)</th><th>次數</th><th>最長 (µs)</th><th>≥ 1 ms 次數</th><th>單核佔比</th></tr>");
         if (r.Drivers.Count == 0) h.Append("<tr><td colspan=\"7\">沒有 DPC/ISR 資料。</td></tr>");
@@ -115,6 +138,73 @@ ul{margin:4px 0 8px;padding-left:20px}svg text{fill:var(--fg);font-size:11px}
         h.Append("</table></div>");
         h.Append("<p class=\"muted\">方法論:Brendan Gregg USE Method / TSA Method / Off-CPU Analysis,Tom Wilkie RED Method。</p></main></body></html>");
         return h.ToString();
+    }
+
+    private sealed class FlameNode(string name)
+    {
+        public string Name { get; } = name;
+        public int Samples { get; set; }
+        public Dictionary<string, FlameNode> Children { get; } = new(StringComparer.Ordinal);
+    }
+
+    private static void ProfileGraph(StringBuilder h, ProfileFlamegraph graph)
+    {
+        bool machine = graph.Pid == uint.MaxValue;
+        h.Append($"<details id=\"{E(graph.Id)}\" class=\"profile-graph\"{(machine ? " open" : "")}><summary>{E(graph.ProcessName)}" +
+                 (machine ? "" : $" ({graph.Pid})") +
+                 $" · {graph.Samples:N0} samples · {F(graph.SampleSharePercent)}% samples · est. CPU {F(graph.EstimatedCpuPercent)}%</summary>");
+        h.Append($"<p class=\"muted\">精確堆疊樣本 {graph.MatchedStacks:N0} / {graph.Samples:N0}；以各 frame 樣本數比例呈現。</p>");
+
+        FlameNode root = new("root") { Samples = graph.Samples };
+        foreach (FoldedProfileStack folded in graph.FoldedStacks)
+        {
+            FlameNode node = root;
+            foreach (string frame in folded.Stack.Split(';', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (!node.Children.TryGetValue(frame, out FlameNode? child))
+                    node.Children[frame] = child = new FlameNode(frame);
+                node = child;
+                node.Samples += folded.Samples;
+            }
+        }
+
+        int depth = MaxDepth(root);
+        const int width = 1200, frameHeight = 22;
+        int height = Math.Max(frameHeight + 8, depth * frameHeight + 8);
+        h.Append($"<div class=\"scroll\"><svg role=\"img\" aria-label=\"{E(graph.ProcessName)} On-CPU 火焰圖\" viewBox=\"0 0 {width} {height}\" width=\"100%\" style=\"min-width:800px\">");
+        foreach (FlameNode child in root.Children.Values.OrderByDescending(n => n.Samples))
+            Draw(child, 0, width, 0);
+        h.Append("</svg></div></details>");
+
+        int MaxDepth(FlameNode node) => node.Children.Count == 0 ? 1 : 1 + node.Children.Values.Max(MaxDepth);
+
+        void Draw(FlameNode node, double x, double w, int level)
+        {
+            double y = height - (level + 1) * frameHeight;
+            string color = Color(node.Name);
+            h.Append($"<rect x=\"{F(x, "F2")}\" y=\"{F(y, "F0")}\" width=\"{F(Math.Max(0, w - 0.6), "F2")}\" height=\"{frameHeight - 1}\" fill=\"{color}\"><title>{E(node.Name)} — {node.Samples:N0} samples ({F(100.0 * node.Samples / Math.Max(1, graph.Samples))}%)</title></rect>");
+            if (w >= 48)
+                h.Append($"<text x=\"{F(x + 3, "F1")}\" y=\"{F(y + 15, "F0")}\" textLength=\"{F(w - 8, "F1")}\" lengthAdjust=\"spacingAndGlyphs\">{E(node.Name)}</text>");
+            double childX = x;
+            FlameNode[] children = [.. node.Children.Values.OrderByDescending(n => n.Samples)];
+            for (int i = 0; i < children.Length; i++)
+            {
+                FlameNode child = children[i];
+                double childWidth = i == children.Length - 1
+                    ? Math.Max(0, x + w - childX)
+                    : w * child.Samples / Math.Max(1.0, node.Samples);
+                if (childWidth >= 0.5) Draw(child, childX, childWidth, level + 1);
+                childX += childWidth;
+            }
+        }
+
+        static string Color(string value)
+        {
+            uint hash = 2166136261;
+            foreach (char c in value) hash = (hash ^ c) * 16777619;
+            string[] palette = ["#f6bd60", "#f7ede2", "#f5cac3", "#84a59d", "#f28482", "#cdb4db", "#a2d2ff", "#ffafcc"];
+            return palette[hash % (uint)palette.Length];
+        }
     }
 
     private static void Parties(StringBuilder h, string title, List<Party> parties)

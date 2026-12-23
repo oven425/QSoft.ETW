@@ -122,11 +122,34 @@ internal static class MarkdownReport
         foreach (RedRow d in r.Red) m.AppendLine($"| {C(d.Path)} | {C(d.Rate)} | {C(d.Errors)} | {C(d.Duration)} | {StatusName(d.Status)} | {C(d.Note)} |");
         m.AppendLine();
 
+        m.AppendLine("## 應用啟動到首幀").AppendLine();
+        m.AppendLine($"追蹤內啟動 {r.ApplicationStartup.Starts} 次；首幀可量測 {r.ApplicationStartup.FirstPresentCount} 次；未觀測首幀 {r.ApplicationStartup.NoFirstPresentCount} 次；P50 {F(r.ApplicationStartup.MedianMs ?? double.NaN)} ms / P95 {F(r.ApplicationStartup.P95Ms ?? double.NaN)} ms。");
+        m.AppendLine("首幀以 DxgKrnl 首個 Present 為圖形應用代理；未觀測 Present 不直接判為失敗，逾時門檻尚未校準。").AppendLine();
+        m.AppendLine("| 行程 | 啟動時間 (s) | 建立→首個映像 (ms) | 映像載入區間 (ms) | 最後映像→首幀 (ms) | 啟動→首幀 (ms) | 結果 |")
+            .AppendLine("|---|---:|---:|---:|---:|---:|---|");
+        foreach (ApplicationStartupRow startup in r.ApplicationStarts.Take(100))
+            m.AppendLine($"| {C(startup.Name)} ({startup.Pid}) | {F(startup.StartSec)} | {F(startup.CreationToFirstImageMs ?? double.NaN)} | {F(startup.ImageLoadWindowMs ?? double.NaN)} | {F(startup.LastImageToFirstPresentMs ?? double.NaN)} | {F(startup.StartupMs ?? double.NaN)} | {(startup.FirstPresentObserved ? "已觀測首幀" : "未觀測（不代表失敗）")} |");
+        if (r.ApplicationStarts.Count > 100) m.AppendLine().AppendLine($"僅列出前 100 次啟動；JSON 保留全部 {r.ApplicationStarts.Count} 筆。");
+        m.AppendLine();
+
         m.AppendLine("## 行程影響(前 15 名)").AppendLine();
-        m.AppendLine("| 行程 | 角色 | CPU % | 拖慢別人 ms | 被拖慢 ms | 等 CPU | 分頁 | 磁碟 | 鎖 | 被中斷 | 限速 |");
-        m.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|");
+        m.AppendLine("| 行程 | 角色 | CPU % | Running % | Profile CPU % | Profile 樣本 | 火焰圖 | 拖慢別人 ms | 被拖慢 ms | 等 CPU | 分頁 | 磁碟 | 鎖 | 被中斷 | 限速 |");
+        m.AppendLine("|---|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|");
         foreach (ProcessRow p in r.Processes.Take(15))
-            m.AppendLine($"| {C(p.Name)} ({p.Pid}) | {C(p.Role)} | {F(p.CpuPercent)} | {F(p.ImposedMs, "F0")} | {F(p.SufferedMs, "F0")} | {F(p.RunnableMs, "F0")} | {F(p.PagingMs, "F0")} | {F(p.DiskMs, "F0")} | {F(p.LockMs, "F0")} | {F(p.InterruptedMs, "F0")} | {F(p.ThrottledMs, "F0")} |");
+            m.AppendLine($"| {C(p.Name)} ({p.Pid}) | {C(p.Role)} | {F(p.CpuPercent)} | {F(p.RunningPercent)} | {F(p.ProfileCpuPercent)} | {p.ProfileSamples:N0} | {(p.ProfileGraphId is null ? "—" : "見 HTML")} | {F(p.ImposedMs, "F0")} | {F(p.SufferedMs, "F0")} | {F(p.RunnableMs, "F0")} | {F(p.PagingMs, "F0")} | {F(p.DiskMs, "F0")} | {F(p.LockMs, "F0")} | {F(p.InterruptedMs, "F0")} | {F(p.ThrottledMs, "F0")} |");
+        m.AppendLine();
+
+        m.AppendLine("## On-CPU Profile 火焰圖").AppendLine();
+        if (r.MachineProfile is null) m.AppendLine("沒有 Profile 樣本；擷取時加上 `--profile`。");
+        else
+        {
+            m.AppendLine($"樣本 {r.ProfileSampleCount:N0}；精確匹配堆疊 {r.ProfileMatchedStackCount:N0}；解析函式符號 {r.ProfileResolvedSymbolCount:N0} 個唯一位址。CPU % 由約 1 ms 採樣估算；未解析 frame 顯示模組+位移。符號只使用本機映像/PDB，不連線外部符號伺服器。").AppendLine();
+            m.AppendLine("| 全機常見 folded stack | 樣本 |").AppendLine("|---|---:|");
+            foreach (FoldedProfileStack stack in r.MachineProfile.FoldedStacks.Take(20))
+                m.AppendLine($"| `{C(stack.Stack)}` | {stack.Samples:N0} |");
+            m.AppendLine();
+            m.AppendLine("HTML 報告包含可展開的全機與高採樣行程 SVG 火焰圖；JSON 的 `FoldedStacks` 保存摺疊堆疊資料。");
+        }
         m.AppendLine();
 
         m.AppendLine("## 驅動程式 DPC/ISR(前 10 名)").AppendLine();

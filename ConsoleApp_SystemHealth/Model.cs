@@ -36,7 +36,8 @@ internal sealed class Finding
 internal sealed record UseRow(string Resource, string Utilization, string Saturation, string Errors, Status Status, string Note);
 internal sealed record RedRow(string Path, string Rate, string Errors, string Duration, Status Status, string Note);
 internal sealed record ProcessRow(string Name, uint Pid, double CpuPercent, double ImposedMs, double SufferedMs,
-    double RunnableMs, double PagingMs, double DiskMs, double LockMs, double InterruptedMs, double ThrottledMs, string Role);
+    double RunnableMs, double PagingMs, double DiskMs, double LockMs, double InterruptedMs, double ThrottledMs, string Role,
+    double RunningPercent, int ProfileSamples, double ProfileCpuPercent, string? ProfileGraphId);
 internal sealed record DriverRow(string Module, double DpcMs, double IsrMs, long Count, double MaxUs, long Over1ms, double MaxCorePercent);
 internal sealed record HeatRow(string Label, string Unit, double[] Values, double WarnAt, double BadAt);
 internal sealed record PowerSegmentRow(string Source, double StartSec, double EndSec, int CpuBins,
@@ -44,6 +45,13 @@ internal sealed record PowerSegmentRow(string Source, double StartSec, double En
 internal sealed record CStateExitRow(int PreviousCState, int ExitCount, double PercentOfObservedExits);
 internal sealed record OffCpuWaitRow(string Category, int WaitCount, double WaitMs, double PercentOfWaitingMs,
     int MatchedStackCount, string TopModules);
+internal sealed record FoldedProfileStack(string Stack, int Samples);
+internal sealed record ProfileFlamegraph(string Id, string ProcessName, uint Pid, int Samples,
+    double SampleSharePercent, double EstimatedCpuPercent, int MatchedStacks, List<FoldedProfileStack> FoldedStacks);
+internal sealed record ApplicationStartupRow(string Name, uint Pid, double StartSec, double? CreationToFirstImageMs,
+    double? ImageLoadWindowMs, double? LastImageToFirstPresentMs, double? StartupMs, bool FirstPresentObserved);
+internal sealed record ApplicationStartupSummary(int Starts, int FirstPresentCount, int NoFirstPresentCount,
+    double? MedianMs, double? P95Ms);
 internal sealed record Marker(double Sec, string Kind, string Label);
 internal sealed record Gap(string Area, string Missing, string HowToEnable);
 internal sealed record Check(string Name, string Result);
@@ -84,6 +92,13 @@ internal sealed class HealthReport
     public double OffCpuWaitingMs { get; init; }
     public int OffCpuMatchedStackCount { get; init; }
     public List<OffCpuWaitRow> OffCpuWaits { get; init; } = [];
+    public int ProfileSampleCount { get; init; }
+    public int ProfileMatchedStackCount { get; init; }
+    public int ProfileResolvedSymbolCount { get; init; }
+    public ProfileFlamegraph? MachineProfile { get; init; }
+    public List<ProfileFlamegraph> ProfileProcesses { get; init; } = [];
+    public List<ApplicationStartupRow> ApplicationStarts { get; init; } = [];
+    public ApplicationStartupSummary ApplicationStartup { get; init; } = new(0, 0, 0, null, null);
     public List<Marker> Markers { get; init; } = [];
     public List<Gap> Gaps { get; init; } = [];
     public List<ProviderValidationRow> ProviderValidation { get; init; } = [];

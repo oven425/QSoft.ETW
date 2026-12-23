@@ -71,6 +71,12 @@
 驗收：合成採樣聚合正確；實機跑已知熱迴圈程式，火焰圖頂部函數正確；報告單檔開啟無外部依賴。
 成本：中。SVG 產生器是主要工作量。對應 issues I 節 Profile 項。
 
+實作/驗證紀錄（2026-12-22）：**第一階段完成**。`--profile` 獨立啟用約 1 ms Profile IP/堆疊採樣；JSON 輸出 folded stacks，HTML 以不依賴外部資源或 JavaScript 的 SVG 呈現全機與高採樣行程火焰圖，行程表可連到個別圖。Profile 事件標頭的 PID/TID 可能是 `0xFFFFFFFF`，分析改用同時間/處理器的 Profile StackWalk 還原執行緒與行程；本機映像路徑也支援 NT 裝置路徑轉磁碟代號，才能找到同目錄 PDB。
+
+實機以已知 native 熱迴圈驗收：8.7 秒 ETL、74.0 MB、事件/緩衝區遺失均為 0；65,776 個 Profile 樣本中 64,904 個匹配堆疊，解析出 9 個函式符號，頂部摺疊堆疊指向 `hotloop.exe!hot_loop`（6,211 樣本）。單檔 HTML 有內嵌 SVG、沒有 script 或外部 URL。分析耗時 354 秒，測試機背景負載高；Profile 適合短時間、針對性擷取，不應預設開啟。實測報告：`health-results/profile-symbol-validation/report.md`。
+
+差異火焰圖仍待步驟 1 基線完成後再做。
+
 ## 步驟 4：電源與熱（筆電特有）
 
 狀態：**部分完成（2026-12-22）**；AC/DC 分段已通過實機 ETW 切換驗證；已加入 CSwitch idle-exit `PreviousCState` 分布及 Processor-Power idle rundown、ParkCore/UnparkCore 事件擷取。C-state residency 與按 C-state 分組的喚醒延遲仍未實作；`PreviousCState` 是 idle loop 最後進入的狀態，不可當作停留時間。
@@ -99,12 +105,14 @@
 為什麼：筆電使用者最有感的三件事，目前工具只量穩態 60 秒，量不到這些場景。
 
 怎麼做：
-1. 應用啟動（先做，最易）：行程啟動事件到「可互動」定義（主執行緒首次 GetMessage 或 Present 首幀），分段：載入映像、初始化、首次繪製。RED 形式：啟動次數/失敗（逾時）/持續時間分佈。RuleProcessStarts 已有啟動偵測可複用。
+1. 應用啟動（先做，最易）：以 ProcessStart 到 DxgKrnl 首個 Present 作圖形應用首幀代理，分段：建立→首個映像、映像載入區間、最後映像→首個 Present。Present 不等於畫面已實際顯示；非 GUI 或沒有 Present 的程式保留為未觀測，不判成失敗。逾時門檻尚未校準；主執行緒首次 GetMessage 與真正可互動時間尚未量測。
 2. 睡眠喚醒：Kernel-Power resume 事件分段（裝置喚醒、驅動 D0 延遲已有 USB 部分，擴到 PnP 全體），慢裝置排行。
 3. 開機（最後，成本最高）：需 boot trace（WPR boot 模式或 autologger），與現有擷取流程不同，獨立子命令 `--boot` 分析既有 boot ETL，不做即時擷取。
 
 驗收：啟動已知程式三次，時間與人工碼表同數量級、分段加總等於總時間；喚醒慢裝置排行與裝置管理員實況可對照。
 成本：啟動低、喚醒中、開機高（獨立流程）。
+
+實作/驗證紀錄（2026-12-22）：**部分完成**，目前只完成應用啟動場景；睡眠喚醒與開機仍未實作。報告列出啟動分段、首次 Present、P50/P95 與時間軸標記，沒有首幀時明確標為未觀測。以自製 Direct3D 應用在追蹤開始後啟動，ETL 16.1 秒、69.6 MB、事件/緩衝區遺失均為 0；62 次 ProcessStart 中 1 次可配對首個 Present。測試程式的建立→首個映像 390.1 ms、映像載入區間 1,726.9 ms、最後映像→首個 Present 5.95 ms，總計 2,122.9 ms。當時 CPU some 約 99.8%、全核心飽和 11.7 秒，且 Present 間隔出現 46 次掉格，因此這是量測管線驗證，不是正常啟動效能基準；其餘未配對啟動主要為非圖形/背景程式，不可視為失敗。實測報告：`health-results/application-present-validation3/report.md`。
 
 ## 步驟 6：SLO 式症狀定義與分數重構
 

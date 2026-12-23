@@ -20,11 +20,18 @@ internal readonly record struct NetRec(long Time, uint Pid, uint Size, bool Send
 internal readonly record struct HardFaultRec(long Start, long End, uint Tid, uint Bytes);
 internal readonly record struct MemRec(long Time, long AvailablePages, long CommitPages, long ModifiedPages, long InUsePages);
 internal readonly record struct WmiRec(long Time, uint Pid, string Operation);
-internal readonly record struct ImageRec(long Time, uint Pid, ulong Base, ulong Size, string Name, bool Rundown);
+internal readonly record struct ImageRec(long Time, uint Pid, ulong Base, ulong Size, string Name, bool Rundown)
+{
+    public string FullPath { get; init; } = "";
+    public bool Unload { get; init; }
+    public uint? CheckSum { get; init; }
+    public uint? TimeDateStamp { get; init; }
+}
+internal readonly record struct PresentRec(long Time, uint Pid, uint Tid);
 internal readonly record struct FreqRec(long Time, uint Cpu, uint FreqPercent);
 internal readonly record struct PowerRec(long Time, SystemPowerEventKind Kind, string Text,
     bool? AcOnline = null, double? TemperatureC = null, string ThermalZone = "");
-internal readonly record struct StackRec(long EventTime, uint Pid, uint Tid, ulong[] Addresses);
+internal readonly record struct StackRec(long EventTime, byte Processor, uint Pid, uint Tid, ulong[] Addresses);
 internal readonly record struct NetCtlRec(long Time, TcpIpControlKind Kind, uint Pid, ushort RemotePort, uint FailureCode);
 internal enum DeviceSource { PnP, Wlan, Audio, Gpu, Win32k, ProcessorPower }
 // manifest 事件的欄位(名稱→字串值);數量少(每分鐘數百筆以內),直接複製保存。
@@ -54,6 +61,7 @@ internal sealed class TraceData
     public List<MemRec> Memory { get; init; } = [];
     public List<WmiRec> Wmi { get; init; } = [];
     public List<ImageRec> Images { get; init; } = [];
+    public List<PresentRec> Presents { get; init; } = [];
     public List<FreqRec> Frequency { get; init; } = [];
     public List<PowerRec> Power { get; init; } = [];
     public List<StackRec> Stacks { get; init; } = [];
@@ -112,6 +120,7 @@ internal sealed class TraceData
         List<MemRec> memory = [];
         List<WmiRec> wmi = [];
         List<ImageRec> images = [];
+        List<PresentRec> presents = [];
         List<FreqRec> freq = [];
         List<PowerRec> power = [];
         List<StackRec> stacks = [];
@@ -175,7 +184,7 @@ internal sealed class TraceData
                 fromDpc ? uint.MaxValue : x.ReadyingThreadId ?? uint.MaxValue,
                 fromDpc ? uint.MaxValue : x.ReadyingProcessId ?? uint.MaxValue, fromDpc));
         };
-        reader.StackWalk += x => stacks.Add(new(x.EventTimestamp.Ticks, x.ProcessId, x.ThreadId, x.Addresses));
+        reader.StackWalk += x => stacks.Add(new(x.EventTimestamp.Ticks, x.ProcessorNumber, x.ProcessId, x.ThreadId, x.Addresses));
         reader.PerfInfoDPC += Dpc;
         reader.PerfInfoThreadedDPC += Dpc;
         reader.PerfInfoTimerDPC += Dpc;
@@ -201,10 +210,10 @@ internal sealed class TraceData
         {
             if (x.IsLocal) wmi.Add(new(x.Timestamp.Ticks, x.ClientProcessId, x.Operation ?? ""));
         };
-        reader.ImageLoad += (in ImageLoadEventInfo x) => Image(x, false);
-        reader.ImageDCStart += (in ImageLoadEventInfo x) => Image(x, true);
-        reader.ImageDCStop += (in ImageLoadEventInfo x) => Image(x, true);
-        reader.ImageUnload += (in ImageLoadEventInfo x) => Image(x, true);
+        reader.ImageLoad += (in ImageLoadEventInfo x) => Image(x, false, false);
+        reader.ImageDCStart += (in ImageLoadEventInfo x) => Image(x, true, false);
+        reader.ImageDCStop += (in ImageLoadEventInfo x) => Image(x, true, false);
+        reader.ImageUnload += (in ImageLoadEventInfo x) => Image(x, false, true);
         reader.ProcessorDeliveredPerformance += (in ProcessorDeliveredPerformanceEventInfo x) =>
             freq.Add(new(x.Timestamp.Ticks, x.Number, x.DeliveredFrequency));
         reader.SystemPowerStateChange += (in SystemPowerEventInfo x) =>
@@ -220,6 +229,10 @@ internal sealed class TraceData
         };
 
         reader.ProcessFile(path);
+        IGpuDataSource gpuData = gpu.Result;
+        presents.AddRange(gpuData.DmaPackets
+            .Where(p => p.IsPresent && p.SubmittingProcessId is not null)
+            .Select(p => new PresentRec(p.SoftwareSubmitTime.Ticks, p.SubmittingProcessId!.Value, p.SubmittingThreadId ?? 0)));
         EtlReadResult meta = reader.Result;
         long start = meta.TraceStartTime?.Ticks ?? first;
         long end = meta.TraceEndTime?.Ticks ?? last;
@@ -231,6 +244,7 @@ internal sealed class TraceData
         faults.RemoveAll(f => f.End < start || f.Start > end);
         net.RemoveAll(n => n.Time < start || n.Time > end);
         memory.RemoveAll(m => m.Time < start || m.Time > end);
+        presents.RemoveAll(p => p.Time < start || p.Time > end);
         freq.RemoveAll(f => f.Time < start || f.Time > end);
         power.RemoveAll(p => p.Time < start || p.Time > end);
         stacks.RemoveAll(s => s.EventTime < start || s.EventTime > end);
@@ -251,7 +265,7 @@ internal sealed class TraceData
             Cores = (int)Math.Max(1, Math.Max(meta.ProcessorCount, switches.Count == 0 ? 1 : switches.Max(s => s.Core) + 1)),
             Processes = processes, Threads = threads, ThreadNames = names, Switches = switches, Readies = readies,
             Interrupts = interrupts, Disk = disk, Net = net, HardFaults = faults, Memory = memory, Wmi = wmi,
-            Images = images, Frequency = freq, Power = power, Stacks = stacks, Gpu = gpu.Result, Usb = usb.Result,
+            Images = images, Presents = presents, Frequency = freq, Power = power, Stacks = stacks, Gpu = gpuData, Usb = usb.Result,
             NetControl = netControl, DeviceEvents = deviceEvents, Win32kMonitoringEnabled = win32kMonitoringEnabled,
             PnPMonitoringEnabled = pnpMonitoringEnabled, WlanMonitoringEnabled = wlanMonitoringEnabled,
             UsbMonitoringEnabled = usbMonitoringEnabled,
@@ -285,11 +299,17 @@ internal sealed class TraceData
             interrupts.Add(new(b.Ticks, finish.Ticks, core, routine ?? 0, isDpc));
         }
 
-        void Image(in ImageLoadEventInfo x, bool rundown)
+        void Image(in ImageLoadEventInfo x, bool rundown, bool unload)
         {
             if (x.ImageBase is ulong b && x.ImageSize is ulong s && s > 0)
                 images.Add(new(x.Timestamp.Ticks, x.ProcessId, b, s,
-                    Path.GetFileName(x.FileName ?? "") is { Length: > 0 } n ? n : "(unnamed)", rundown));
+                    Path.GetFileName(x.FileName ?? "") is { Length: > 0 } n ? n : "(unnamed)", rundown)
+                {
+                    FullPath = x.FileName ?? "",
+                    Unload = unload,
+                    CheckSum = x.ImageCheckSum,
+                    TimeDateStamp = x.TimeDateStamp,
+                });
         }
     }
 
@@ -424,36 +444,40 @@ internal sealed class Identity
 /// <summary>把位址對應到模組(核心映像共用,使用者映像依行程)。</summary>
 internal sealed class ModuleResolver
 {
-    private readonly (ulong Base, ulong End, string Name)[] _kernel;
-    private readonly Dictionary<uint, (ulong Base, ulong End, string Name)[]> _user = [];
+    private readonly ImageRec[] _kernel;
+    private readonly Dictionary<uint, ImageRec[]> _user = [];
 
     public ModuleResolver(IEnumerable<ImageRec> images)
     {
-        List<(ulong, ulong, string)> kernel = [];
-        Dictionary<uint, List<(ulong, ulong, string)>> user = [];
-        foreach (ImageRec i in images)
+        ImageRec[] uniqueImages = [.. images.Where(i => !i.Unload && i.Size > 0)
+            .GroupBy(i => (i.Pid, i.Base, i.Size, i.Name, i.FullPath))
+            .Select(g => g.OrderByDescending(i => i.Time).First())];
+        List<ImageRec> kernel = [];
+        Dictionary<uint, List<ImageRec>> user = [];
+        foreach (ImageRec image in uniqueImages)
         {
-            var entry = (i.Base, i.Base + i.Size, i.Name);
-            if (i.Base >= 0xFFFF_8000_0000_0000) kernel.Add(entry);
+            if (image.Base >= 0xFFFF_8000_0000_0000) kernel.Add(image);
             else
             {
-                if (!user.TryGetValue(i.Pid, out var l)) user[i.Pid] = l = [];
-                l.Add(entry);
+                if (!user.TryGetValue(image.Pid, out List<ImageRec>? list)) user[image.Pid] = list = [];
+                list.Add(image);
             }
         }
-        _kernel = [.. kernel.Distinct().OrderBy(e => e.Item1)];
-        foreach (var (pid, l) in user) _user[pid] = [.. l.Distinct().OrderBy(e => e.Item1)];
+        _kernel = [.. kernel.OrderBy(i => i.Base).ThenBy(i => i.Time)];
+        foreach (var (pid, list) in user) _user[pid] = [.. list.OrderBy(i => i.Base).ThenBy(i => i.Time)];
     }
 
     public bool HasKernelImages => _kernel.Length > 0;
 
-    public string? Resolve(ulong address, uint pid = uint.MaxValue)
+    public ImageRec? ResolveImage(ulong address, uint pid = uint.MaxValue)
     {
         if (address >= 0xFFFF_8000_0000_0000) return Find(_kernel, address);
-        return _user.TryGetValue(pid, out var l) ? Find(l, address) : null;
+        return _user.TryGetValue(pid, out ImageRec[]? list) ? Find(list, address) : null;
     }
 
-    private static string? Find((ulong Base, ulong End, string Name)[] list, ulong address)
+    public string? Resolve(ulong address, uint pid = uint.MaxValue) => ResolveImage(address, pid)?.Name;
+
+    private static ImageRec? Find(ImageRec[] list, ulong address)
     {
         int lo = 0, hi = list.Length - 1, found = -1;
         while (lo <= hi)
@@ -464,7 +488,7 @@ internal sealed class ModuleResolver
         }
         // 往回找:較早載入、範圍較大的映像可能涵蓋此位址(重疊僅在重新載入時發生)。
         for (int i = found; i >= 0 && i > found - 4; i--)
-            if (address < list[i].End) return list[i].Name;
+            if (address - list[i].Base < list[i].Size) return list[i];
         return null;
     }
 }
