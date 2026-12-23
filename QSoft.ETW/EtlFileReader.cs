@@ -1248,6 +1248,23 @@ public readonly record struct TcpIpTransferEventInfo
     public uint Size { get; init; }
     public ushort SourcePort { get; init; }
     public ushort DestinationPort { get; init; }
+    /// <summary>daddr 是否為 loopback(127.0.0.0/8、::1、::ffff:127.x);payload 缺 daddr 或為全零時為 null。</summary>
+    public bool? IsLoopback { get; init; }
+}
+
+/// <summary>Kernel TcpIp payload 位址(網路位元組序)的 loopback 判定。</summary>
+public static class TcpIpAddress
+{
+    /// <summary>raw 為 payload 中 IPv4 daddr 的原始 UInt32(記憶體順序即網路順序);0 表示未知。</summary>
+    public static bool? IsLoopbackIPv4(uint raw) => raw == 0 ? null : (raw & 0xFF) == 127;
+
+    public static bool? IsLoopbackIPv6(ReadOnlySpan<byte> address)
+    {
+        if (address.Length != 16 || !address.ContainsAnyExcept((byte)0)) return null;
+        if (!address[..15].ContainsAnyExcept((byte)0) && address[15] == 1) return true;
+        bool mapped = !address[..10].ContainsAnyExcept((byte)0) && address[10] == 0xFF && address[11] == 0xFF;
+        return mapped && address[12] == 127;
+    }
 }
 
 public enum TcpIpControlKind : byte
@@ -1276,6 +1293,8 @@ public readonly record struct TcpIpControlEventInfo
     public ushort SourcePort { get; init; }
     public ushort DestinationPort { get; init; }
     public uint FailureCode { get; init; }
+    /// <summary>daddr 是否為 loopback;Fail 事件或缺 daddr 時為 null。</summary>
+    public bool? IsLoopback { get; init; }
 }
 
 /// <summary>
@@ -3488,6 +3507,7 @@ public sealed class EtlFileReader
                         ProcessId = GetRawProperty<uint>(eventRecordPtr, "PID", cache),
                         SourcePort = BinaryPrimitives.ReverseEndianness(GetRawProperty<ushort>(eventRecordPtr, "sport", cache)),
                         DestinationPort = BinaryPrimitives.ReverseEndianness(GetRawProperty<ushort>(eventRecordPtr, "dport", cache)),
+                        IsLoopback = ReadTcpIpLoopback(eventRecordPtr, cache, opcode >= 28),
                     };
                 TcpIpControl(in controlEvent);
             }
@@ -5561,7 +5581,15 @@ public sealed class EtlFileReader
             Size = GetRawProperty<uint>(eventRecordPtr, "size", cache),
             SourcePort = BinaryPrimitives.ReverseEndianness(GetRawProperty<ushort>(eventRecordPtr, "sport", cache)),
             DestinationPort = BinaryPrimitives.ReverseEndianness(GetRawProperty<ushort>(eventRecordPtr, "dport", cache)),
+            IsLoopback = ReadTcpIpLoopback(eventRecordPtr, cache, opcode is NetSendIPv6Opcode or NetRecvIPv6Opcode),
         };
+    }
+
+    private static unsafe bool? ReadTcpIpLoopback(EVENT_RECORD* eventRecordPtr, CachedSchema cache, bool ipv6)
+    {
+        if (!ipv6) return TcpIpAddress.IsLoopbackIPv4(GetRawProperty<uint>(eventRecordPtr, "daddr", cache));
+        UInt128 raw = GetRawProperty<UInt128>(eventRecordPtr, "daddr", cache);
+        return TcpIpAddress.IsLoopbackIPv6(new ReadOnlySpan<byte>(&raw, 16));
     }
 
     private void ConfigureTimestampConversion(in TRACE_LOGFILE_HEADER header)

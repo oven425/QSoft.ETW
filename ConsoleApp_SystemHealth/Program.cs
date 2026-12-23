@@ -15,9 +15,18 @@ try
     {
         Console.WriteLine("SystemHealth [--output DIRECTORY] [--seconds N] [--stacks] [--profile]");
         Console.WriteLine("             | --triage [--output DIRECTORY] [--seconds N]");
-        Console.WriteLine("             | [--focus cpu,memory,disk,network,gpu,audio,ui,devices,deep]");
+        Console.WriteLine("             | [--focus cpu,memory,disk,network,gpu,audio,ui,devices,fileio,deep]");
         Console.WriteLine("             | --analyze FILE.etl [--output DIRECTORY] | --self-test");
         Console.WriteLine("--triage 只讀取 Windows 效能計數器,不啟動 ETW;其他擷取需系統管理員。");
+        Console.WriteLine("  triage 建議門檻(量測不足 10 秒不建議):");
+        Console.WriteLine("    CPU    : 總 CPU P95>=80% 且 queue P95>=1、單核 P95>=80%、單核>=80% 累計>=3 秒、");
+        Console.WriteLine("             單核 Max>=95%、DPC 或 Interrupt P95>=10%");
+        Console.WriteLine("    Memory : 最低可用記憶體 <=10%");
+        Console.WriteLine("    Disk   : _Total 平均延遲 P95>=50 ms(busy% 單獨不觸發)");
+        Console.WriteLine("  --focus 會自動納入依賴來源,未列出的來源不擷取:");
+        Console.WriteLine("    cpu→+WMI,WHEA  memory→+disk,WHEA,Resource-Exhaustion  network→+WLAN,WMI,TCPIP ConnectPath  audio→+cpu,WMI");
+        Console.WriteLine("    ui→+gpu  devices→+audio,cpu,WLAN,WMI  deep→+fileio(fileio 不含 ALPC/SystemCall)");
+        Console.WriteLine("    disk→+StorPort(Warning 以上);gpu/fileio 不帶其他來源;Focused capture 不給總分。");
         Console.WriteLine("輸出整體健檢報告 report.html / report.json / report.md。");
         Console.WriteLine("預設擷取 60 秒;擷取期間照常操作,問題重現後按 Ctrl+C 可提早結束並分析。");
         return 0;
@@ -71,7 +80,10 @@ try
             throw new IOException($"Refusing to overwrite an existing triage report in {output}.");
         File.WriteAllText(triageJson, JsonSerializer.Serialize(result, triageOptions), new UTF8Encoding(false));
         File.WriteAllText(triageMarkdown, BuildTriageMarkdown(result), new UTF8Encoding(false));
-        Console.WriteLine($"CPU P95 {result.CpuP95:F1}%;可用記憶體最低 {result.AvailableMemoryMinMb:F0} MB ({result.AvailableMemoryMinPercent:F1}%);磁碟忙碌 P95 {result.DiskBusyP95:F1}%;延遲 P95 {result.DiskLatencyP95Ms:F2} ms。");
+        Console.WriteLine($"Counter 取樣間隔 {result.SampleIntervalMs} ms;CPU P95 {result.CpuP95:F1}%;單核心最大 CPU P95/Max {result.MaxCoreCpuP95:F1}/{result.MaxCoreCpuMax:F1}%（≥80% {result.MaxCoreCpuAbove80Seconds:F1}s）;" +
+                          $"佇列 P95/Max {result.ProcessorQueueP95:F1}/{result.ProcessorQueueMax:F1}（≥1 {result.ProcessorQueueAbove1Seconds:F0}s）;" +
+                          $"DPC/Interrupt P95 {result.DpcP95:F1}/{result.InterruptP95:F1}%;可用記憶體最低 {result.AvailableMemoryMinMb:F0} MB ({result.AvailableMemoryMinPercent:F1}%);" +
+                          $"磁碟忙碌 P95 {result.DiskBusyP95:F1}%;各取樣全磁碟平均延遲(Avg. Disk sec/Transfer _Total)的 P95 {result.DiskLatencyP95Ms:F2} ms。");
         Console.WriteLine($"建議追蹤焦點:{string.Join("、", result.RecommendedFocus)}");
         Console.WriteLine($"Triage JSON:{triageJson}");
         Console.WriteLine($"Triage Markdown:{triageMarkdown}");
@@ -93,21 +105,30 @@ try
     Console.WriteLine($"讀取 {input}");
     var watch = System.Diagnostics.Stopwatch.StartNew();
     TraceData trace = TraceData.Read(input, win32kMonitoringEnabled: captured && selection.Includes("ui"),
-        pnpMonitoringEnabled: captured && selection.Includes("devices"), wlanMonitoringEnabled: captured && selection.Includes("devices"),
+        pnpMonitoringEnabled: captured && selection.Includes("devices"),
+        wlanMonitoringEnabled: captured && (selection.Includes("devices") || selection.Includes("wlan")),
         audioMonitoringEnabled: captured && selection.Includes("audio"), memoryMonitoringEnabled: captured && selection.Includes("memory"),
-        gpuMonitoringEnabled: captured && selection.Includes("gpu"), fileIoMonitoringEnabled: captured && selection.Includes("deep"),
+        gpuMonitoringEnabled: captured && selection.Includes("gpu"), dwmMonitoringEnabled: captured && selection.Includes("gpu"),
+        fileIoMonitoringEnabled: captured && selection.Includes("fileio"),
         alpcMonitoringEnabled: captured && selection.Includes("deep"), systemCallMonitoringEnabled: captured && selection.Includes("deep"),
         profileMonitoringEnabled: captured && profile,
         selfProcessId: captured ? (uint)Environment.ProcessId : null,
         usbMonitoringEnabled: captured && selection.Includes("devices"),
+        cameraMonitoringEnabled: captured && selection.Includes("devices"),
         kernelCpuMonitoringEnabled: captured,
         diskMonitoringEnabled: captured && selection.Includes("disk"),
         networkMonitoringEnabled: captured && selection.Includes("network"),
-        wmiMonitoringEnabled: captured && selection.Includes("network"),
+        wmiMonitoringEnabled: captured && selection.Includes("wmi"),
         powerMonitoringEnabled: captured && selection.Includes("cpu"),
         stackMonitoringEnabled: captured && stacks,
         monitoringSelectionKnown: captured,
-        processorIdleParkingMonitoringEnabled: captured && selection.Includes("cpu"));
+        processorIdleParkingMonitoringEnabled: captured && selection.Includes("cpu"),
+        fullCapture: captured && selection.IsFull,
+        captureFocus: selection.IncludedScopes,
+        wheaMonitoringEnabled: captured && (selection.Includes("cpu") || selection.Includes("memory")),
+        storPortMonitoringEnabled: captured && selection.Includes("disk"),
+        resourceExhaustionMonitoringEnabled: captured && selection.Includes("memory"),
+        tcpipConnectMonitoringEnabled: captured && selection.Includes("network"));
     if (captured)
     {
         trace.Metadata.EventsLost = Math.Max(trace.Metadata.EventsLost, captureLoss.EventsLost);
@@ -154,6 +175,11 @@ try
             ["Audio"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.Audio),
             ["GPU TDR"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.Gpu),
             ["Win32k UI"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.Win32k),
+            ["WHEA"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.Whea),
+            ["StorPort"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.StorPort),
+            ["Resource-Exhaustion"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.ResourceExhaustion),
+            ["WMI 11/13/5858"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.Wmi),
+            ["TCPIP ConnectPath"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.Tcpip),
         },
         ReadSeconds = readSeconds,
         AnalyzeSeconds = analyzeSeconds,
@@ -196,10 +222,14 @@ static string BuildTriageMarkdown(TriageReport report)
     markdown.AppendLine("# Counter-only 系統快篩").AppendLine()
         .AppendLine($"- 開始時間:{report.StartedAt:yyyy-MM-dd HH:mm:ss}")
         .AppendLine($"- 量測時間:{report.DurationSeconds:F1} 秒(要求 {report.RequestedSeconds} 秒)")
+        .AppendLine($"- Counter 取樣間隔:{report.SampleIntervalMs} ms")
         .AppendLine($"- CPU P95:{report.CpuP95:F1}%")
+        .AppendLine($"- 單核心最大 CPU P95/Max:{report.MaxCoreCpuP95:F1}/{report.MaxCoreCpuMax:F1}%;≥80% {report.MaxCoreCpuAbove80Seconds:F1} 秒")
+        .AppendLine($"- Processor Queue Length P95/Max:{report.ProcessorQueueP95:F1}/{report.ProcessorQueueMax:F1};≥1 {report.ProcessorQueueAbove1Seconds:F0} 秒")
+        .AppendLine($"- DPC/Interrupt P95:{report.DpcP95:F1}/{report.InterruptP95:F1}%")
         .AppendLine($"- 可用記憶體最低:{report.AvailableMemoryMinMb:F0} MB ({report.AvailableMemoryMinPercent:F1}%)")
-        .AppendLine($"- 磁碟忙碌 P95:{report.DiskBusyP95:F1}%")
-        .AppendLine($"- 磁碟延遲 P95:{report.DiskLatencyP95Ms:F2} ms")
+        .AppendLine($"- 磁碟忙碌 P95(_Total % Disk Time,多磁碟可超過 100%):{report.DiskBusyP95:F1}%")
+        .AppendLine($"- 磁碟延遲:各取樣全磁碟平均延遲(Avg. Disk sec/Transfer _Total)的 P95 {report.DiskLatencyP95Ms:F2} ms;不是逐 I/O 延遲 P95")
         .AppendLine()
         .AppendLine("建議的深入追蹤焦點:");
     foreach (string focus in report.RecommendedFocus) markdown.AppendLine($"- {focus}");
@@ -212,6 +242,8 @@ static string BuildTriageMarkdown(TriageReport report)
     }).Where(focus => focus.Length > 0)];
     if (focusIds.Length == report.RecommendedFocus.Count)
         markdown.AppendLine().AppendLine($"可用 `--focus {string.Join(",", focusIds)}` 收斂下一次 ETW 擷取來源。");
+    else if (report.RecommendedFocus.Contains(WindowsTriage.InsufficientWindowMessage))
+        markdown.AppendLine().AppendLine($"量測不足 {WindowsTriage.MinRecommendationSeconds:F0} 秒，不提供焦點建議；請延長快篩時間。");
     else
         markdown.AppendLine().AppendLine("沒有單一資源飽和訊號；可保留完整來源或依實際症狀選擇焦點。");
     markdown.AppendLine().AppendLine("此快篩只使用 Windows 效能計數器；建議是定位線索，不等同 ETW 因果證據。");
@@ -224,7 +256,7 @@ static HashSet<string>? ParseFocus(string? value)
     string[] requested = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     if (requested.Length == 0) throw new ArgumentException("--focus requires one or more comma-separated focus names.");
     if (requested.Length == 1 && requested[0].Equals("full", StringComparison.OrdinalIgnoreCase)) return null;
-    string[] supported = ["cpu", "memory", "disk", "network", "gpu", "audio", "ui", "devices", "deep"];
+    string[] supported = ["cpu", "memory", "disk", "network", "gpu", "audio", "ui", "devices", "fileio", "deep"];
     HashSet<string> focus = new(requested, StringComparer.OrdinalIgnoreCase);
     string[] unknown = [.. focus.Except(supported, StringComparer.OrdinalIgnoreCase)];
     if (unknown.Length > 0) throw new ArgumentException($"Unknown --focus value(s): {string.Join(", ", unknown)}.");
@@ -234,14 +266,18 @@ static HashSet<string>? ParseFocus(string? value)
 static List<string> CaptureSources(CaptureSelection selection, bool stacks, bool profile)
 {
     List<string> sources = ["Kernel: Process, Thread, ImageLoad, CSwitch, Dispatcher, DPC, Interrupt"];
-    if (selection.Includes("disk")) sources.Add("Kernel DiskIO");
-    if (selection.Includes("network")) sources.Add("Kernel TcpIp, WMI Activity");
-    if (selection.Includes("memory")) sources.Add("Kernel HardFaults, Kernel Memory(MemInfo)");
-    if (selection.Includes("gpu")) sources.Add("DxgKrnl GPU, TDR");
+    if (selection.Includes("disk")) sources.Add("Kernel DiskIO, StorPort(Warning 以上)");
+    if (selection.Includes("network")) sources.Add("Kernel TcpIp, Microsoft-Windows-TCPIP ConnectPath");
+    if (selection.Includes("wmi")) sources.Add("WMI-Activity");
+    if (selection.Includes("cpu") || selection.Includes("memory")) sources.Add("WHEA-Logger");
+    if (selection.Includes("memory")) sources.Add("Kernel HardFaults, Kernel Memory(MemInfo), Resource-Exhaustion-Detector");
+    if (selection.Includes("gpu")) sources.Add("DxgKrnl GPU, TDR; DWM frame/composition");
     if (selection.Includes("audio")) sources.Add("Audio");
     if (selection.Includes("ui")) sources.Add("Win32k UI");
-    if (selection.Includes("devices")) sources.Add("USB, Kernel-PnP, WLAN-AutoConfig");
-    if (selection.Includes("deep")) sources.Add("Kernel FileIO, ALPC, SystemCall");
+    if (selection.Includes("devices")) sources.Add("USB, Kernel-PnP");
+    if (selection.Includes("wlan")) sources.Add("WLAN-AutoConfig");
+    if (selection.Includes("fileio")) sources.Add("Kernel FileIO");
+    if (selection.Includes("deep")) sources.Add("ALPC, SystemCall");
     if (selection.Includes("cpu")) sources.Add("CPU frequency/power/thermal, C-state exit and core parking");
     if (stacks) sources.Add("Kernel stacks: ContextSwitch, ReadyThread");
     if (profile) sources.Add("Profile samples and Profile stacks");
@@ -305,18 +341,23 @@ static (uint EventsLost, uint BuffersLost) Capture(string path, int seconds, boo
 
     if (selection.Includes("disk")) builder.WithConfig(KernelTraceFlags.EVENT_TRACE_FLAG_DISK_IO);
     if (selection.Includes("network")) builder.WithConfig(KernelTraceFlags.EVENT_TRACE_FLAG_NETWORK_TCPIP)
-        .WithProvider(TraceSessionBuilder.WmiActivityProviderGuid);
+        .WithProvider(ErrorProviders.Tcpip, ErrorProviders.TcpipConnectPathKeyword);
+    if (selection.Includes("wmi")) builder.WithProvider(TraceSessionBuilder.WmiActivityProviderGuid);
+    if (selection.Includes("cpu") || selection.Includes("memory")) builder.WithProvider(ErrorProviders.Whea);
+    // StorPort 只收 Warning 以上,避免逐 I/O 的 Verbose 事件灌爆 trace。
+    if (selection.Includes("disk")) builder.WithProvider(ErrorProviders.StorPort, 3, 0xFFFFFFFFFFFFFFFF);
     if (selection.Includes("memory")) builder.WithConfig(KernelTraceFlags.EVENT_TRACE_FLAG_MEMORY_HARD_FAULTS)
-        .WithProvider(TraceSessionBuilder.KernelMemoryProviderGuid, TraceSessionBuilder.KernelMemoryMemInfoKeyword);
-    if (selection.Includes("gpu")) builder.WithGpuMonitoring();
+        .WithProvider(TraceSessionBuilder.KernelMemoryProviderGuid, TraceSessionBuilder.KernelMemoryMemInfoKeyword)
+        .WithProvider(ErrorProviders.ResourceExhaustion);
+    if (selection.Includes("gpu")) builder.WithGpuMonitoring().WithDisplayFrameMonitoring();
     if (selection.Includes("cpu")) builder.WithSystemPowerMonitoring(includeProcessorDeliveredFrequency: true,
         includeProcessorIdleAndParking: true);
-    if (selection.Includes("devices")) builder.WithUsbMonitoring(UsbTransferTraceLevel.Headers)
-        .WithPnPMonitoring().WithWlanMonitoring();
+    if (selection.Includes("devices")) builder.WithCameraMonitoring(UsbTransferTraceLevel.Headers).WithPnPMonitoring();
+    if (selection.Includes("wlan") || selection.Includes("devices")) builder.WithWlanMonitoring();
     if (selection.Includes("audio")) builder.WithAudioGlitchMonitoring();
     if (selection.Includes("ui")) builder.WithWin32kUiMonitoring();
-    if (selection.Includes("deep")) builder.WithFileIoMonitoring(includeInit: true)
-        .WithAlpcMonitoring().WithSystemCallMonitoring();
+    if (selection.Includes("fileio")) builder.WithFileIoMonitoring(includeInit: true);
+    if (selection.Includes("deep")) builder.WithAlpcMonitoring().WithSystemCallMonitoring();
 
     builder
         .WithSessionNamePrefix("SystemHealth")
@@ -333,9 +374,11 @@ static (uint EventsLost, uint BuffersLost) Capture(string path, int seconds, boo
     using CancellationTokenSource stop = new();
     ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; stop.Cancel(); };
     Console.CancelKeyPress += handler;
+    using CaptureMetadataSampler metadataSampler = new(path);
     try
     {
         session.Start();
+        metadataSampler.Start();
         Console.WriteLine($"擷取中,最長 {seconds} 秒。請重現問題(例如播放音樂時開啟程式),完成後按 Ctrl+C 提早結束。");
         for (int elapsed = 0; elapsed < seconds && !stop.IsCancellationRequested; elapsed++)
         {
@@ -345,8 +388,12 @@ static (uint EventsLost, uint BuffersLost) Capture(string path, int seconds, boo
     }
     finally
     {
-        session.Stop();
-        Console.CancelKeyPress -= handler;
+        try { session.Stop(); }
+        finally
+        {
+            try { metadataSampler.Stop(); }
+            finally { Console.CancelKeyPress -= handler; }
+        }
     }
     return (session.EventsLost, session.LogBuffersLost + session.RealTimeBuffersLost);
 }

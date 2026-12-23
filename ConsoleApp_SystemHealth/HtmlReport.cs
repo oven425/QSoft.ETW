@@ -16,6 +16,16 @@ internal static class HtmlReport
     };
     private static string ConfName(Confidence c) => c switch { Confidence.High => "高", Confidence.Medium => "中", _ => "低" };
     private static string StatusName(Status s) => s switch { Status.Ok => "正常", Status.Warn => "注意", Status.Bad => "異常", _ => "未量測" };
+    private static string SloStateName(string s) => s switch
+    {
+        "ok" => "正常", "violated" => "違反", "unmeasured" => "未量測", "insufficient" => "樣本不足", _ => s,
+    };
+    private static string SloSli(SloRow row) => row.Sli is not { } value ? "?" : row.Dimension switch
+    {
+        "frame" or "audio" or "wake" => $"{value * 100:F2}%",
+        "ui_response" => $"{value:F2}/分",
+        _ => F(value),
+    };
 
     public static string Build(HealthReport r)
     {
@@ -46,7 +56,9 @@ ul{margin:4px 0 8px;padding-left:20px}svg text{fill:var(--fg);font-size:11px}
 </style></head><body><main>
 """);
         h.Append($"<h1>系統健檢報告</h1><p class=\"muted\">{E(Path.GetFileName(r.TracePath))} · 開始 {r.TraceStart:yyyy-MM-dd HH:mm:ss} · 長度 {F(r.DurationSeconds)} 秒 · {r.Cores} 核心" +
-                 (r.MemoryGb > 0 ? $" · {F(r.MemoryGb)} GB" : "") + $" · {r.ProcessCount} 個行程</p>");
+                 (r.MemoryGb > 0 ? $" · {F(r.MemoryGb)} GB" : "") + $" · {r.ProcessCount} 個行程 · 擷取範圍：{E(r.CaptureScope)}</p>");
+        if (r.UncapturedFocus.Count > 0)
+            h.Append($"<p class=\"muted\">未擷取範圍：{E(string.Join("、", r.UncapturedFocus))}</p>");
         h.Append("<nav aria-label=\"目錄\"><a href=\"#findings\">問題清單</a><a href=\"#timeline\">時間軸</a><a href=\"#use\">USE</a><a href=\"#red\">RED</a><a href=\"#startup\">應用啟動</a><a href=\"#procs\">行程</a><a href=\"#profile\">On-CPU 火焰圖</a><a href=\"#drivers\">驅動程式</a><a href=\"#healthy\">已排除</a><a href=\"#gaps\">未涵蓋</a></nav>");
 
         h.Append("<div class=\"kpis\">");
@@ -56,29 +68,16 @@ ul{margin:4px 0 8px;padding-left:20px}svg text{fill:var(--fg);font-size:11px}
         foreach (var (k, v) in r.Kpi) h.Append($"<div class=\"kpi\"><span class=\"muted\">{E(k)}</span><b>{E(v)}</b></div>");
         h.Append("</div>");
 
+        h.Append("<h2 id=\"slo\">症狀 SLO 維度</h2><div class=\"scroll\"><table><tr><th>維度</th><th>狀態</th><th>SLI</th><th>目標</th><th>來源</th><th>扣分</th><th>說明</th></tr>");
+        foreach (SloRow slo in r.Slo)
+            h.Append($"<tr><td>{E(slo.Dimension)}</td><td>{E(SloStateName(slo.State))}</td><td>{E(SloSli(slo))}</td><td>{E(slo.Target)}</td><td>{(slo.Source == "public" ? "公開" : "自訂")}</td><td>{(slo.Deduction is { } deduction ? F(deduction) : "?")}</td><td class=\"muted\">{E(slo.Note)}</td></tr>");
+        h.Append("</table></div>");
+
         h.Append("<h2 id=\"findings\">問題清單(依影響排序)</h2>");
         if (r.Findings.Count == 0) h.Append("<p>沒有發現問題。</p>");
         int n = 0;
-        foreach (Finding f in r.Findings)
-        {
-            int sev = (int)f.Severity;
-            h.Append($"<details class=\"f s{sev}\"{(n++ < 3 ? " open" : "")}><summary><span class=\"sev b{sev}\">{SevName(f.Severity)}</span>{E(f.Title)}</summary>");
-            h.Append($"<div class=\"axes\"><span>症狀:{E(f.Symptom)}</span><span>資源:{E(f.Resource)}</span><span>機制:{E(f.Mechanism)}</span><span>方法:{E(f.Method)}</span><span>信心:{ConfName(f.Confidence)}</span></div>");
-            h.Append($"<p>{E(f.Summary)}</p>");
-            if (f.ConfidenceReason.Length > 0) h.Append($"<p class=\"muted\">信心依據:{E(f.ConfidenceReason)}</p>");
-            Parties(h, "加害者 / 原因", f.Culprits);
-            Parties(h, "受害者", f.Victims);
-            if (f.Evidence.Count > 0)
-            {
-                h.Append("<b>證據</b><ul>");
-                foreach (string e in f.Evidence) h.Append($"<li>{E(e)}</li>");
-                h.Append("</ul>");
-            }
-            if (f.Windows.Count > 0)
-                h.Append("<p><b>時間窗</b>:" + string.Join("、", f.Windows.Take(12).Select(w => $"{F(w.StartSec, "F2")}–{F(w.EndSec, "F2")}s({E(w.Note)})")) + "</p>");
-            if (f.Recommendation.Length > 0) h.Append($"<p><b>建議</b>:{E(f.Recommendation)}</p>");
-            h.Append("</details>");
-        }
+        AppendFindingSection(h, "症狀（SLO 違反）", r.Findings.Where(f => f.IsSymptom).ToList(), ref n);
+        AppendFindingSection(h, "證據層（資源與原因）", r.Findings.Where(f => !f.IsSymptom).ToList(), ref n);
 
         h.Append("<h2 id=\"timeline\">時間軸熱圖</h2><p class=\"muted\">每格為該時段的最大值;顏色深淺:綠=正常、黃=注意、紅=異常。下方標記為 RED 症狀與事件(滑鼠停留可看說明)。</p>");
         Heatmap(h, r);
@@ -103,7 +102,7 @@ ul{margin:4px 0 8px;padding-left:20px}svg text{fill:var(--fg);font-size:11px}
         h.Append("</table></div>");
         if (r.ApplicationStarts.Count > 100) h.Append($"<p class=\"muted\">明細僅列前 100 次啟動；JSON 保留全部 {r.ApplicationStarts.Count} 筆。</p>");
 
-        h.Append("<h2 id=\"procs\">行程:加害者與受害者</h2><p class=\"muted\">造成他人等待 = 佔用 CPU 使他人排隊 + 持有鎖使他人等待(TSA 喚醒鏈回推)。受到延誤 = 自身在等 CPU/分頁/磁碟/鎖/中斷/配額的時間。</p>");
+        h.Append("<h2 id=\"procs\">行程:疑似延誤他人與受延誤</h2><p class=\"muted\">造成他人等待(近似) = 佔用 CPU 使他人排隊(同核心佔用比例分攤,上限為該行程 on-CPU 時間) + 持有鎖使他人等待(TSA 喚醒鏈回推)；跨受害者可能重疊，不是因果證明。受到延誤 = 自身在等 CPU/分頁/磁碟/鎖/中斷/配額的時間。</p>");
         h.Append("<div class=\"scroll\"><table><tr><th>行程</th><th>CPU %</th><th>Running %</th><th>Profile CPU % / samples</th><th>火焰圖</th><th>造成他人等待 (ms)</th><th>受到延誤 (ms)</th><th>等 CPU</th><th>分頁</th><th>磁碟</th><th>鎖</th><th>被中斷</th><th>配額</th><th>角色</th></tr>");
         foreach (ProcessRow p in r.Processes)
         {
@@ -138,6 +137,37 @@ ul{margin:4px 0 8px;padding-left:20px}svg text{fill:var(--fg);font-size:11px}
         h.Append("</table></div>");
         h.Append("<p class=\"muted\">方法論:Brendan Gregg USE Method / TSA Method / Off-CPU Analysis,Tom Wilkie RED Method。</p></main></body></html>");
         return h.ToString();
+    }
+
+    private static void AppendFindingSection(StringBuilder h, string title, List<Finding> findings, ref int n)
+    {
+        h.Append($"<h3>{E(title)} ({findings.Count})</h3>");
+        if (findings.Count == 0)
+        {
+            h.Append("<p class=\"muted\">沒有項目。</p>");
+            return;
+        }
+        foreach (Finding f in findings)
+        {
+            int sev = (int)f.Severity;
+            h.Append($"<details class=\"f s{sev}\"{(n++ < 3 ? " open" : "")}><summary><span class=\"sev b{sev}\">{SevName(f.Severity)}</span>{E(f.Title)}" +
+                     (f.SloDeduction is { } deduction ? $" · SLO 扣分 {F(deduction)}" : "") + "</summary>");
+            h.Append($"<div class=\"axes\"><span>症狀:{E(f.Symptom)}</span><span>資源:{E(f.Resource)}</span><span>機制:{E(f.Mechanism)}</span><span>方法:{E(f.Method)}</span><span>信心:{ConfName(f.Confidence)}</span></div>");
+            h.Append($"<p>{E(f.Summary)}</p>");
+            if (f.ConfidenceReason.Length > 0) h.Append($"<p class=\"muted\">信心依據:{E(f.ConfidenceReason)}</p>");
+            Parties(h, "加害者 / 原因", f.Culprits);
+            Parties(h, "受害者", f.Victims);
+            if (f.Evidence.Count > 0)
+            {
+                h.Append("<b>證據</b><ul>");
+                foreach (string e in f.Evidence) h.Append($"<li>{E(e)}</li>");
+                h.Append("</ul>");
+            }
+            if (f.Windows.Count > 0)
+                h.Append("<p><b>時間窗</b>:" + string.Join("、", f.Windows.Take(12).Select(w => $"{F(w.StartSec, "F2")}–{F(w.EndSec, "F2")}s({E(w.Note)})")) + "</p>");
+            if (f.Recommendation.Length > 0) h.Append($"<p><b>建議</b>:{E(f.Recommendation)}</p>");
+            h.Append("</details>");
+        }
     }
 
     private sealed class FlameNode(string name)

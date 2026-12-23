@@ -96,6 +96,7 @@ internal sealed partial class Analyzer
     }
 
     // 21. RED:UI 輸入/訊息處理延遲(Win32k MessageCheckDelay/InputProcessDelay)
+    // [分類] RED-Duration | 資料: Win32k UIUnresponsiveness DelayTimeMs | 分母: UI 延遲事件數/追蹤秒數 | 判讀: 事件延遲窗的 TSA 是相關性,背景 UI 不進前景 SLO
     private void RuleUiResponsiveness(List<Finding> findings, List<Check> healthy)
     {
         var events = Dev(DeviceSource.Win32k).Where(e => Win32kUiEventIds.Contains(e.EventId))
@@ -128,9 +129,11 @@ internal sealed partial class Analyzer
             Confidence = Confidence.High,
             ConfidenceReason = "Microsoft-Windows-Win32k UIUnresponsiveness 事件直接提供 DelayTimeMs;延遲窗內的 TSA 是相關性分析",
             Method = "RED(Errors=延遲事件、Duration=DelayTimeMs) + TSA",
-            Summary = $"Win32k 記錄 {events.Count} 次 UI 延遲,P50 {Stats.Ms(Stats.Percentile(durations, 50))},P95 {Stats.Ms(Stats.Percentile(durations, 95))},最長 {Stats.Ms(max)}。此欄位是事件所量到的延遲,不等同視窗整段無回應的總時間。",
+            Summary = $"Win32k 記錄 {events.Count} 次 UI 延遲({events.Count / _dur * 60:F2} 次/分,分母為擷取 {_dur:F1} 秒;Win32k 只在延遲時發事件,無總訊息數可作分母),P50 {Stats.Ms(Stats.Percentile(durations, 50))},P95 {Stats.Ms(Stats.Percentile(durations, 95))},最長 {Stats.Ms(max)}。此欄位是事件所量到的延遲,不等同視窗整段無回應的總時間。",
             Recommendation = "先檢查證據中的目標程式;若 TSA 顯示 CPU 排隊、磁碟/分頁或鎖等待,再處理對應資源。若主要為執行時間,檢查該程式 UI 執行緒是否執行耗時工作。",
         };
+        if (events.Any(e => e.Ms > 200 && IsForegroundAt(e.Event.Pid, e.Event.Time) == true))
+            f.SloDimensions.Add(SloDimension.Ui);
         var selectedEvents = events.OrderByDescending(e => e.Ms).Take(10)
             .Concat(events.Take(10))
             .DistinctBy(e => (e.Event.Time, e.Event.EventId))
@@ -163,6 +166,7 @@ internal sealed partial class Analyzer
 
     private List<AudioPump>? _pumps;
 
+    // [分類] RED-Errors | 資料: Audio Pump pass、TimeDelta 與 WorkDuration | 分母: Pump pass 數 | 判讀: 間隔超過 1.5 個裝置週期算 late,>50 週期視為重啟
     private List<AudioPump> Pumps()
     {
         if (_pumps is not null) return _pumps;
@@ -172,7 +176,6 @@ internal sealed partial class Analyzer
         {
             var pos = g.Where(e => e.EventId == 135).ToList();
             var work = g.Where(e => e.EventId == 140).ToList();
-            if (pos.Count < 20) continue;
             double period = pos.Select(e => e.GetLong("DevicePeriod")).Where(v => v > 0).DefaultIfEmpty(100000).First();
             List<long> late = [];
             double maxGap = 0;
@@ -194,6 +197,7 @@ internal sealed partial class Analyzer
     }
 
     // 15. RED:音訊引擎(Pump 延遲、glitch 事件)
+    // [分類] RED-Errors | 資料: Audio Pump late、overrun 與 glitch events | 分母: Pump pass 或明確事件數 | 判讀: Pump 未啟動標未量測,不宣稱音訊正常
     private void RuleAudioEngine(List<Finding> findings, List<Check> healthy)
     {
         var glitches = Dev(DeviceSource.Audio).Where(e => e.EventId is not (135 or 140)).ToList();
@@ -202,7 +206,9 @@ internal sealed partial class Analyzer
         int late = pumps.Sum(p => p.Late), over = pumps.Sum(p => p.Overruns);
         if (glitches.Count == 0 && late == 0 && over == 0)
         {
-            healthy.Add(new("音訊引擎", $"{pumps.Count} 個串流、{pumps.Sum(p => p.Passes)} 次處理,無延遲或 glitch;工作時間 P99 {Stats.Ms(pumps.Max(p => p.WorkP99Ms))}"));
+            int passes = pumps.Sum(p => p.Passes);
+            if (passes >= 100)
+                healthy.Add(new("音訊引擎", $"{pumps.Count} 個串流、{passes} 次處理,無延遲或 glitch;工作時間 P99 {Stats.Ms(pumps.Max(p => p.WorkP99Ms))}"));
             return;
         }
         Finding f = new()
@@ -221,6 +227,7 @@ internal sealed partial class Analyzer
                       $"單次處理超過預算 {over} 次。",
             Recommendation = "對照同時間的「即時逾時」與 DPC/ISR 發現;音訊 Pump 延遲多由 DPC 過長或 CPU 飽和造成。",
         };
+        f.SloDimensions.Add(SloDimension.Audio);
         foreach (AudioPump p in pumps)
             f.Evidence.Add($"Pump {p.Instance}:{p.Passes} 次、週期 {p.PeriodMs:F1} ms,逾時 {p.Late} 次,工作 P99 {Stats.Ms(p.WorkP99Ms)}/預算 {Stats.Ms(p.BudgetMs)}");
         foreach (var g in glitches.GroupBy(e => (e.EventId, e.Task)).OrderByDescending(g => g.Count()).Take(5))
@@ -234,6 +241,7 @@ internal sealed partial class Analyzer
     }
 
     // 16. USE:USB(錯誤、反覆斷線、喚醒過慢)
+    // [分類] RED-Errors | 資料: USB URB status、port 與 power transition | 分母: USB transfer/事件數 | 判讀: 正常取消與真實傳輸錯誤分開
     private void RuleUsb(List<Finding> findings, List<Check> healthy)
     {
         if (_t.Usb is not { } usb || (usb.Transfers.Count == 0 && usb.Devices.Count == 0)) return;
@@ -324,21 +332,30 @@ internal sealed partial class Analyzer
     }
 
     // 17. USE:網路連線品質(TCP 重傳、連線失敗)
+    // [分類] RED-Errors | 資料: TCP retransmit/connect failure events | 分母: send/connect 代理數 | 判讀: 無鏈路分母時明示為錯誤代理,不稱網路利用率
     private void RuleNetwork(List<Finding> findings, List<Check> healthy)
     {
         if (_t.Net.Count == 0 && _t.NetControl.Count == 0) return;
-        var retrans = _t.NetControl.Where(n => n.Kind == TcpIpControlKind.Retransmit).ToList();
-        int sends = _t.Net.Count(n => n.Send);
+        // Loopback 不經實體鏈路,其重傳與送出都不納入外部網路錯誤率;位址未知(舊 ETL/缺 daddr)保守視為外部並揭露。
+        var retransAll = _t.NetControl.Where(n => n.Kind == TcpIpControlKind.Retransmit).ToList();
+        var retrans = retransAll.Where(n => n.Loopback != true).ToList();
+        int loopbackRetrans = retransAll.Count - retrans.Count;
+        int sends = _t.Net.Count(n => n.Send && n.Loopback != true);
+        int loopbackSends = _t.Net.Count(n => n.Send && n.Loopback == true);
+        int unknownAddress = retrans.Count(n => n.Loopback is null) + _t.Net.Count(n => n.Send && n.Loopback is null);
         double? ratioValue = Analyzer.RetransmitPerSendEvent(retrans.Count, sends);
         double ratio = ratioValue ?? 0;
         int connects = _t.NetControl.Count(n => n.Kind == TcpIpControlKind.Connect);
-        var retry = _t.NetControl.Where(n => n.Kind == TcpIpControlKind.Reconnect).ToList();
+        var retry = _t.NetControl.Where(n => n.Kind == TcpIpControlKind.Reconnect && n.Loopback != true).ToList();
         var fails = _t.NetControl.Where(n => n.Kind == TcpIpControlKind.Fail).ToList();
-        bool badRetrans = retrans.Count >= 20 && ratio >= 0.02;
+        bool badRetrans = retrans.Count >= 20 && (ratioValue is null || ratio >= 0.02);
         bool badConnect = (retry.Count >= 30 && retry.Count >= connects * 0.3) || fails.Count >= 30;
+        string loopbackNote = $"loopback 排除:重傳 {loopbackRetrans}、送出 {loopbackSends};位址未知 {unknownAddress} 筆(視為外部)";
         if (!badRetrans && !badConnect)
         {
-            healthy.Add(new("網路連線", $"TCP 重傳 {retrans.Count} 次({(ratioValue is { } r ? $"{Stats.Pct(r)} 每送出事件" : "分母未量測")}),連線 {connects} 次、重試 {retry.Count} 次"));
+            // 沒有送出事件就沒有分母,不能宣稱網路健康。
+            if (sends > 0)
+                healthy.Add(new("網路連線", $"TCP 重傳 {retrans.Count} 次({Stats.Pct(ratio)} 每送出事件,代理門檻未校準),連線 {connects} 次、重試 {retry.Count} 次;{loopbackNote}"));
             return;
         }
         if (badRetrans)
@@ -348,18 +365,22 @@ internal sealed partial class Analyzer
             Finding f = new()
             {
                 Id = "net-retransmit",
-                Severity = ratio >= 0.05 ? Severity.High : Severity.Medium,
+                Severity = ratioValue is null ? Severity.Medium : ratio >= 0.05 ? Severity.High : Severity.Medium,
                 Score = ratio * 1000 + retrans.Count / 10.0,
-                Title = $"TCP 重傳(代理比率) {Stats.Pct(ratio)}:{retrans.Count} 次/{sends} 送出事件",
+                Title = ratioValue is null
+                    ? $"TCP 重傳 {retrans.Count} 次(沒有送出事件可作分母)"
+                    : $"TCP 重傳(代理比率) {Stats.Pct(ratio)}:{retrans.Count} 次/{sends} 送出事件",
                 Symptom = "網頁/串流卡頓、視訊會議斷續、下載變慢",
                 Resource = "網路",
                 Mechanism = "封包遺失或延遲(Wi-Fi 訊號、壅塞、遠端伺服器)",
-                Confidence = Confidence.High,
-                ConfidenceReason = "Kernel TcpIp 重傳事件 ÷ 送出事件(代理比率,非精確封包遺失率)",
+                Confidence = ratioValue is null ? Confidence.Low : Confidence.Medium,
+                ConfidenceReason = ratioValue is null
+                    ? "只有重傳次數,沒有送出事件分母,無法判斷比例"
+                    : "Kernel TcpIp 重傳事件 ÷ 送出事件是代理比率(非 segment 遺失率),2%/5% 門檻尚未經實機校準",
                 Method = "USE(Errors=重傳)",
                 Summary = ratioValue is null
-                    ? "沒有送出事件可作分母,不計算重傳代理比率。"
-                    : "目前分母是送出事件數,不是 segment/封包總數;>2% 為自訂代理門檻,不宣稱精確遺失率。",
+                    ? $"沒有送出事件可作分母,不計算重傳代理比率;{loopbackNote}。"
+                    : $"目前分母是送出事件數,不是 segment/封包總數;>2% 為自訂代理門檻,不宣稱精確遺失率;{loopbackNote}。",
                 Recommendation = "比較有線與 Wi-Fi;檢查 Wi-Fi 訊號與頻段;若集中在單一遠端連接埠則可能是對方伺服器問題。",
             };
             foreach (var g in retrans.GroupBy(r => _id.Process(r.Pid, r.Time)).OrderByDescending(g => g.Count()).Take(5))
@@ -393,6 +414,7 @@ internal sealed partial class Analyzer
     }
 
     // 18. Wi-Fi 中斷/連線失敗
+    // [分類] RED-Errors | 資料: WLAN connect/disconnect/block events | 分母: WLAN 事件數 | 判讀: 事件是連線品質證據,不進症狀 SLO 扣分
     private void RuleWlan(List<Finding> findings, List<Check> healthy)
     {
         var wlan = Dev(DeviceSource.Wlan).ToList();
@@ -428,6 +450,7 @@ internal sealed partial class Analyzer
     }
 
     // 19. PnP:裝置啟動失敗、意外移除、Watchdog、反覆列舉、啟動緩慢
+    // [分類] RED-Errors | 資料: Kernel-PnP start/failure/removal events | 分母: 裝置事件數 | 判讀: 依事件 ID 與時間間隔判斷裝置錯誤
     private void RulePnP(List<Finding> findings, List<Check> healthy)
     {
         var pnp = Dev(DeviceSource.PnP).ToList();
@@ -523,10 +546,11 @@ internal sealed partial class Analyzer
     }
 
     // 20. GPU TDR
+    // [分類] RED-Errors | 資料: DxgKrnl TDR 事件 | 分母: 啟用期間觀察到的 TDR 數 | 判讀: provider 未啟用時維持未量測,零事件只代表未觀察到
     private void RuleTdr(List<Finding> findings, List<Check> healthy)
     {
-        if (_t.Gpu is null) return;
         var tdr = Dev(DeviceSource.Gpu).ToList();
+        if (!_t.GpuMonitoringEnabled && tdr.Count == 0) return;
         if (tdr.Count == 0) { healthy.Add(new("GPU 穩定性", "沒有 TDR(GPU 逾時重設)")); return; }
         var timeouts = tdr.Where(e => e.EventId is 540 or 541).ToList();
         Finding f = new()
@@ -553,6 +577,7 @@ internal sealed partial class Analyzer
     }
 
     // ── USE/RED 表格補充 ──
+    // [分類] USE-Errors | 資料: USB、網路、Wi-Fi、PnP、GPU 與 audio errors | 分母: 對應 transfer/request/event 數 | 判讀: 各資源使用自己的分母,不可混成單一錯誤率
     private void AddDeviceUse(List<UseRow> rows)
     {
         if (_t.Usb is { } usb && (usb.Transfers.Count > 0 || usb.Devices.Count > 0))
@@ -561,7 +586,7 @@ internal sealed partial class Analyzer
             int drops = usb.PortStatusChanges.Count(p => !p.IsConnected);
             rows.Add(new("USB [Windows 診斷]", $"{usb.Devices.Count(d => !d.IsRootHub)} 個裝置,{usb.Transfers.Count / _dur:F0} URB/s",
                 $"D0 喚醒最長 {usb.PowerTransitions.Where(p => p.Kind == UsbPowerTransitionKind.D0Entry).Select(p => p.Duration?.TotalMilliseconds ?? 0).DefaultIfEmpty(0).Max():F0} ms",
-                $"URB 失敗 {failed}、錯誤事件 {usb.Errors.Count}、斷線 {drops}",
+                $"URB 失敗 {failed}/{usb.Transfers.Count}({(usb.Transfers.Count == 0 ? "分母未量測" : Stats.Pct(failed / (double)usb.Transfers.Count))})、錯誤事件 {usb.Errors.Count}、斷線 {drops}",
                 usb.Errors.Count >= 10 || drops >= 2 ? Status.Bad : usb.Errors.Count > 0 || failed >= 5 || drops > 0 ? Status.Warn : Status.Ok,
                 "Windows 診斷擴充,不是 USE 資源;已排除正常的 URB 取消"));
         }
@@ -573,15 +598,31 @@ internal sealed partial class Analyzer
             !_t.PnPMonitoringEnabled && pnp.Count == 0 ? Status.Unknown : pnp.Any(e => PnPWatchdogIds.Contains(e.EventId)) ? Status.Bad : pnpErr > 0 ? Status.Warn : Status.Ok, "Windows 診斷擴充,不是 USE 資源;Kernel-PnP"));
         var wlan = Dev(DeviceSource.Wlan).ToList();
         int wdrop = wlan.Count(e => e.EventId is 8002 or 8003 or 8004);
-        string wifiErrors = !_t.WlanMonitoringEnabled && wlan.Count == 0 ? "?" : $"中斷/失敗 {wdrop}";
+        int wifiFailed = wlan.Count(e => e.EventId == 8002);
+        int wifiAttempts = Math.Max(wlan.Count(e => e.EventId == 8000), wlan.Count(e => e.EventId is 8001 or 8002));
+        string wifiErrors = !_t.WlanMonitoringEnabled && wlan.Count == 0 ? "?" :
+            $"連線失敗 {wifiFailed}/{wifiAttempts} 次嘗試({(wifiAttempts == 0 ? "分母未量測" : Stats.Pct(wifiFailed / (double)wifiAttempts))})、" +
+            $"中斷 {wlan.Count(e => e.EventId == 8003)}、封鎖 {wlan.Count(e => e.EventId == 8004)}";
         rows.Add(new("Wi-Fi [Windows 診斷]", "?", "?", wifiErrors,
             !_t.WlanMonitoringEnabled && wlan.Count == 0 ? Status.Unknown : wdrop >= 2 ? Status.Bad : wdrop > 0 ? Status.Warn : Status.Ok, "Windows 診斷擴充,不是 USE 資源;WLAN-AutoConfig"));
         var pumps = Pumps();
         int glitch = Dev(DeviceSource.Audio).Count(e => e.EventId is not (135 or 140));
-        if (pumps.Count > 0 || glitch > 0)
-            rows.Add(new("音訊引擎 [Windows 診斷]", pumps.Count == 0 ? "—" : $"工作 P99 {Stats.Ms(pumps.Max(p => p.WorkP99Ms))} / 預算 {Stats.Ms(pumps.Max(p => p.BudgetMs))}",
-                $"Pump 逾時 {pumps.Sum(p => p.Late)} 次", $"glitch {glitch}",
-                glitch >= 3 || pumps.Sum(p => p.Late) >= 10 ? Status.Bad : glitch > 0 || pumps.Sum(p => p.Late) > 0 ? Status.Warn : Status.Ok, "Windows 診斷擴充,不是 USE 資源;Microsoft-Windows-Audio"));
+        if (pumps.Count > 0 || glitch > 0 || _t.AudioMonitoringEnabled)
+        {
+            bool noAudioActivity = pumps.Count == 0 && glitch == 0;
+            bool insufficient = !noAudioActivity && pumps.Sum(p => p.Passes) < 100 && glitch == 0 &&
+                pumps.Sum(p => p.Late) == 0 && pumps.Sum(p => p.Overruns) == 0;
+            rows.Add(new("音訊引擎 [Windows 診斷]",
+                noAudioActivity || insufficient ? "?" : $"工作 P99 {Stats.Ms(pumps.Max(p => p.WorkP99Ms))} / 預算 {Stats.Ms(pumps.Max(p => p.BudgetMs))}",
+                noAudioActivity || insufficient ? "?" : $"Pump 逾時 {pumps.Sum(p => p.Late)} 次",
+                noAudioActivity || insufficient ? "?" : $"glitch {glitch}",
+                noAudioActivity || insufficient ? Status.Unknown :
+                    glitch >= 3 || pumps.Sum(p => p.Late) >= 10 ? Status.Bad :
+                    glitch > 0 || pumps.Sum(p => p.Late) > 0 ? Status.Warn : Status.Ok,
+                noAudioActivity ? "已啟用音訊追蹤，但未觀察到音訊活動；未量測" :
+                    insufficient ? $"樣本不足：{pumps.Sum(p => p.Passes)} 次 Pump，至少需要 100 次" :
+                    "Windows 診斷擴充,不是 USE 資源;Microsoft-Windows-Audio"));
+        }
     }
 
     private string NetSaturation()
@@ -591,18 +632,19 @@ internal sealed partial class Analyzer
 
     private string NetErrors()
     {
-        int retransmits = _t.NetControl.Count(n => n.Kind == TcpIpControlKind.Retransmit);
-        int sends = _t.Net.Count(n => n.Send);
+        int retransmits = _t.NetControl.Count(n => n.Kind == TcpIpControlKind.Retransmit && n.Loopback != true);
+        int sends = _t.Net.Count(n => n.Send && n.Loopback != true);
         string retransmitRate = Analyzer.RetransmitPerSendEvent(retransmits, sends) is { } ratio
             ? $"{Stats.Pct(ratio)} 每送出事件"
             : "分母未量測";
-        return $"重傳 {retransmits} 次({retransmitRate})、連線重試 {_t.NetControl.Count(n => n.Kind == TcpIpControlKind.Reconnect)}、失敗 {_t.NetControl.Count(n => n.Kind == TcpIpControlKind.Fail)}";
+        string connect = TcpConnect() is { } tcp ? $"連線{TcpFailureText(tcp)}" : "連線失敗分母未量測";
+        return $"重傳 {retransmits} 次({retransmitRate},不含 loopback)、連線重試 {_t.NetControl.Count(n => n.Kind == TcpIpControlKind.Reconnect && n.Loopback != true)}、{connect}";
     }
 
     private Status NetStatus()
     {
-        int retrans = _t.NetControl.Count(n => n.Kind == TcpIpControlKind.Retransmit);
-        int sends = _t.Net.Count(n => n.Send);
+        int retrans = _t.NetControl.Count(n => n.Kind == TcpIpControlKind.Retransmit && n.Loopback != true);
+        int sends = _t.Net.Count(n => n.Send && n.Loopback != true);
         double? ratioValue = Analyzer.RetransmitPerSendEvent(retrans, sends);
         if (ratioValue is null) return Status.Unknown;
         double ratio = ratioValue.Value;
@@ -611,6 +653,7 @@ internal sealed partial class Analyzer
 
     private string TdrErrors() => $"TDR {Dev(DeviceSource.Gpu).Count(e => e.EventId is 540 or 541)}";
 
+    // [分類] RED-Rate / RED-Errors | 資料: 裝置連線、傳輸與 audio 事件 | 分母: 活躍時間或可取得的 request 數 | 判讀: 不可取得分母時明示代理或未知
     private void AddDeviceRed(List<RedRow> rows)
     {
         var uiEvents = Dev(DeviceSource.Win32k).Where(e => Win32kUiEventIds.Contains(e.EventId))
@@ -631,7 +674,9 @@ internal sealed partial class Analyzer
         foreach (AudioPump p in Pumps().Take(3))
             rows.Add(new($"音訊引擎 Pump {p.Instance}", $"{p.Passes / _dur:F0}/s(週期 {p.PeriodMs:F1} ms)", $"{p.Late} 次逾時、{p.Overruns} 次超時",
                 $"工作 P99 {Stats.Ms(p.WorkP99Ms)} / 預算 {Stats.Ms(p.BudgetMs)};最長間隔 {(p.MaxGapMs > 0 ? Stats.Ms(p.MaxGapMs) : "正常")}",
-                p.Late >= 10 ? Status.Bad : p.Late > 0 || p.Overruns > 0 ? Status.Warn : Status.Ok, "audiodg 的實際處理節拍"));
+                p.Passes < 100 && p.Late == 0 && p.Overruns == 0 ? Status.Unknown
+                    : p.Late >= 10 ? Status.Bad : p.Late > 0 || p.Overruns > 0 ? Status.Warn : Status.Ok,
+                p.Passes < 100 ? $"樣本不足：{p.Passes} 次 Pump，至少需要 100 次" : "audiodg 的實際處理節拍"));
         if (_t.Usb is { Transfers.Count: > 0 } usb)
         {
             double[] dur = Stats.Sorted(usb.Transfers.Where(t => t.Duration is not null && t.TransferType != UsbTransferType.Interrupt)
@@ -641,12 +686,24 @@ internal sealed partial class Analyzer
                 dur.Length == 0 ? "—" : $"P50 {Stats.Ms(Stats.Percentile(dur, 50))} / P99 {Stats.Ms(Stats.Percentile(dur, 99))}",
                 failed >= 5 && failed / (double)usb.Transfers.Count >= 0.01 ? Status.Warn : Status.Ok, "延遲不含 Interrupt 端點(其等待時間取決於裝置何時有資料)"));
         }
-        if (_t.NetControl.Count > 0)
+        if (TcpConnect() is { } tcp)
         {
-            int connects = _t.NetControl.Count(n => n.Kind == TcpIpControlKind.Connect);
-            int retry = _t.NetControl.Count(n => n.Kind == TcpIpControlKind.Reconnect), fails = _t.NetControl.Count(n => n.Kind == TcpIpControlKind.Fail);
-            rows.Add(new("TCP 連線建立", $"{connects / _dur * 60:F1}/分", $"重試 {retry}、失敗 {fails}", "?(未量測握手時間)",
-                retry >= 30 && retry >= connects * 0.3 ? Status.Warn : Status.Ok, "Kernel TcpIp Connect/Reconnect/Fail"));
+            int retry = _t.NetControl.Count(n => n.Kind == TcpIpControlKind.Reconnect && n.Loopback != true);
+            double failureRate = tcp.Attempts == 0 ? 0 : tcp.Failed / (double)tcp.Attempts;
+            double handshakeP95 = tcp.HandshakeMs.Length == 0 ? 0 : Stats.Percentile(tcp.HandshakeMs, 95);
+            string errors = tcp.FromManifest
+                ? $"{TcpFailureText(tcp)};用戶端取消 {tcp.Cancelled}、SYN 重送 {tcp.SynRetransmits}"
+                : $"{TcpFailureText(tcp)};重試 {retry}";
+            string duration = tcp.HandshakeMs.Length > 0
+                ? $"握手 P50 {Stats.Ms(Stats.Percentile(tcp.HandshakeMs, 50))} / P95 {Stats.Ms(handshakeP95)} / 最長 {Stats.Ms(tcp.HandshakeMs[^1])}({tcp.HandshakeMs.Length} 筆)"
+                : tcp.FromManifest ? "?(無 1002→1033 配對)" : "?(需 TCPIP ConnectPath 才能量測握手時間)";
+            Status status = tcp.Attempts >= 5 && failureRate >= 0.2 || handshakeP95 >= 3000 ? Status.Bad
+                : tcp.Attempts >= 5 && failureRate >= 0.05 || handshakeP95 >= 1000 || !tcp.FromManifest && retry >= 30 && retry >= tcp.Attempts * 0.3 ? Status.Warn
+                : Status.Ok;
+            rows.Add(new("TCP 連線建立", $"{tcp.Attempts / _dur * 60:F1}/分(不含 loopback)", errors, duration, status,
+                tcp.FromManifest
+                    ? "Microsoft-Windows-TCPIP 1002→1033 以 Tcb 配對;失敗以 Tcb 去重(1034 等);STATUS_CANCELLED/1029 為用戶端取消,不算失敗"
+                    : "Kernel TcpIp Connect/Fail;分母 = Connect + Fail"));
         }
     }
 }
