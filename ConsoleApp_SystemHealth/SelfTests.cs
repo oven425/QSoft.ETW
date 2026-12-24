@@ -57,6 +57,7 @@ internal static class SelfTests
             ("GPU 未啟用與零事件分開判定", GpuCoverageStates),
             ("Focused capture 即使 SLO 全量也不給總分且 HTML 揭露範圍", FocusedCaptureScoreGate),
             ("完整量測來源才提供總分", FullCaptureScoreGate),
+            ("SLO provider payload 與啟用狀態前提", SloProviderPrerequisites),
             ("SLO known-answer vectors 與高刷新率深度正規化", SloKnownAnswers),
             ("SLO finding 分層排序與 JSON schema", SloFindingClassificationAndJson),
             ("SLO 未量測、樣本不足與事件遺失不給總分", SloCoverageStates),
@@ -77,6 +78,56 @@ internal static class SelfTests
 
         Console.WriteLine(failed == 0 ? "All self-tests passed." : $"{failed} self-test(s) failed.");
         return failed == 0 ? 0 : 1;
+    }
+
+    private static void SloProviderPrerequisites()
+    {
+        DeviceEventRec[] payloadless =
+        [
+            new(Ms(1), DeviceSource.Gpu, 1, 10, 0, 0, "GPU event without payload",
+                new Dictionary<string, string>()),
+            new(Ms(1), DeviceSource.Win32k, 37, 10, 0, 0, "UI event without DelayTimeMs",
+                new Dictionary<string, string>()),
+            new(Ms(1), DeviceSource.Audio, 135, 10, 0, 0, "Audio event without Pump fields",
+                new Dictionary<string, string>()),
+        ];
+        TraceData invalidPayloadTrace = Trace(10000,
+            [new(Ms(0), 0, 0, 100, 0, 0, 8, 0)],
+            gpuMonitoringEnabled: true, win32kMonitoringEnabled: true, audioMonitoringEnabled: true,
+            deviceEvents: [.. payloadless]);
+        HealthReport invalidPayload = new Analyzer(invalidPayloadTrace).Run("invalid-slo-payload.etl");
+        SloRow[] affectedPayloadRows = [.. invalidPayload.Slo.Where(s =>
+            s.Dimension is "frame" or "ui_response" or "audio")];
+        if (affectedPayloadRows.Length != 3 ||
+            affectedPayloadRows.Any(s => s.State != "insufficient" || s.Deduction is not null) ||
+            invalidPayload.HealthScore is not null)
+            throw new Exception("payloadless frame, UI, and audio provider events must be insufficient, not scored as healthy");
+
+        Dictionary<string, string> pumpFields = new()
+        {
+            ["PumpInstance"] = "0x1",
+            ["TimeDelta"] = "100000",
+            ["DevicePeriod"] = "100000",
+        };
+        DeviceEventRec[] eventsDespiteDisabledProviders =
+        [
+            new(Ms(1), DeviceSource.Gpu, 1, 10, 0, 0, "unexpected GPU",
+                new Dictionary<string, string> { ["payload"] = "1" }),
+            new(Ms(1), DeviceSource.Win32k, 37, 10, 0, 0, "unexpected UI",
+                new Dictionary<string, string> { ["DelayTimeMs"] = "250" }),
+            new(Ms(1), DeviceSource.Audio, 135, 10, 0, 0, "unexpected Audio", pumpFields),
+        ];
+        HealthReport disabledProviders = new Analyzer(Trace(10000,
+            [new(Ms(0), 0, 0, 100, 0, 0, 8, 0)],
+            deviceEvents: [.. eventsDespiteDisabledProviders],
+            captureMetadata: new CaptureMeta([new(0, 10)], [new(0, 0)], 60)))
+            .Run("inconsistent-slo-providers.etl");
+        SloRow[] inconsistentRows = [.. disabledProviders.Slo.Where(s =>
+            s.Dimension is "frame" or "ui_response" or "audio")];
+        if (inconsistentRows.Length != 3 ||
+            inconsistentRows.Any(s => s.State != "unmeasured" || s.Deduction is not null) ||
+            disabledProviders.HealthScore is not null)
+            throw new Exception("events from providers marked disabled are invalid SLO evidence and must not be scored");
     }
 
     private static TraceData Trace(double lengthMs, List<SwitchRec> switches, List<ReadyRec>? readies = null,
@@ -1049,6 +1100,26 @@ internal static class SelfTests
         bool[] bins = Analyzer.SingleCoreSaturationBins([[0.9, 0.2], [0.1, 0.2]], [0.3, 0.3]);
         if (!bins.SequenceEqual([true, false]))
             throw new Exception("a queued bin without a busy core must not be marked as single-core saturation");
+
+        List<SwitchRec> switches =
+        [
+            new(Ms(0), 0, 0, 100, 0, 0, 8, 0),
+            new(Ms(0), 1, 0, 200, 0, 0, 8, 0),
+            new(Ms(5000), 1, 200, 0, 5, 6, 0, 8),
+        ];
+        HealthReport report = new Analyzer(Trace(10000, switches,
+            [new(Ms(0), 0, 300, 400, 10, false)],
+            processes: [Pr(10, "core0.exe"), Pr(20, "core1.exe"), Pr(30, "queued.exe")],
+            threads: [Th(100, 10), Th(200, 20), Th(300, 30), Th(400, 40)]))
+            .Run("mixed-core-saturation.etl");
+        Finding finding = report.Findings.Single(f => f.Id == "cpu-saturation");
+        if (!finding.Title.Contains("全核", StringComparison.Ordinal) ||
+            !finding.Title.Contains("單核瓶頸另有", StringComparison.Ordinal) ||
+            !finding.Summary.Contains("全核飽和", StringComparison.Ordinal) ||
+            !finding.Summary.Contains("單核飽和", StringComparison.Ordinal) ||
+            finding.Windows.Count(w => w.Note.StartsWith("單核;", StringComparison.Ordinal)) == 0 ||
+            finding.Windows.Count(w => w.Note.StartsWith("全核;", StringComparison.Ordinal)) == 0)
+            throw new Exception("mixed all-core and single-core saturation must retain both durations, windows, and titles");
     }
 
     private static void CpuPressureWithoutSaturation()
@@ -1489,11 +1560,23 @@ internal static class SelfTests
         symptom.SloDimensions.Add(SloDimension.Audio);
         List<Finding> findings = [root, symptom];
         Analyzer.MergeCausalGraph(findings);
-        if (findings.Count != 1 || findings[0] != root || root.Severity != Severity.Critical ||
-            root.Confidence != Confidence.Medium ||
-            !root.SloDimensions.Contains(SloDimension.Audio) ||
-            !root.Evidence.Any(e => e.Contains("時間窗重疊 75%", StringComparison.Ordinal)))
-            throw new Exception("matching primary culprit and overlapping windows should merge with the evidence and SLO dimension retained");
+        if (findings.Count != 1 || findings[0] != symptom || symptom.Severity != Severity.Critical ||
+            symptom.Confidence != Confidence.Medium ||
+            !symptom.SloDimensions.Contains(SloDimension.Audio) ||
+            !symptom.Evidence.Any(e => e.Contains("時間窗重疊 75%", StringComparison.Ordinal)))
+            throw new Exception("causal merge must retain a symptom root and absorb the resource evidence");
+
+        Finding firstSymptom = MakeFinding("frame-symptom", 10, 14, "driver-c.sys");
+        Finding secondSymptom = MakeFinding("audio-symptom", 11, 15, "driver-c.sys");
+        firstSymptom.SloDimensions.Add(SloDimension.Frame);
+        secondSymptom.SloDimensions.Add(SloDimension.Audio);
+        secondSymptom.Severity = Severity.Critical;
+        findings = [firstSymptom, secondSymptom];
+        Analyzer.MergeCausalGraph(findings);
+        if (findings.Count != 1 || findings[0] != secondSymptom ||
+            secondSymptom.SloDimensions.Count != 2 ||
+            !secondSymptom.Evidence.Any(e => e.Contains("frame-symptom", StringComparison.Ordinal)))
+            throw new Exception("overlapping symptom findings with the same primary culprit must merge under a symptom root");
 
         Finding left = MakeFinding("left", 0, 4, "driver-a.sys");
         Finding middle = MakeFinding("middle", 2, 6, "driver-a.sys");
@@ -1769,18 +1852,19 @@ internal static class SelfTests
             threads: [Th(500, 50), Th(700, 77)],
             images: [new(T0, 0, badBase, 0x10000, "badnet.sys", true)]);
         HealthReport report = new Analyzer(trace).Run("synthetic.etl");
-        if (report.Findings.Any(f => f.Id == "rt-50"))
-            throw new Exception("DPC-connected realtime finding was not merged into causal chain");
-        Finding dpcChain = report.Findings.FirstOrDefault(f => f.Id == "dpc-isr") ?? throw new Exception("no DPC causal root");
+        if (report.Findings.Any(f => f.Id == "dpc-isr"))
+            throw new Exception("resource DPC finding should be absorbed into the realtime symptom root");
+        Finding dpcChain = report.Findings.FirstOrDefault(f => f.Id.StartsWith("rt-50-", StringComparison.Ordinal)) ??
+            throw new Exception("no realtime symptom causal root: " + string.Join(", ", report.Findings.Select(f => f.Id)));
         if (dpcChain.Severity < Severity.Critical) throw new Exception($"DPC chain severity {dpcChain.Severity}");
-        if (!dpcChain.Evidence.Any(e => e.Contains("斷音") || e.Contains("即時週期"))) throw new Exception("DPC chain did not retain realtime evidence");
+        if (!dpcChain.Evidence.Any(e => e.Contains("DPC") || e.Contains("badnet"))) throw new Exception("realtime symptom did not retain DPC evidence");
         Finding start = report.Findings.FirstOrDefault(f => f.Id == "process-start") ??
             throw new Exception("no process-start finding: " + string.Join(", ", report.Findings.Select(f => f.Id)));
         if (!start.Culprits.Any(c => c.Name.StartsWith("chrome.exe"))) throw new Exception("chrome start not correlated");
         if (start.Culprits.Any(c => c.Name.StartsWith("conhost.exe"))) throw new Exception("idle conhost start blamed");
-        if (report.Findings.FirstOrDefault(f => f.Id == "dpc-isr") is not { } dpc || dpc.Culprits[0].Name != "badnet.sys")
+        if (dpcChain.Culprits.FirstOrDefault(c => c.Name == "badnet.sys") is null)
             throw new Exception("dpc finding missing");
-        if (report.Findings[0].Id != "dpc-isr") throw new Exception($"ranking: first is {report.Findings[0].Id}");
+        if (report.Findings[0] != dpcChain) throw new Exception($"ranking: first is {report.Findings[0].Id}");
         string html = HtmlReport.Build(report);
         if (!html.Contains("badnet.sys") || html.Contains("<script")) throw new Exception("html content");
     }

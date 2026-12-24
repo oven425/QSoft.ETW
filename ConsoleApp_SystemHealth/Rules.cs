@@ -191,7 +191,6 @@ internal sealed partial class Analyzer
         for (int i = 0; i < nodes.Length; i++)
             for (int j = i + 1; j < nodes.Length; j++)
             {
-                if (nodes[i].SloDimensions.Count > 0 && nodes[j].SloDimensions.Count > 0) continue;
                 double causeShare = SharedCauseShare(nodes[i], nodes[j]);
                 double timeShare = TimeWindowOverlapShare(nodes[i], nodes[j]);
                 if (causeShare < 0.5 || timeShare < 0.5) continue;
@@ -224,10 +223,11 @@ internal sealed partial class Analyzer
         {
             int[] members = group.ToArray();
             Finding root = members.Select(i => nodes[i])
-                .OrderBy(f => f.SloDimensions.Count == 0 ? 0 : 1)
-                .ThenByDescending(f => f.Culprits.Count)
+                .OrderBy(f => f.SloDimensions.Count == 0 ? 1 : 0)
+                .ThenByDescending(f => f.SloDimensions.Count)
                 .ThenByDescending(f => f.Severity)
                 .ThenByDescending(f => f.Confidence)
+                .ThenByDescending(f => f.Culprits.Count)
                 .First();
             int rootIndex = members.First(i => ReferenceEquals(nodes[i], root));
             foreach (int i in members)
@@ -362,18 +362,25 @@ internal sealed partial class Analyzer
     private void RuleCpu(List<Finding> findings, List<Check> healthy)
     {
         if (_t.Switches.Count == 0) return;
-        List<(int From, int To)> allCoreWindows = Windows(b => _m.CpuSome[b] >= 0.5 && _cpuUtil[b] >= 0.85);
-        bool[] singleCoreBins = SingleCoreSaturationBins(_m.CoreBusyPerBin, _m.CpuSome);
-        List<(int From, int To)> singleCoreWindows = Windows(b => singleCoreBins[b]);
-        bool singleCoreMode = allCoreWindows.Count == 0 && singleCoreWindows.Count > 0;
+        bool[] allCoreBins = [.. Enumerable.Range(0, _m.Bins)
+            .Select(b => _m.CpuSome[b] >= 0.5 && _cpuUtil[b] >= 0.85)];
+        List<(int From, int To)> allCoreWindows = Windows(b => allCoreBins[b]);
+        bool[] anySingleCoreBins = SingleCoreSaturationBins(_m.CoreBusyPerBin, _m.CpuSome);
+        bool[] singleCoreOnlyBins = [.. Enumerable.Range(0, _m.Bins)
+            .Select(b => anySingleCoreBins[b] && !allCoreBins[b])];
+        List<(int From, int To)> singleCoreWindows = Windows(b => singleCoreOnlyBins[b]);
         bool saturation = allCoreWindows.Count > 0 || singleCoreWindows.Count > 0;
         bool pressureOnly = !saturation && _m.CpuSome.Average() >= 0.2;
-        List<(int From, int To)> windows = allCoreWindows.Count > 0 ? allCoreWindows
-            : singleCoreWindows.Count > 0 ? singleCoreWindows
+        bool[] saturationBins = [.. Enumerable.Range(0, _m.Bins)
+            .Select(b => allCoreBins[b] || singleCoreOnlyBins[b])];
+        List<(int From, int To)> windows = saturation
+            ? Windows(b => saturationBins[b])
             : pressureOnly ? Windows(b => _m.CpuSome[b] >= 0.2) : [];
-        double badSec = windows.Sum(w => w.To - w.From + 1) * _m.BinTicks / (double)TimeSpan.TicksPerSecond;
+        double binSeconds = _m.BinTicks / (double)TimeSpan.TicksPerSecond;
+        double badSec = windows.Sum(w => w.To - w.From + 1) * binSeconds;
         double allCoreBadSec = allCoreWindows.Sum(w => w.To - w.From + 1) * _m.BinTicks / (double)TimeSpan.TicksPerSecond;
         double singleCoreBadSec = singleCoreWindows.Sum(w => w.To - w.From + 1) * _m.BinTicks / (double)TimeSpan.TicksPerSecond;
+        bool singleCoreMode = allCoreWindows.Count == 0 && singleCoreWindows.Count > 0;
         double some = _m.CpuSome.Average();
         if (badSec < 1 && some < 0.2)
         {
@@ -395,11 +402,15 @@ internal sealed partial class Analyzer
                 ? $"CPU 壓力:some 平均 {Stats.Pct(some)},有可執行緒排隊但未達核心飽和門檻"
                 : singleCoreMode
                 ? $"CPU 單核心瓶頸:{badSec:F1} 秒有核心接近滿載且執行緒排隊"
+                : allCoreWindows.Count > 0 && singleCoreBadSec > 0
+                ? $"CPU 飽和:全核 {allCoreBadSec:F1} 秒、單核瓶頸另有 {singleCoreBadSec:F1} 秒"
                 : $"CPU 飽和:{badSec:F1} 秒內所有核心忙碌且有執行緒排隊",
             Symptom = "整體變慢、操作延遲",
             Resource = "CPU",
             Mechanism = pressureOnly ? "有可執行緒排隊，但未達全核或單核飽和條件"
-                : singleCoreMode ? "單一核心需求超過該核心容量(排隊)" : "需求超過核心數(排隊)",
+                : singleCoreMode ? "單一核心需求超過該核心容量(排隊)"
+                : allCoreWindows.Count > 0 && singleCoreWindows.Count > 0 ? "全核與單核瓶頸均造成執行緒排隊"
+                : "需求超過核心數(排隊)",
             Confidence = Confidence.High,
             ConfidenceReason = "由 CSwitch 精確計算使用率與可執行佇列",
             Method = "USE(Utilization + Saturation)",
@@ -407,7 +418,7 @@ internal sealed partial class Analyzer
                 ? $"CPU 壓力(some)平均 {Stats.Pct(some)},有排程佇列等待；未觀察到符合全核或單核飽和門檻的時間窗。"
                 : singleCoreMode
                 ? $"CPU 壓力(some)平均 {Stats.Pct(some)},至少一個核心在相同時間窗忙碌 ≥ 85% 且有排隊,合計 {badSec:F1} 秒。"
-                : $"CPU 壓力(some)平均 {Stats.Pct(some)},共 {windows.Count} 個飽和時段合計 {badSec:F1} 秒。",
+                : $"CPU 壓力(some)平均 {Stats.Pct(some)}；全核飽和 {allCoreBadSec:F1} 秒、單核飽和 {singleCoreBadSec:F1} 秒，共 {windows.Count} 個飽和時段合計 {badSec:F1} 秒。",
             Recommendation = "檢查加害行程是否為預期工作;背景工作可降低優先權或改到閒置時段。",
         };
         foreach (var (process, ticks) in culprit.Where(kv => !IsSelf(kv.Key.Pid)).OrderByDescending(kv => kv.Value).Take(5))
@@ -417,7 +428,19 @@ internal sealed partial class Analyzer
         foreach (var (victim, ticks) in _m.OccupantBlame.Where(kv => kv.Key.Culprit.Pid != 0).GroupBy(kv => kv.Key.Victim)
                      .Select(g => (g.Key, g.Sum(kv => kv.Value))).OrderByDescending(x => x.Item2).Take(5))
             f.Victims.Add(new(P(victim), "行程", Stats.TicksToMs(ticks), "ms 等 CPU"));
-        foreach (var w in windows.OrderByDescending(w => w.To - w.From).Take(10)) f.Windows.Add(Window(w, $"CPU 最高:{TopCpu(w.From, w.To)}"));
+        HashSet<(int From, int To)> addedWindows = [];
+        foreach ((int From, int To) w in allCoreWindows.Concat(singleCoreWindows)
+                     .GroupBy(w => (w.From, w.To)).Select(g => g.Key)
+                     .Concat(pressureOnly ? windows : [])
+                     .Distinct()
+                     .OrderByDescending(w => w.To - w.From).Take(10))
+        {
+            if (!addedWindows.Add(w)) continue;
+            bool allCore = allCoreWindows.Contains(w);
+            bool singleCore = singleCoreWindows.Contains(w);
+            string kind = allCore && singleCore ? "全核+單核" : allCore ? "全核" : singleCore ? "單核" : "CPU 壓力";
+            f.Windows.Add(Window(w, $"{kind};CPU 最高:{TopCpu(w.From, w.To)}"));
+        }
         findings.Add(f);
     }
 
