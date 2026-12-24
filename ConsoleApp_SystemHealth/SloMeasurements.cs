@@ -27,7 +27,7 @@ internal sealed partial class Analyzer
             Dev(DeviceSource.Gpu).Count(e => e.Fields.Count > 0);
         MeasurementAssessment provider = MeasurementAssessment.Provider(
             _t.MonitoringSelectionKnown, _t.GpuMonitoringEnabled, gpuEvents, gpuPayloads);
-        if (provider.State == MeasurementState.Unmeasured)
+        if (provider.State != MeasurementState.Ok)
             return Missing(SloDimension.Frame, provider.State, provider.Reason);
 
         CaptureMeta? metadata = _t.CaptureMetadata;
@@ -125,7 +125,7 @@ internal sealed partial class Analyzer
         MeasurementAssessment provider = MeasurementAssessment.Provider(
             _t.MonitoringSelectionKnown, _t.Win32kMonitoringEnabled,
             Dev(DeviceSource.Win32k).Count(), Dev(DeviceSource.Win32k).Count(e => e.Fields.ContainsKey("DelayTimeMs")));
-        if (provider.State == MeasurementState.Unmeasured)
+        if (provider.State != MeasurementState.Ok)
             return Missing(SloDimension.Ui, provider.State, provider.Reason);
         if (events.Count == 0)
             return new(SloDimension.Ui, MeasurementState.Ok, 0, 0, 200, 0, "沒有觀察到 >200ms UI 延遲事件");
@@ -173,9 +173,11 @@ internal sealed partial class Analyzer
             Dev(DeviceSource.Audio).Count(), Dev(DeviceSource.Audio).Count(e => e.Fields.Count > 0),
             zeroEventsAreNormal: false);
         int starts = pumps.Sum(p => p.Passes);
-        if (provider.State == MeasurementState.Unmeasured || starts == 0)
+        if (provider.State != MeasurementState.Ok)
+            return Missing(SloDimension.Audio, provider.State, provider.Reason);
+        if (starts == 0)
             return Missing(SloDimension.Audio, MeasurementState.Unmeasured,
-                provider.State == MeasurementState.Unmeasured ? provider.Reason : "擷取期間沒有音訊 Pump 活動");
+                "擷取期間沒有音訊 Pump 活動");
         if (starts < 100)
             return Missing(SloDimension.Audio, MeasurementState.Insufficient,
                 $"音訊 Pump 樣本 {starts} 次，至少需要 100 次");

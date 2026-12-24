@@ -39,7 +39,7 @@ internal static class SloScorer
                 scored.Add(NotScored(measurement, "追蹤有遺失事件，總分與子分數停用", lossState));
                 continue;
             }
-            if (measurement.State is MeasurementState.Unmeasured or MeasurementState.Insufficient)
+            if (measurement.State != MeasurementState.Ok)
             {
                 scored.Add(NotScored(measurement, measurement.Note));
                 continue;
