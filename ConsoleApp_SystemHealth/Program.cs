@@ -24,7 +24,7 @@ try
         Console.WriteLine("    Memory : 最低可用記憶體 <=10%");
         Console.WriteLine("    Disk   : _Total 平均延遲 P95>=50 ms(busy% 單獨不觸發)");
         Console.WriteLine("  --focus 會自動納入依賴來源,未列出的來源不擷取:");
-        Console.WriteLine("    cpu→+WMI,WHEA  memory→+disk,WHEA,Resource-Exhaustion  network→+WLAN,WMI,TCPIP ConnectPath  audio→+cpu,WMI");
+        Console.WriteLine("    cpu→+WMI,WHEA  memory→+disk,WHEA,Resource-Exhaustion,WorkingSet  network→+WLAN,WMI,TCPIP ConnectPath,AFD,ThreadPoolIO  audio→+cpu,WMI");
         Console.WriteLine("    ui→+gpu  devices→+audio,cpu,WLAN,WMI  deep→+fileio(fileio 不含 ALPC/SystemCall)");
         Console.WriteLine("    disk→+StorPort(Warning 以上);gpu/fileio 不帶其他來源;Focused capture 不給總分。");
         Console.WriteLine("輸出整體健檢報告 report.html / report.json / report.md。");
@@ -170,6 +170,8 @@ try
             ["SystemCall"] = trace.KernelEvents.Count(e => e.ProviderId != TraceSessionBuilder.AlpcProviderGuid),
             ["USB URB"] = trace.Usb?.Transfers.Count ?? 0,
             ["TCP 連線/重傳"] = trace.NetControl.Count,
+            ["Winsock AFD"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.WinsockAfd),
+            [".NET ThreadPoolIO"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.DotNetThreadPool),
             ["PnP"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.PnP),
             ["WLAN"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.Wlan),
             ["Audio"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.Audio),
@@ -180,6 +182,8 @@ try
             ["Resource-Exhaustion"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.ResourceExhaustion),
             ["WMI 11/13/5858"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.Wmi),
             ["TCPIP ConnectPath"] = trace.DeviceEvents.Count(e => e.Source == DeviceSource.Tcpip),
+            ["Memory WorkingSet snapshots"] = trace.WorkingSetSnapshots.Count,
+            ["ProcessMemory snapshots"] = trace.CaptureMetadata?.ProcessMemory?.Count ?? 0,
         },
         ReadSeconds = readSeconds,
         AnalyzeSeconds = analyzeSeconds,
@@ -267,7 +271,8 @@ static List<string> CaptureSources(CaptureSelection selection, bool stacks, bool
 {
     List<string> sources = ["Kernel: Process, Thread, ImageLoad, CSwitch, Dispatcher, DPC, Interrupt"];
     if (selection.Includes("disk")) sources.Add("Kernel DiskIO, StorPort(Warning 以上)");
-    if (selection.Includes("network")) sources.Add("Kernel TcpIp, Microsoft-Windows-TCPIP ConnectPath");
+    if (selection.Includes("network"))
+        sources.Add("Kernel TcpIp, Microsoft-Windows-TCPIP ConnectPath, Winsock AFD, .NET ThreadPoolIO");
     if (selection.Includes("wmi")) sources.Add("WMI-Activity");
     if (selection.Includes("cpu") || selection.Includes("memory")) sources.Add("WHEA-Logger");
     if (selection.Includes("memory")) sources.Add("Kernel HardFaults, Kernel Memory(MemInfo), Resource-Exhaustion-Detector");
@@ -341,15 +346,20 @@ static (uint EventsLost, uint BuffersLost) Capture(string path, int seconds, boo
 
     if (selection.Includes("disk")) builder.WithConfig(KernelTraceFlags.EVENT_TRACE_FLAG_DISK_IO);
     if (selection.Includes("network")) builder.WithConfig(KernelTraceFlags.EVENT_TRACE_FLAG_NETWORK_TCPIP)
-        .WithProvider(ErrorProviders.Tcpip, ErrorProviders.TcpipConnectPathKeyword);
+        .WithProvider(ErrorProviders.Tcpip, ErrorProviders.TcpipConnectPathKeyword)
+        .WithNetworkIoMonitoring();
     if (selection.Includes("wmi")) builder.WithProvider(TraceSessionBuilder.WmiActivityProviderGuid);
     if (selection.Includes("cpu") || selection.Includes("memory")) builder.WithProvider(ErrorProviders.Whea);
     // StorPort 只收 Warning 以上,避免逐 I/O 的 Verbose 事件灌爆 trace。
     if (selection.Includes("disk")) builder.WithProvider(ErrorProviders.StorPort, 3, 0xFFFFFFFFFFFFFFFF);
     if (selection.Includes("memory")) builder.WithConfig(KernelTraceFlags.EVENT_TRACE_FLAG_MEMORY_HARD_FAULTS)
-        .WithProvider(TraceSessionBuilder.KernelMemoryProviderGuid, TraceSessionBuilder.KernelMemoryMemInfoKeyword)
+        .WithProvider(TraceSessionBuilder.KernelMemoryProviderGuid, 5,
+            TraceSessionBuilder.KernelMemoryMemInfoKeyword | TraceSessionBuilder.SystemMemoryWorkingSetKeyword,
+            captureStateOnEnable: true, captureStateOnStop: true)
         .WithProvider(ErrorProviders.ResourceExhaustion);
-    if (selection.Includes("gpu")) builder.WithGpuMonitoring().WithDisplayFrameMonitoring();
+    if (selection.Includes("gpu")) builder
+        .WithGpuMonitoring(TraceSessionBuilder.DxgKrnlPowerKeyword)
+        .WithDisplayFrameMonitoring();
     if (selection.Includes("cpu")) builder.WithSystemPowerMonitoring(includeProcessorDeliveredFrequency: true,
         includeProcessorIdleAndParking: true);
     if (selection.Includes("devices")) builder.WithCameraMonitoring(UsbTransferTraceLevel.Headers).WithPnPMonitoring();

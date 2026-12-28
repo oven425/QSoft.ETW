@@ -411,4 +411,5 @@ internal static class MarkdownReport
         m.AppendLine($"- **{label}**:" + string.Join("、", parties.Select(p =>
             $"{p.Name}({F(p.Value)} {p.Unit}{(string.IsNullOrEmpty(p.Note) ? "" : ";" + p.Note)})")));
     }
+
 }

@@ -37,9 +37,9 @@ Triage 建議門檻（PDH 每 250 ms 一筆；實際量測少於 10 秒只輸出
 | focus | 報告範圍 | 一併啟用 | 不含 |
 |---|---|---|---|
 | cpu | cpu | 電源/散熱、WMI-Activity、WHEA-Logger | disk、network、gpu、audio |
-| memory | memory, disk | DiskIO、StorPort、WHEA-Logger、Resource-Exhaustion-Detector | fileio、network |
+| memory | memory, disk | DiskIO、StorPort、WHEA-Logger、Resource-Exhaustion-Detector、MemInfoWS 逐行程工作集 | fileio、network |
 | disk | disk | StorPort（Warning 以上） | memory、fileio |
-| network | network | TCPIP ConnectPath、WLAN-AutoConfig、WMI-Activity | devices |
+| network | network | TCPIP ConnectPath、Winsock AFD、.NET ThreadPoolIO、WLAN-AutoConfig、WMI-Activity | devices |
 | gpu | gpu | — | ui（Win32k）、audio |
 | audio | cpu, audio | CPU 電源、WMI-Activity | devices（USB） |
 | ui | gpu, ui | DxgKrnl/DWM | audio |
@@ -48,7 +48,7 @@ Triage 建議門檻（PDH 每 250 ms 一筆；實際量測少於 10 秒只輸出
 | deep | fileio, deep | FileIO | — |
 `devices` 焦點使用 USB Headers 記錄逐 endpoint URB 次數/位元組/方向/錯誤，並啟用 UVC USBVideo 與 MF-FrameServer 相機事件。HID interrupt URB 可作滑鼠活動代理，但不解碼移動/點擊內容；webcam 只記錄 frame/stream 統計，不收集影像。USB 音訊裝置可見 USB endpoint 傳輸代理；Audio Engine Pump/glitch 可在播放期間提供系統音訊健康指標，但目前不能映射到特定內建或 USB 播放端點。相機/USB 驅動 DPC/ISR 只按模組統計，時間重疊不等同裝置因果。
 `--focus devices,disk,fileio --seconds 20` 可在相機預覽/錄影時收集 USB、UVC/Frame Server、音訊引擎、DiskIO 與 FileIO；`fileio` 單獨模式不啟用 `deep` 所含的 ALPC/SystemCall。FileIO 依原始 EventID/Opcode 顯示；若 FileIO 與 DiskIO 都有相同非零 IRP，且 FileObject 相容，報告會標為 IRP request match；沒有 IRP 時若 FileObject、offset/size 可對上，則另外標成較弱的 FileObject path candidate 並顯示事件時差，不宣稱同一 request。FileIO 的 FileName 是 ETW 原始回報，可能只有 basename 或不完整路徑；raw ByteCount 未按 IRP 去重。相機 stream 活躍時間窗會分別標示 FileIO 與 DiskIO；時間重疊仍不是相機造成 I/O 的證明，未配對者不以時間鄰近猜配。USB webcam stream 可能產生大量 ETW events，建議先做短時間擷取。
-每次 live capture 也會在 ETL 同目錄寫入 `capture-meta.json`，記錄前景行程/所在螢幕、使用者閒置、活動顯示器拓樸，以及擷取開始時的磁碟拓樸快照：ETW Disk number 對應到 Windows Device Manager 磁碟介面的名稱、vendor/model/bus type，並列出 volume GUID、mount path 與 disk extent。此為靜態快照；RAID、Storage Spaces、VHD 或 USB bridge 下的 Windows 裝置不一定等於最底層實體媒體。顯示器資料是 DisplayConfig/Win32 API 靜態快照，不是 ETW；DxgKrnl 動態資料則列出 adapter/node 引擎忙碌、GPU queue、行程提交與 GPU memory usage。另啟用 DWM Core 的 DetailedFrameInformation、frame inconsistency、Composition 與 DwmFrameRate keywords，分析 compositor frame flags/FPS、frame glitch 事件及帶有 adapter LUID/target ID 的 output flip；若有 Event 451 `CurrentFrameId`，亦計算依 DWM 行程分組的 FrameId 增量、跳號、每 ID 間隔與中位數反推計數速率。該速率是 compositor 計數器活動代理，可能混合多輸出，不能當成逐螢幕刷新率、應用 FPS 或實際掉幀。adapter LUID 可用來對應螢幕與 ETW GPU adapter；Present 仍是提交畫面的代理，不能證明 scan-out 或畫面內容。Frame SLO 會依前景視窗所在螢幕的更新率套用門檻；舊 metadata 保留單螢幕欄位相容。分析 ETL 時會自動載入同目錄 metadata；Focused capture 會揭露未擷取範圍且不提供總分，缺少 metadata 的舊 ETL 不推測前景行為。
+每次 live capture 也會在 ETL 同目錄寫入 `capture-meta.json`，記錄前景行程/所在螢幕、使用者閒置、每秒各行程 WorkingSet/PrivateMemory 補充快照，以及擷取開始時的磁碟拓樸快照：ETW Disk number 對應到 Windows Device Manager 磁碟介面的名稱、vendor/model/bus type，並列出 volume GUID、mount path 與 disk extent。逐行程記憶體補充快照來自 Windows Process API，不偽裝成 ETW；MemInfoWS provider 有事件時仍保留在獨立的 ETW 工作集資料中，兩者會以 PID 和時間對照。此為靜態快照；RAID、Storage Spaces、VHD 或 USB bridge 下的 Windows 裝置不一定等於最底層實體媒體。顯示器資料是 DisplayConfig/Win32 API 靜態快照，不是 ETW；DxgKrnl 動態資料則列出 adapter/node 引擎忙碌、GPU queue、行程提交與 GPU memory usage。另啟用 DWM Core 的 DetailedFrameInformation、frame inconsistency、Composition 與 DwmFrameRate keywords，分析 compositor frame flags/FPS、frame glitch 事件及帶有 adapter LUID/target ID 的 output flip；若有 Event 451 `CurrentFrameId`，亦計算依 DWM 行程分組的 FrameId 增量、跳號、每 ID 間隔與中位數反推計數速率。該速率是 compositor 計數器活動代理，可能混合多輸出，不能當成逐螢幕刷新率、應用 FPS 或實際掉幀。adapter LUID 可用來對應螢幕與 ETW GPU adapter；Present 仍是提交畫面的代理，不能證明 scan-out 或畫面內容。Frame SLO 會依前景視窗所在螢幕的更新率套用門檻；舊 metadata 保留單螢幕欄位相容。分析 ETL 時會自動載入同目錄 metadata；Focused capture 會揭露未擷取範圍且不提供總分，缺少 metadata 的舊 ETL 不推測前景行為。
 
 Live capture 期間每秒透過 Windows 網路介面 API 記錄介面 index/type/status、byte counters 與回報 link speed。相鄰 counters 計算逐介面 RX/TX throughput 與分方向鏈路利用率（平均/峰值）；loopback throughput 另列且不算外部鏈路百分比。counter 重設、介面 index 變動、缺少 link speed 或舊 ETL 無 metadata 時不輸出虛假的利用率。ETW 行程/連線 bytes 仍無法精確對應網卡；loopback 依 TcpIp 目的位址（IPv4 127/8、IPv6 ::1、::ffff:127.x）排除於 TCP 重傳率與 ETW Mbps 外，位址未知者視為外部並在報告揭露；Wi-Fi link-speed 比例不是 airtime/PHY utilization，虛擬介面可能與底層介面重疊，因此不加總多張介面的利用率。
 
@@ -118,7 +118,7 @@ CPU 焦點也收集電源/散熱事件；Kernel-Power AC/DC 來源變更會形�
 擷取模式會自動開啟以下來源：
 
 - Kernel 旗標：`PROCESS`、`THREAD`、`IMAGE_LOAD`、`CSWITCH`、`DISPATCHER`（ReadyThread）、`DPC`、`INTERRUPT`、`DISK_IO`、`NETWORK_TCPIP`、`MEMORY_HARD_FAULTS`
-- Provider：Kernel-Memory MemInfo、WMI-Activity（11 開始／13 結束＋ResultCode／5858 錯誤）、DxgKrnl（GPU 與 TDR）、Processor-Power（頻率／散熱）、USB（UCX／USBHUB3，Headers 層級）、USBVideo、MF-FrameServer、Kernel-PnP、WLAN-AutoConfig、Microsoft-Windows-Audio（已排除高頻診斷事件）、Microsoft-Windows-Win32k（UIUnresponsiveness keyword）、WHEA-Logger、StorPort（Level ≤ Warning）、Resource-Exhaustion-Detector、Microsoft-Windows-TCPIP（ConnectPath keyword `0x400000000`）
+- Provider：Kernel-Memory MemInfo/MemInfoWS、WMI-Activity（11 開始／13 結束＋ResultCode／5858 錯誤）、DxgKrnl（GPU、queue、engine、TDR、PerfData、Power）、Processor-Power（頻率／散熱）、USB（UCX／USBHUB3，Headers 層級）、USBVideo、MF-FrameServer、Kernel-PnP、WLAN-AutoConfig、Microsoft-Windows-Winsock-AFD、.NET Runtime ThreadPoolIO、Microsoft-Windows-Audio（已排除高頻診斷事件）、Microsoft-Windows-Win32k（UIUnresponsiveness keyword）、WHEA-Logger、StorPort（Level ≤ Warning）、Resource-Exhaustion-Detector、Microsoft-Windows-TCPIP（ConnectPath keyword `0x400000000`）
 
 Errors 來源與分母：
 

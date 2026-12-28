@@ -1024,6 +1024,13 @@ namespace QSoft.ETW
         /// <summary>Microsoft-Windows-Kernel-PnP(裝置啟動/列舉/移除、問題碼、Watchdog、意外移除)。</summary>
         public static readonly Guid KernelPnPProviderGuid = new("9c205a39-1250-487d-abd7-e831c6290539");
         public static readonly Guid AlpcProviderGuid = new("45d8cccd-539f-4b72-a8b7-5c683142609a");
+        public static readonly Guid WinsockAfdProviderGuid = new("e53c6823-7bb8-44bb-90dc-3f86090d48a6");
+        public static readonly Guid DotNetRuntimeProviderGuid = new("e13c0d23-ccbc-4e12-931b-d9cc2eee27e4");
+        public const ulong WinsockAfdIoKeywords = 0x2UL | 0x4UL | 0x8UL;
+        public const ulong DotNetRuntimeThreadingIoKeywords = 0x10000UL | 0x80000000UL;
+        public static readonly ushort[] WinsockAfdIoEventIds =
+            [18, 19, 20, 21, 23, 24, 25, 26, 27, 28, 1003, 1004, 1005, 1006, 1007, 1009, 1011, 1012, 1013, 1015];
+        public static readonly ushort[] DotNetRuntimeThreadPoolIoEventIds = [63, 64];
 
         /// <summary>
         /// Kernel-PnP 的裝置健康 keyword(已用 wevtutil gp /ge 查證):DriverLoad(0x2000)/DriverUnload(0x4000)/DeviceStart(0x8000)/
@@ -1402,6 +1409,10 @@ namespace QSoft.ETW
         /// <summary>啟用 WLAN-AutoConfig 連線事件(<see cref="WlanConnectionKeywords"/>):Wi-Fi 連線、失敗、中斷。</summary>
         public TraceSessionBuilder WithWlanMonitoring()
             => WithProvider(WlanAutoConfigProviderGuid, TraceLevelVerbose, WlanConnectionKeywords);
+
+        public TraceSessionBuilder WithNetworkIoMonitoring()
+            => WithProvider(WinsockAfdProviderGuid, TraceLevelVerbose, WinsockAfdIoKeywords)
+                .WithProvider(DotNetRuntimeProviderGuid, TraceLevelVerbose, DotNetRuntimeThreadingIoKeywords);
 
         /// <summary>啟用 Microsoft-Windows-Audio 的 glitch 事件(<see cref="AudioGlitchKeywords"/>,Verbose)。</summary>
         public TraceSessionBuilder WithAudioGlitchMonitoring()

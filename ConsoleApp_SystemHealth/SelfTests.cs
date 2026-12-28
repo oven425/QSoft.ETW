@@ -43,6 +43,7 @@ internal static class SelfTests
             ("Off-CPU Waiting 堆疊模組分類與 Unknown 兜底", OffCpuWaitingStackClassification),
             ("On-CPU Profile folded stack 聚合與 TID/PID 關聯", ProfileFlamegraphAggregation),
             ("應用啟動到首個 Present 的分段與未知結果", ApplicationStartupPresent),
+            ("AFD/ThreadPoolIO/逐行程工作集資料已進入分析平面", EvidenceInputReadiness),
             ("因果圖只合併共同主因與重疊時間窗", CausalGraphGrouping),
             ("TCP 重傳代理分母不誇大", TcpProxyDenominator),
             ("Error 欄位:WMI/TCP 配對、失敗率分母與未量測來源", ErrorDenominatorsAndSources),
@@ -140,7 +141,8 @@ internal static class SelfTests
         bool win32kMonitoringEnabled = false, bool audioMonitoringEnabled = false,
         bool fullCapture = true, string[]? captureFocus = null, List<DeviceEventRec>? deviceEvents = null,
         bool dwmMonitoringEnabled = false, List<FileIOEventInfo>? fileIo = null,
-        CaptureMeta? captureMetadata = null) => new()
+        CaptureMeta? captureMetadata = null, bool networkMonitoringEnabled = false,
+        List<MemoryWorkingSetSnapshotEventInfo>? workingSetSnapshots = null) => new()
     {
         Metadata = new EtlReadResult(),
         Start = T0, End = Ms(lengthMs), Cores = 2,
@@ -151,6 +153,9 @@ internal static class SelfTests
         Win32kMonitoringEnabled = win32kMonitoringEnabled,
         AudioMonitoringEnabled = audioMonitoringEnabled,
         MemoryMonitoringEnabled = (faults?.Count ?? 0) > 0,
+        NetworkMonitoringEnabled = networkMonitoringEnabled,
+        NetworkIoMonitoringEnabled = networkMonitoringEnabled,
+        WorkingSetSnapshots = workingSetSnapshots ?? [],
         DiskMonitoringEnabled = (disk?.Count ?? 0) > 0,
         FullCapture = captureSelectionKnown && fullCapture,
         CaptureFocus = [.. (captureFocus ?? [])],
@@ -1821,6 +1826,67 @@ internal static class SelfTests
     }
 
     private static ProcessIdentity PI(uint pid) => new(pid, T0);
+
+    private static void EvidenceInputReadiness()
+    {
+        TraceData trace = Trace(100, [],
+            networkMonitoringEnabled: true,
+            deviceEvents:
+            [
+                new(Ms(10), DeviceSource.WinsockAfd, 1001, 4, 0, 42, "AfdSend",
+                    new Dictionary<string, string>
+                    {
+                        ["Endpoint"] = "0x1234",
+                        ["Buffer"] = "0x5678",
+                        ["Length"] = "4096",
+                    }, 420),
+                new(Ms(30), DeviceSource.WinsockAfd, 1002, 4, 0, 42, "AfdReceive",
+                    new Dictionary<string, string>
+                    {
+                        ["Endpoint"] = "0x1234",
+                        ["Buffer"] = "0x9ABC",
+                        ["Length"] = "2048",
+                    }, 420),
+                new(Ms(40), DeviceSource.DotNetThreadPool, 84, 4, 0, 42, "ThreadPoolIOEnqueue",
+                    new Dictionary<string, string>
+                    {
+                        ["NativeOverlapped"] = "0x7777",
+                    }, 420),
+                new(Ms(60), DeviceSource.DotNetThreadPool, 85, 4, 0, 42, "ThreadPoolIODequeue",
+                    new Dictionary<string, string>
+                    {
+                        ["NativeOverlapped"] = "0x7777",
+                    }, 421),
+            ],
+            workingSetSnapshots:
+            [
+                new()
+                {
+                    Timestamp = new DateTime(Ms(20)),
+                    Version = 2,
+                    Processes =
+                    [
+                        new()
+                        {
+                            ProcessId = 42,
+                            WorkingSetPageCount = 1000,
+                            PrivateWorkingSetPageCount = 800,
+                            CommitPageCount = 1200,
+                            VirtualSizePageCount = 2000,
+                        },
+                    ],
+                },
+            ]);
+
+        HealthReport report = new Analyzer(trace).Run("evidence-inputs.etl");
+        ProviderValidationRow afd = report.ProviderValidation.Single(p => p.Provider == "Winsock AFD");
+        ProviderValidationRow threadPool = report.ProviderValidation.Single(p => p.Provider == ".NET ThreadPoolIO");
+        ProviderValidationRow workingSet = report.ProviderValidation.Single(p => p.Provider == "Kernel Memory WorkingSet");
+        if (afd.EventCount != 2 || afd.PayloadSamples != 2 ||
+            threadPool.EventCount != 2 || threadPool.PayloadSamples != 2 ||
+            workingSet.EventCount != 1 || workingSet.PayloadSamples != 1)
+            throw new Exception("AFD, ThreadPoolIO, or working-set evidence did not reach provider validation");
+    }
 
     private static void AudioMissFromDpc()
     {

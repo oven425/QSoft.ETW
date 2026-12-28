@@ -1217,9 +1217,29 @@ internal sealed partial class Analyzer
             Add("Kernel TcpIp", _t.NetworkMonitoringEnabled, _t.Net.Count + _t.NetControl.Count,
                 _t.Net.Count(n => n.Size > 0) + _t.NetControl.Count,
                 $"transfer {_t.Net.Count}; control {_t.NetControl.Count}");
+            Add("Winsock AFD", _t.NetworkIoMonitoringEnabled,
+                Dev(DeviceSource.WinsockAfd).Count(),
+                Dev(DeviceSource.WinsockAfd).Count(e => e.Fields.Count > 0),
+                $"event IDs {string.Join(",", Dev(DeviceSource.WinsockAfd).Select(e => e.EventId).Distinct().Order())}; " +
+                $"tasks {string.Join(",", Dev(DeviceSource.WinsockAfd).Select(e => e.Task).Distinct().Order())}");
+            Add(".NET ThreadPoolIO", _t.NetworkIoMonitoringEnabled,
+                Dev(DeviceSource.DotNetThreadPool).Count(),
+                Dev(DeviceSource.DotNetThreadPool).Count(e => e.Fields.Count > 0),
+                $"event IDs {string.Join(",", Dev(DeviceSource.DotNetThreadPool).Select(e => e.EventId).Distinct().Order())}; " +
+                $"tasks {string.Join(",", Dev(DeviceSource.DotNetThreadPool).Select(e => e.Task).Distinct().Order())}");
             Add("Kernel Memory / HardFault", _t.MemoryMonitoringEnabled, _t.Memory.Count + _t.HardFaults.Count,
                 _t.Memory.Count(m => m.AvailablePages > 0) + _t.HardFaults.Count(f => f.End >= f.Start),
                 $"MemInfo {_t.Memory.Count}; HardFault {_t.HardFaults.Count}");
+            Add("Kernel Memory WorkingSet", _t.MemoryMonitoringEnabled,
+                _t.WorkingSetSnapshots.Count,
+                _t.WorkingSetSnapshots.Sum(snapshot => snapshot.Processes.Count),
+                $"snapshots {_t.WorkingSetSnapshots.Count}; process samples {_t.WorkingSetSnapshots.Sum(snapshot => snapshot.Processes.Count)}");
+            int processMemorySnapshots = _t.CaptureMetadata?.ProcessMemory?.Count ?? 0;
+            Add("Live ProcessMemory snapshot (OS API)", processMemorySnapshots > 0,
+                processMemorySnapshots,
+                _t.CaptureMetadata?.ProcessMemory?.Sum(snapshot => snapshot.Processes.Count) ?? 0,
+                $"snapshots {processMemorySnapshots}; skipped processes {_t.CaptureMetadata?.ProcessMemory?.Sum(snapshot => snapshot.SkippedProcesses) ?? 0}",
+                zeroEventsAreNormal: false);
             Add("Kernel FileIO", _t.FileIoMonitoringEnabled, _t.FileIo.Count,
                 _t.FileIo.Count(e => e.Fields.Count > 0 || e.FileName.Length > 0 || e.FileObject != 0 || e.Irp != 0),
                 $"FileName {_t.FileIo.Count(e => e.FileName.Length > 0)}; FileObject {_t.FileIo.Count(e => e.FileObject != 0)}; IRP {_t.FileIo.Count(e => e.Irp != 0)}; opcodes {string.Join(",", _t.FileIo.Select(e => e.Opcode).Distinct().Order())}");
@@ -1239,9 +1259,12 @@ internal sealed partial class Analyzer
                     $"resolved symbols {profiles.ResolvedSymbolCount}; Stack {_t.Stacks.Count}; exact stack keys: switch-out {_t.Stacks.Count(s => switchOuts.Contains((s.EventTime, s.Tid)))}, " +
                     $"switch-in {_t.Stacks.Count(s => switchIns.Contains((s.EventTime, s.Tid)))}, ReadyThread {_t.Stacks.Count(s => readyThreads.Contains((s.EventTime, s.Tid)))}");
             Add("DxgKrnl GPU", _t.GpuMonitoringEnabled,
-                (_t.Gpu?.DmaPackets.Count ?? 0) + (_t.Gpu?.EngineExecutions.Count ?? 0) + _t.DeviceEvents.Count(e => e.Source == DeviceSource.Gpu),
-                (_t.Gpu?.DmaPackets.Count ?? 0) + (_t.Gpu?.EngineExecutions.Count ?? 0) + _t.DeviceEvents.Count(e => e.Source == DeviceSource.Gpu && e.Fields.Count > 0),
-                $"DMA {_t.Gpu?.DmaPackets.Count ?? 0}; engine {_t.Gpu?.EngineExecutions.Count ?? 0}; TDR events {_t.DeviceEvents.Count(e => e.Source == DeviceSource.Gpu)}");
+                (_t.Gpu?.DmaPackets.Count ?? 0) + (_t.Gpu?.EngineExecutions.Count ?? 0) +
+                    (_t.Gpu?.PerformanceSamples.Count ?? 0) + _t.DeviceEvents.Count(e => e.Source == DeviceSource.Gpu),
+                (_t.Gpu?.DmaPackets.Count ?? 0) + (_t.Gpu?.EngineExecutions.Count ?? 0) +
+                    (_t.Gpu?.PerformanceSamples.Count ?? 0) + _t.DeviceEvents.Count(e => e.Source == DeviceSource.Gpu && e.Fields.Count > 0),
+                $"DMA {_t.Gpu?.DmaPackets.Count ?? 0}; engine {_t.Gpu?.EngineExecutions.Count ?? 0}; " +
+                $"performance {_t.Gpu?.PerformanceSamples.Count ?? 0}; TDR events {_t.DeviceEvents.Count(e => e.Source == DeviceSource.Gpu)}");
             Add("DWM frame/composition", _t.DwmMonitoringEnabled,
                 _t.DeviceEvents.Count(e => e.Source == DeviceSource.Dwm),
                 _t.DeviceEvents.Count(e => e.Source == DeviceSource.Dwm && e.Fields.Count > 0),
@@ -1609,7 +1632,8 @@ internal sealed partial class Analyzer
             foreach (long t in p.LateTimes) markers.Add(new(Sec(t), "音訊 Pump 逾時", $"Pump {p.Instance}"));
         foreach (DeviceEventRec e in Dev(DeviceSource.Win32k))
             markers.Add(new(Sec(e.Time), "UI 延遲", $"{UiTarget(e)} {e.GetLong("DelayTimeMs")} ms ({e.Task})"));
-        foreach (DeviceEventRec e in _t.DeviceEvents.Where(e => e.Source is not (DeviceSource.Audio or DeviceSource.Wmi) &&
+        foreach (DeviceEventRec e in _t.DeviceEvents.Where(e => e.Source is not
+                     (DeviceSource.Audio or DeviceSource.Wmi or DeviceSource.WinsockAfd or DeviceSource.DotNetThreadPool) &&
                      (e.Source != DeviceSource.Tcpip || ErrorProviders.TcpConnectFailureIds.Contains(e.EventId)) &&
                      !IsDuplicateProcessorPowerParkingEvent(e) &&
                      (e.Source == DeviceSource.ProcessorPower ? e.EventId is 14 or 15 or 138
@@ -2259,6 +2283,15 @@ internal sealed partial class Analyzer
         RequireObserved("記憶體使用率", _t.MemoryMonitoringEnabled,
             _t.Memory.Count, _t.Memory.Count(m => m.AvailablePages > 0),
             "WithProvider(KernelMemoryProviderGuid, KernelMemoryMemInfoKeyword)");
+        RequireObserved("逐行程工作集時序", _t.MemoryMonitoringEnabled,
+            _t.WorkingSetSnapshots.Count, _t.WorkingSetSnapshots.Sum(s => s.Processes.Count),
+            "WithProvider(KernelMemoryProviderGuid, KernelMemoryMemInfoKeyword | SystemMemoryWorkingSetKeyword)",
+            zeroEventsAreNormal: true);
+        int processMemorySnapshots = _t.CaptureMetadata?.ProcessMemory?.Count ?? 0;
+        RequireObserved("逐行程工作集補充時序(OS API)", processMemorySnapshots > 0,
+            processMemorySnapshots,
+            _t.CaptureMetadata?.ProcessMemory?.Sum(s => s.Processes.Count) ?? 0,
+            "重新 live capture；capture-meta.json 每秒記錄 PID、WorkingSet 與 PrivateMemory");
         RequireObserved("磁碟 USE/RED", _t.DiskMonitoringEnabled,
             _t.Disk.Count, _t.Disk.Count(d => d.Size > 0 || d.IssuingTid != 0),
             "EVENT_TRACE_FLAG_DISK_IO", zeroEventsAreNormal: true);
@@ -2268,6 +2301,12 @@ internal sealed partial class Analyzer
         RequireObserved("網路", _t.NetworkMonitoringEnabled,
             _t.Net.Count + _t.NetControl.Count, _t.Net.Count(n => n.Size > 0) + _t.NetControl.Count,
             "EVENT_TRACE_FLAG_NETWORK_TCPIP", zeroEventsAreNormal: true);
+        RequireObserved("Winsock AFD request/completion", _t.NetworkIoMonitoringEnabled,
+            Dev(DeviceSource.WinsockAfd).Count(), Dev(DeviceSource.WinsockAfd).Count(e => e.Fields.Count > 0),
+            "WithNetworkIoMonitoring()", zeroEventsAreNormal: true);
+        RequireObserved(".NET ThreadPoolIO enqueue/dequeue", _t.NetworkIoMonitoringEnabled,
+            Dev(DeviceSource.DotNetThreadPool).Count(), Dev(DeviceSource.DotNetThreadPool).Count(e => e.Fields.Count > 0),
+            "WithNetworkIoMonitoring()", zeroEventsAreNormal: true);
         List<NetworkInterfaceUsageRow> networkInterfaces =
             NetworkUsageAnalyzer.Analyze(_t.CaptureMetadata?.NetworkInterfaces);
         if (!networkInterfaces.Any(row => !row.IsLoopback && row.ValidIntervals > 0))

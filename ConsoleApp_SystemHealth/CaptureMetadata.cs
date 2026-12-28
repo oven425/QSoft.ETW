@@ -21,6 +21,16 @@ internal sealed record CommitSample(
     [property: JsonPropertyName("commitLimitMb")] double CommitLimitMb,
     [property: JsonPropertyName("commitPeakMb")] double CommitPeakMb);
 
+internal sealed record ProcessMemoryEntry(
+    [property: JsonPropertyName("pid")] uint Pid,
+    [property: JsonPropertyName("workingSetBytes")] long WorkingSetBytes,
+    [property: JsonPropertyName("privateBytes")] long PrivateBytes);
+
+internal sealed record ProcessMemorySnapshot(
+    [property: JsonPropertyName("tSec")] double TSec,
+    [property: JsonPropertyName("processes")] List<ProcessMemoryEntry> Processes,
+    [property: JsonPropertyName("skippedProcesses")] int SkippedProcesses);
+
 internal sealed record CaptureMeta(
     [property: JsonPropertyName("foreground")] List<ForegroundSample> Foreground,
     [property: JsonPropertyName("lastInput")] List<LastInputSample> LastInput,
@@ -31,7 +41,8 @@ internal sealed record CaptureMeta(
     [property: JsonPropertyName("storageTopologyError")] string? StorageTopologyError = null,
     [property: JsonPropertyName("networkInterfaces")] List<NetworkInterfaceSample>? NetworkInterfaces = null,
     [property: JsonPropertyName("networkTopologyError")] string? NetworkTopologyError = null,
-    [property: JsonPropertyName("commit")] List<CommitSample>? Commit = null)
+    [property: JsonPropertyName("commit")] List<CommitSample>? Commit = null,
+    [property: JsonPropertyName("processMemory")] List<ProcessMemorySnapshot>? ProcessMemory = null)
 {
     public uint? ForegroundPidAt(double tSec)
     {
@@ -102,6 +113,7 @@ internal sealed class CaptureMetadataSampler(string tracePath) : IDisposable
     private StorageTopologyResult? _storageTopology;
     private readonly List<NetworkInterfaceSample> _networkInterfaceSamples = [];
     private readonly List<CommitSample> _commit = [];
+    private readonly List<ProcessMemorySnapshot> _processMemory = [];
     private readonly HashSet<string> _networkTopologyErrors = new(StringComparer.Ordinal);
     private double? _lastNetworkSampleSec;
 
@@ -130,7 +142,8 @@ internal sealed class CaptureMetadataSampler(string tracePath) : IDisposable
             _storageTopology?.Disks, _storageTopology?.Error,
             _networkInterfaceSamples,
             _networkTopologyErrors.Count == 0 ? null : string.Join("; ", _networkTopologyErrors),
-            _commit);
+            _commit,
+            _processMemory);
         JsonSerializerOptions options = new() { WriteIndented = true };
         File.WriteAllText(_metadataPath, JsonSerializer.Serialize(metadata, options), new UTF8Encoding(false));
         _pollTask = null;
@@ -179,6 +192,39 @@ internal sealed class CaptureMetadataSampler(string tracePath) : IDisposable
             _networkTopologyErrors.Add(result.Error);
         _lastNetworkSampleSec = tSec;
         if (ReadCommit(tSec) is { } commit) _commit.Add(commit);
+        _processMemory.Add(ReadProcessMemory(tSec));
+    }
+
+    private static ProcessMemorySnapshot ReadProcessMemory(double tSec)
+    {
+        List<ProcessMemoryEntry> entries = [];
+        int skipped = 0;
+        foreach (Process process in Process.GetProcesses())
+        {
+            try
+            {
+                uint pid = checked((uint)process.Id);
+                long workingSet = process.WorkingSet64;
+                long privateBytes = process.PrivateMemorySize64;
+                if (workingSet >= 0 && privateBytes >= 0)
+                    entries.Add(new(pid, workingSet, privateBytes));
+                else
+                    skipped++;
+            }
+            catch (InvalidOperationException)
+            {
+                skipped++;
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                skipped++;
+            }
+            finally
+            {
+                process.Dispose();
+            }
+        }
+        return new(tSec, entries, skipped);
     }
 
     private static CommitSample? ReadCommit(double tSec)

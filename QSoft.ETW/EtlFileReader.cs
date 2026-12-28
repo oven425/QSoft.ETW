@@ -1,4 +1,4 @@
-﻿using System.Buffers;
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -192,6 +192,16 @@ internal struct EVENT_RECORD
     public nint ExtendedData;
     public nint UserData;
     public nint UserContext;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct EVENT_HEADER_EXTENDED_DATA_ITEM
+{
+    public ushort Reserved1;
+    public ushort ExtType;
+    public ushort LinkageAndReserved2;
+    public ushort DataSize;
+    public ulong DataPtr;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -1641,6 +1651,21 @@ public readonly record struct KernelClassicEventInfo
     public required IReadOnlyDictionary<string, string> Fields { get; init; }
 }
 
+/// <summary>包含 ETW Activity correlation metadata 的事件索引；只發送至少有一個非空 Activity ID 的事件。</summary>
+public readonly record struct CorrelationEventInfo
+{
+    public required DateTime Timestamp { get; init; }
+    public required long RawTimestamp { get; init; }
+    public required Guid ProviderId { get; init; }
+    public required ushort EventId { get; init; }
+    public required byte Version { get; init; }
+    public required byte Opcode { get; init; }
+    public required uint ProcessId { get; init; }
+    public required uint ThreadId { get; init; }
+    public required Guid ActivityId { get; init; }
+    public Guid? RelatedActivityId { get; init; }
+}
+
 
 /// <summary>
 /// 對應 Power Meter Polling 提供者 Event ID 2(EnergyMeterRundown):能源計量通道(rail)的中繼資料,
@@ -2812,6 +2837,10 @@ public sealed class EtlFileReader
     /// <summary>未另有強型別解析器的 NT Kernel Logger 事件，透過 TDH 字串欄位公開，供 SystemCall/ALPC 等深挖使用。</summary>
     public event KernelClassicEventHandler? KernelClassicEvent;
 
+    public delegate void CorrelationEventHandler(in CorrelationEventInfo data);
+    /// <summary>ETW ActivityId/RelatedActivityId 可用的原始事件索引。</summary>
+    public event CorrelationEventHandler? CorrelationEvent;
+
     public delegate void HardFaultEventHandler(in HardFaultEventInfo data);
     /// <summary>需從磁碟讀回分頁的缺頁;擷取需 EVENT_TRACE_FLAG_MEMORY_HARD_FAULTS。</summary>
     public event HardFaultEventHandler? HardFault;
@@ -3052,12 +3081,52 @@ public sealed class EtlFileReader
         ids?.UnionWith(eventIds);
     }
 
+    private static unsafe Guid? ReadRelatedActivityId(EVENT_RECORD* eventRecordPtr)
+    {
+        const ushort RelatedActivityIdExtType = 0x0001;
+        if (eventRecordPtr is null || eventRecordPtr->ExtendedDataCount == 0 || eventRecordPtr->ExtendedData == 0)
+            return null;
+
+        int itemSize = sizeof(EVENT_HEADER_EXTENDED_DATA_ITEM);
+        for (int i = 0; i < eventRecordPtr->ExtendedDataCount; i++)
+        {
+            var item = (EVENT_HEADER_EXTENDED_DATA_ITEM*)
+                (eventRecordPtr->ExtendedData + i * (nint)itemSize);
+            if (item->ExtType != RelatedActivityIdExtType || item->DataSize < 16 || item->DataPtr == 0)
+                continue;
+            return *(Guid*)item->DataPtr;
+        }
+        return null;
+    }
+
     private unsafe void OnEventRecord(EVENT_RECORD* eventRecordPtr)
     {
         s_eventCount++;
 
         long rawTimestamp = eventRecordPtr->EventHeader.TimeStamp;
         DateTime timestamp = ConvertRawTimestamp(rawTimestamp);
+        if (CorrelationEvent is not null)
+        {
+            ref readonly EVENT_HEADER header = ref eventRecordPtr->EventHeader;
+            Guid? relatedActivityId = ReadRelatedActivityId(eventRecordPtr);
+            if (header.ActivityId != Guid.Empty || relatedActivityId is not null)
+            {
+                CorrelationEventInfo info = new()
+                {
+                    Timestamp = timestamp,
+                    RawTimestamp = rawTimestamp,
+                    ProviderId = header.ProviderId,
+                    EventId = header.EventDescriptor.Id,
+                    Version = header.EventDescriptor.Version,
+                    Opcode = header.EventDescriptor.Opcode,
+                    ProcessId = header.ProcessId,
+                    ThreadId = header.ThreadId,
+                    ActivityId = header.ActivityId,
+                    RelatedActivityId = relatedActivityId,
+                };
+                CorrelationEvent(in info);
+            }
+        }
 
         if (ManifestEvent is not null && _manifestSubscriptions.Count > 0 &&
             _manifestSubscriptions.TryGetValue(eventRecordPtr->EventHeader.ProviderId, out HashSet<ushort>? manifestIds) &&
@@ -3100,6 +3169,7 @@ public sealed class EtlFileReader
                     _readResult.MemoryPageSizeBytes = pageSizeBytes;
                 }
             }
+
             else if (systemConfigSchema is not null &&
                      systemConfigOpcode == SystemConfigServicesOpcode &&
                      ServiceSnapshot is not null)

@@ -34,7 +34,8 @@ internal readonly record struct PowerRec(long Time, SystemPowerEventKind Kind, s
     bool? AcOnline = null, double? TemperatureC = null, string ThermalZone = "");
 internal readonly record struct StackRec(long EventTime, byte Processor, uint Pid, uint Tid, ulong[] Addresses);
 internal readonly record struct NetCtlRec(long Time, TcpIpControlKind Kind, uint Pid, ushort RemotePort, uint FailureCode, bool? Loopback = null);
-internal enum DeviceSource { PnP, Wlan, Audio, Gpu, Dwm, Win32k, ProcessorPower, Whea, StorPort, ResourceExhaustion, Wmi, Tcpip }
+internal enum DeviceSource { PnP, Wlan, Audio, Gpu, Dwm, Win32k, ProcessorPower, Whea, StorPort, ResourceExhaustion, Wmi, Tcpip,
+    WinsockAfd, DotNetThreadPool }
 
 // Error 來源的 manifest provider(事件 ID 以本機 wevtutil gp 的 manifest 為準)。
 internal static class ErrorProviders
@@ -119,6 +120,7 @@ internal sealed class TraceData
     public List<NetRec> Net { get; init; } = [];
     public List<HardFaultRec> HardFaults { get; init; } = [];
     public List<MemRec> Memory { get; init; } = [];
+    public List<MemoryWorkingSetSnapshotEventInfo> WorkingSetSnapshots { get; init; } = [];
     public List<WmiRec> Wmi { get; init; } = [];
     public List<ImageRec> Images { get; init; } = [];
     public List<PresentRec> Presents { get; init; } = [];
@@ -127,6 +129,7 @@ internal sealed class TraceData
     public List<StackRec> Stacks { get; init; } = [];
     public List<NetCtlRec> NetControl { get; init; } = [];
     public List<DeviceEventRec> DeviceEvents { get; init; } = [];
+    public List<CorrelationEventInfo> CorrelationEvents { get; init; } = [];
     public List<ProcessorIdleSnapshot> ProcessorIdleSnapshots { get; init; } = [];
     public int ProcessorIdleAccountingDecodeFailures { get; init; }
     public List<FileIOEventInfo> FileIo { get; init; } = [];
@@ -144,6 +147,7 @@ internal sealed class TraceData
     public bool ProcessorIdleParkingMonitoringEnabled { get; init; }
     public bool DiskMonitoringEnabled { get; init; }
     public bool NetworkMonitoringEnabled { get; init; }
+    public bool NetworkIoMonitoringEnabled { get; init; }
     public bool WmiMonitoringEnabled { get; init; }
     public bool AudioMonitoringEnabled { get; init; }
     public bool MemoryMonitoringEnabled { get; init; }
@@ -201,6 +205,7 @@ internal sealed class TraceData
         List<NetRec> net = [];
         List<HardFaultRec> faults = [];
         List<MemRec> memory = [];
+        List<MemoryWorkingSetSnapshotEventInfo> workingSetSnapshots = [];
         List<WmiRec> wmi = [];
         List<ImageRec> images = [];
         List<PresentRec> presents = [];
@@ -209,6 +214,7 @@ internal sealed class TraceData
         List<StackRec> stacks = [];
         List<NetCtlRec> netControl = [];
         List<DeviceEventRec> deviceEvents = [];
+        List<CorrelationEventInfo> correlationEvents = [];
         List<ProcessorIdleSnapshot> processorIdleSnapshots = [];
         int processorIdleAccountingDecodeFailures = 0;
         List<FileIOEventInfo> fileIo = [];
@@ -232,6 +238,8 @@ internal sealed class TraceData
             ErrorProviders.WmiStart, ErrorProviders.WmiStop, ErrorProviders.WmiClientError);
         reader.SubscribeManifestEvents(ErrorProviders.Tcpip, [ErrorProviders.TcpConnectRequested, ErrorProviders.TcpConnectCompleted,
             ErrorProviders.TcpConnectCancelled, ErrorProviders.TcpSynRetransmit, .. ErrorProviders.TcpConnectFailureIds]);
+        reader.SubscribeManifestEvents(TraceSessionBuilder.WinsockAfdProviderGuid);
+        reader.SubscribeManifestEvents(TraceSessionBuilder.DotNetRuntimeProviderGuid);
         reader.ManifestEvent += (in ManifestEventInfo x) =>
         {
             if (x.ProviderId == TraceSessionBuilder.KernelProcessorPowerProviderGuid && x.EventId == 19)
@@ -253,11 +261,14 @@ internal sealed class TraceData
                 : x.ProviderId == ErrorProviders.ResourceExhaustion ? DeviceSource.ResourceExhaustion
                 : x.ProviderId == TraceSessionBuilder.WmiActivityProviderGuid ? DeviceSource.Wmi
                 : x.ProviderId == ErrorProviders.Tcpip ? DeviceSource.Tcpip
+                : x.ProviderId == TraceSessionBuilder.WinsockAfdProviderGuid ? DeviceSource.WinsockAfd
+                : x.ProviderId == TraceSessionBuilder.DotNetRuntimeProviderGuid ? DeviceSource.DotNetThreadPool
                 : DeviceSource.Gpu;
             Dictionary<string, string> fields = new(StringComparer.Ordinal);
             foreach (var (k, v) in x.Fields) fields[k] = v.ToString();
             deviceEvents.Add(new(x.Timestamp.Ticks, source, x.EventId, x.Level, x.Opcode, x.ProcessId, x.TaskName, fields, x.ThreadId));
         };
+        reader.CorrelationEvent += (in CorrelationEventInfo x) => correlationEvents.Add(x);
         reader.TcpIpControl += (in TcpIpControlEventInfo x) =>
             netControl.Add(new(x.Timestamp.Ticks, x.Kind, x.ProcessId, x.DestinationPort, x.FailureCode, x.IsLoopback));
         reader.FileIO += (in FileIOEventInfo x) => fileIo.Add(x);
@@ -314,6 +325,8 @@ internal sealed class TraceData
         reader.MemoryUtilization += (in MemoryUtilizationEventInfo x) =>
             memory.Add(new(x.Timestamp.Ticks, x.ZeroPageCount + x.FreePageCount + x.StandbyTotalPageCount,
                 x.CommitPageCount, x.ModifiedPageCount, x.InUsePageCount));
+        reader.MemoryWorkingSetSnapshot += (in MemoryWorkingSetSnapshotEventInfo x) =>
+            workingSetSnapshots.Add(x);
         reader.WmiActivity_11 += (in WmiActivityEventInfo_11 x) =>
         {
             if (x.IsLocal) wmi.Add(new(x.Timestamp.Ticks, x.ClientProcessId, x.Operation ?? ""));
@@ -352,12 +365,14 @@ internal sealed class TraceData
         faults.RemoveAll(f => f.End < start || f.Start > end);
         net.RemoveAll(n => n.Time < start || n.Time > end);
         memory.RemoveAll(m => m.Time < start || m.Time > end);
+        workingSetSnapshots.RemoveAll(s => s.Timestamp.Ticks < start || s.Timestamp.Ticks > end);
         presents.RemoveAll(p => p.Time < start || p.Time > end);
         freq.RemoveAll(f => f.Time < start || f.Time > end);
         power.RemoveAll(p => p.Time < start || p.Time > end);
         stacks.RemoveAll(s => s.EventTime < start || s.EventTime > end);
         netControl.RemoveAll(n => n.Time < start || n.Time > end);
         deviceEvents.RemoveAll(e => e.Time < start || e.Time > end);
+        correlationEvents.RemoveAll(e => e.Timestamp.Ticks < start || e.Timestamp.Ticks > end);
         fileIo.RemoveAll(e => e.Timestamp.Ticks < start || e.Timestamp.Ticks > end);
         kernelEvents.RemoveAll(e => e.Timestamp.Ticks < start || e.Timestamp.Ticks > end);
         profiles.RemoveAll(e => e.Timestamp.Ticks < start || e.Timestamp.Ticks > end);
@@ -373,8 +388,10 @@ internal sealed class TraceData
             Cores = (int)Math.Max(1, Math.Max(meta.ProcessorCount, switches.Count == 0 ? 1 : switches.Max(s => s.Core) + 1)),
             Processes = processes, Threads = threads, ThreadNames = names, Switches = switches, Readies = readies,
             Interrupts = interrupts, Disk = disk, Net = net, HardFaults = faults, Memory = memory, Wmi = wmi,
+            WorkingSetSnapshots = workingSetSnapshots,
             Images = images, Presents = presents, Frequency = freq, Power = power, Stacks = stacks, Gpu = gpuData, Usb = usb.Result,
             NetControl = netControl, DeviceEvents = deviceEvents, ProcessorIdleSnapshots = processorIdleSnapshots,
+            CorrelationEvents = correlationEvents,
             ProcessorIdleAccountingDecodeFailures = processorIdleAccountingDecodeFailures,
             Win32kMonitoringEnabled = win32kMonitoringEnabled,
             PnPMonitoringEnabled = pnpMonitoringEnabled, WlanMonitoringEnabled = wlanMonitoringEnabled,
@@ -382,6 +399,7 @@ internal sealed class TraceData
             CameraMonitoringEnabled = cameraMonitoringEnabled,
             KernelCpuMonitoringEnabled = kernelCpuMonitoringEnabled, DiskMonitoringEnabled = diskMonitoringEnabled,
             NetworkMonitoringEnabled = networkMonitoringEnabled, WmiMonitoringEnabled = wmiMonitoringEnabled,
+            NetworkIoMonitoringEnabled = networkMonitoringEnabled,
             PowerMonitoringEnabled = powerMonitoringEnabled,
             ProcessorIdleParkingMonitoringEnabled = processorIdleParkingMonitoringEnabled,
             AudioMonitoringEnabled = audioMonitoringEnabled, MemoryMonitoringEnabled = memoryMonitoringEnabled,
