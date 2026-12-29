@@ -8,7 +8,7 @@ internal readonly record struct ProcStamp(long Time, uint Pid, uint ParentPid, s
 internal readonly record struct ThreadStamp(long Time, uint Tid, uint Pid, StampKind Kind);
 internal readonly record struct SwitchStamp(long Time, ushort Core, uint OldTid, uint NewTid);
 internal readonly record struct IntStamp(long Start, long End, ushort Core, bool IsDpc);
-internal readonly record struct DiskStamp(long Time, uint Disk, uint Bytes, DiskIoKind Kind, double ResponseMs, uint? IssuingTid, uint HeaderPid);
+internal readonly record struct DiskStamp(long Time, uint Disk, uint Bytes, DiskIoKind Kind, double? ResponseMs, uint? IssuingTid, uint HeaderPid);
 internal readonly record struct NetStamp(long Time, uint Pid, uint Bytes, bool Send);
 internal readonly record struct MemStamp(long Time, long Zero, long Free, long Modified, long ModifiedNoWrite, long Bad,
     long Standby, long Commit, long PagedPool, long NonPagedPool);
@@ -73,7 +73,7 @@ internal sealed class ReplayTrace
         reader.PerfInfoTimerDPC += Dpc;
         reader.PerfInfoISR += (in InterruptEventInfo x) => Interrupt(x.InitialTimestamp, x.Timestamp, x.ProcessorNumber, false);
         reader.DiskIoComplete += (in DiskIoCompleteEventInfo x) =>
-            disk.Add(new(x.Timestamp.Ticks, x.DiskNumber, x.TransferSize, x.Kind, x.ResponseTimeMSec ?? 0, x.IssuingThreadId, x.HeaderProcessId));
+            disk.Add(new(x.Timestamp.Ticks, x.DiskNumber, x.TransferSize, x.Kind, x.ResponseTimeMSec, x.IssuingThreadId, x.HeaderProcessId));
         reader.TcpIpTransfer += (in TcpIpTransferEventInfo x) =>
             net.Add(new(x.Timestamp.Ticks, x.ProcessId, x.Size, x.Direction == NetworkDirection.Send));
         reader.MemoryUtilization += (in MemoryUtilizationEventInfo x) =>

@@ -134,12 +134,13 @@ internal static class ReplayBuilder
         {
             long[] read = new long[seconds], write = new long[seconds];
             double[] active = new double[seconds], respSum = new double[seconds];
-            int[] count = new int[seconds];
+            int[] count = new int[seconds], missing = new int[seconds];
             foreach (DiskStamp d in group)
             {
                 int k = Bin(start, seconds, d.Time, intervalTicks);
                 if (d.Kind == DiskIoKind.Read) read[k] += d.Bytes; else if (d.Kind == DiskIoKind.Write) write[k] += d.Bytes;
-                respSum[k] += d.ResponseMs; count[k]++;
+                if (d.ResponseMs is double response) { respSum[k] += response; count[k]++; }
+                else missing[k]++;
                 uint? pid = d.IssuingTid is uint tid ? threads.Lookup(tid, d.Time) : null;
                 pid ??= d.HeaderPid is not (uint.MaxValue or 0) ? d.HeaderPid : null;
                 if (pid is uint p && d.Kind != DiskIoKind.Flush)
@@ -149,11 +150,16 @@ internal static class ReplayBuilder
                     arr[k] += d.Bytes;
                 }
             }
-            foreach (var iv in MergeIntervals(group.Select(d => (d.Time - (long)(d.ResponseMs * TimeSpan.TicksPerMillisecond), d.Time))))
+            foreach (var iv in MergeIntervals(group.Where(d => d.ResponseMs.HasValue)
+                .Select(d => (d.Time - (long)(d.ResponseMs!.Value * TimeSpan.TicksPerMillisecond), d.Time))))
                 AddSpan(active, start, end, iv.Start, iv.End, intervalTicks: intervalTicks);
+            int missingTotal = missing.Sum();
+            if (missingTotal > 0)
+                notes.Add($"磁碟 {group.Key} 有 {missingTotal:N0} 筆 I/O 缺少回應時間；平均值只包含有效樣本，作用中時間可能偏低。完全沒有有效延遲樣本的區間顯示無資料。");
             disks.Add(new DiskModel((int)group.Key, PerSecond(read, width), PerSecond(write, width),
-                Percent(active, width), [.. respSum.Select((s, k) => count[k] > 0 ? Round(s / count[k], 2) : 0)], group.LongCount(),
-                cfg.DiskModels.GetValueOrDefault((int)group.Key), cfg.DiskLetters.GetValueOrDefault((int)group.Key)));
+                Percent(active, width), [.. respSum.Select((s, k) => count[k] > 0 ? (double?)Round(s / count[k], 2) : missing[k] > 0 ? null : 0)], group.LongCount(),
+                cfg.DiskModels.GetValueOrDefault((int)group.Key), cfg.DiskLetters.GetValueOrDefault((int)group.Key),
+                missingTotal > 0, missingTotal > 0 ? [.. missing.Select(n => n > 0)] : null));
         }
 
         // Network.

@@ -386,6 +386,14 @@ public sealed class EtlReadResult
     public List<DpcEventInfo> DpcEvents { get; } = [];
     public List<DiskIoEventInfo> DiskIoEvents { get; } = [];
     public List<DiskIoEventInfo> DiskIoInitEvents { get; } = [];
+    /// <summary>僅在訂閱配對回呼時統計。</summary>
+    public int UnmatchedDiskIoInitializations { get; internal set; }
+    /// <summary>僅在訂閱配對回呼時統計。</summary>
+    public int UnmatchedDiskIoCompletions { get; internal set; }
+    /// <summary>有訂閱 FileIO、FileIoOperation 或強型別 FileIO 回呼時統計，包括結束時仍未配對的開始事件。</summary>
+    public int UnmatchedFileIoInitializations { get; internal set; }
+    /// <summary>有訂閱 FileIO、FileIoOperation 或強型別 FileIO 回呼時統計。</summary>
+    public int UnmatchedFileIoCompletions { get; internal set; }
 }
 
 public sealed class EtlAnalysisResult
@@ -1212,6 +1220,7 @@ public readonly record struct DiskIoCompleteEventInfo
     public DateTime Timestamp { get; init; }
     public DiskIoKind Kind { get; init; }
     public byte Opcode { get; init; }
+    public DiskIoOpcode EventType => (DiskIoOpcode)Opcode;
     public byte Version { get; init; }
     public ushort Processor { get; init; }
     public uint HeaderProcessId { get; init; }
@@ -1222,12 +1231,25 @@ public readonly record struct DiskIoCompleteEventInfo
     public long ByteOffset { get; init; }
     public ulong FileObject { get; init; }
     public ulong Irp { get; init; }
+    /// <summary>以下可選欄位區分真實的零與 schema 缺欄／讀取失敗。</summary>
+    public uint? DiskNumberValue { get; init; }
+    public uint? IrpFlagsValue { get; init; }
+    public uint? TransferSizeValue { get; init; }
+    public long? ByteOffsetValue { get; init; }
+    public ulong? FileObjectValue { get; init; }
+    public ulong? IrpValue { get; init; }
+    public DiskIrpFlags? Flags => IrpFlagsValue is uint flags ? (DiskIrpFlags)flags : null;
     /// <summary>I/O 從送出到完成的時間(QPC 單位原始值)。</summary>
     public ulong HighResResponseTimeRaw { get; init; }
+    /// <summary>HighResResponseTime 欄位存在且成功讀取。</summary>
+    public bool HasHighResResponseTime { get; init; }
     /// <summary>以 ETL 檔頭 PerfFreq 換算的 I/O 回應時間(毫秒);無法換算時為 null。</summary>
     public double? ResponseTimeMSec { get; init; }
     /// <summary>發出 I/O 的執行緒(DiskIo Version 3 起);舊版本為 null。</summary>
     public uint? IssuingThreadId { get; init; }
+    /// <summary>Flush 事件沒有讀寫大小、位移或 FileObject 欄位。</summary>
+    public bool HasReadWriteFields { get; init; }
+    public ushort EventId { get; init; }
 }
 
 public enum NetworkProtocol : byte
@@ -1637,6 +1659,26 @@ public readonly record struct FileIOEventInfo
     public uint ByteCount { get; init; }
     public string FileName { get; init; }
     public required IReadOnlyDictionary<string, string> Fields { get; init; }
+
+    public FileIoOpcode EventType => (FileIoOpcode)Opcode;
+    public ulong? FileObjectValue { get; init; }
+    public ulong? IrpValue { get; init; }
+    public ulong? FileKey { get; init; }
+    public uint? OperationThreadId { get; init; }
+    public ulong? Offset { get; init; }
+    public uint? IoSize { get; init; }
+    public uint? IoFlags { get; init; }
+    public uint? CreateOptions { get; init; }
+    public uint? FileAttributes { get; init; }
+    public uint? ShareAccess { get; init; }
+    public ulong? ExtraInfo { get; init; }
+    public uint? NtStatus { get; init; }
+    public uint? InfoClass { get; init; }
+    public uint? DirectoryLength { get; init; }
+    public uint? FileIndex { get; init; }
+    public string? OpenPath { get; init; }
+    public string? DirectoryPattern { get; init; }
+    public string? ResolvedFileName { get; init; }
 }
 
 public readonly record struct KernelClassicEventInfo
@@ -2504,6 +2546,8 @@ public sealed class EtlFileReader
 
 
     private EtlReadResult? _readResult;
+    private DiskIoCorrelation? _diskIoCorrelation;
+    private FileIoCorrelation? _fileIoCorrelation;
 
     private readonly Dictionary<SchemaKey, nint> s_schemaCache = [];
     private readonly Dictionary<SchemaKey, CachedSchema?> s_cachedSchemaCache = [];
@@ -2525,6 +2569,8 @@ public sealed class EtlFileReader
         }
 
         s_eventCount = 0;
+        _diskIoCorrelation = null;
+        _fileIoCorrelation = null;
         s_schemaCache.Clear();
         s_cachedSchemaCache.Clear();
         _usbSchemaCache.Clear();
@@ -2590,6 +2636,12 @@ public sealed class EtlFileReader
                 : DateTime.FromFileTime(logfile.LogfileHeader.BootTime);
             _readResult.CpuSpeedInMHz = logfile.LogfileHeader.LogInstance.CpuSpeedInMHz;
             ConfigureTimestampConversion(in logfile.LogfileHeader);
+            if (DiskIoOperationCompleted is not null || DiskIoOperation is not null)
+                _diskIoCorrelation = new DiskIoCorrelation();
+            if (FileIO is not null || FileIoOperation is not null || FileIoName is not null || FileIoCreate is not null ||
+                FileIoSimpleOp is not null || FileIoReadWrite is not null || FileIoInfo is not null ||
+                FileIoDirectory is not null || FileIoOperationEnd is not null)
+                _fileIoCorrelation = new FileIoCorrelation();
 
             Console.WriteLine("=== ETL 檔頭資訊 ===");
             Console.WriteLine($"處理器數量: {logfile.LogfileHeader.NumberOfProcessors}");
@@ -2607,6 +2659,16 @@ public sealed class EtlFileReader
             }
 
             _readResult.EventsLost = logfile.EventsLost;
+            if (_diskIoCorrelation is { } correlation)
+            {
+                _readResult.UnmatchedDiskIoInitializations = correlation.UnmatchedInitializations + correlation.RemainingInitializations;
+                _readResult.UnmatchedDiskIoCompletions = correlation.UnmatchedCompletions;
+            }
+            if (_fileIoCorrelation is { } fileCorrelation)
+            {
+                _readResult.UnmatchedFileIoInitializations = fileCorrelation.UnmatchedInitializations + fileCorrelation.RemainingInitializations;
+                _readResult.UnmatchedFileIoCompletions = fileCorrelation.UnmatchedCompletions;
+            }
 
             foreach (IEtlReaderPlugin plugin in Plugins)
             {
@@ -2615,6 +2677,8 @@ public sealed class EtlFileReader
         }
         finally
         {
+            _diskIoCorrelation = null;
+            _fileIoCorrelation = null;
             foreach (IEtlReaderPlugin plugin in Plugins)
             {
                 plugin.Detach(this);
@@ -2833,6 +2897,22 @@ public sealed class EtlFileReader
     /// <see cref="KernelTraceFlags.EVENT_TRACE_FLAG_FILE_IO_INIT"/>。</summary>
     public event FileIOEventHandler? FileIO;
 
+    public delegate void FileIoOperationHandler(in FileIoMatchedOperation data);
+    /// <summary>依 IRP 配對到開始事件的 FileIO 結束事件；遺失或歧義不會派發配對。</summary>
+    public event FileIoOperationHandler? FileIoOperation;
+
+    public event Action<FileIoNameEventInfo>? FileIoName;
+    public event Action<FileIoCreateEventInfo>? FileIoCreate;
+    public delegate void FileIoSimpleOpHandler(in FileIoSimpleOpEventInfo data);
+    public event FileIoSimpleOpHandler? FileIoSimpleOp;
+    public delegate void FileIoReadWriteHandler(in FileIoReadWriteEventInfo data);
+    public event FileIoReadWriteHandler? FileIoReadWrite;
+    public delegate void FileIoInfoHandler(in FileIoInfoEventInfo data);
+    public event FileIoInfoHandler? FileIoInfo;
+    public event Action<FileIoDirectoryEventInfo>? FileIoDirectory;
+    public delegate void FileIoOperationEndHandler(in FileIoOperationEndEventInfo data);
+    public event FileIoOperationEndHandler? FileIoOperationEnd;
+
     public delegate void KernelClassicEventHandler(in KernelClassicEventInfo data);
     /// <summary>未另有強型別解析器的 NT Kernel Logger 事件，透過 TDH 字串欄位公開，供 SystemCall/ALPC 等深挖使用。</summary>
     public event KernelClassicEventHandler? KernelClassicEvent;
@@ -3004,6 +3084,22 @@ public sealed class EtlFileReader
     /// <summary>Kernel DiskIo 讀/寫/Flush 完成事件,需以 EVENT_TRACE_FLAG_DISK_IO 擷取。</summary>
     public delegate void DiskIoCompleteEventHandler(in DiskIoCompleteEventInfo data);
     public event DiskIoCompleteEventHandler? DiskIoComplete;
+
+    /// <summary>ReadInit/WriteInit/FlushInit；需啟用 EVENT_TRACE_FLAG_DISK_IO_INIT。</summary>
+    public delegate void DiskIoInitEventHandler(in DiskIoInitEventInfo data);
+    public event DiskIoInitEventHandler? DiskIoInit;
+
+    /// <summary>Driver 事件；需啟用 EVENT_TRACE_FLAG_DRIVER。</summary>
+    public delegate void DiskIoDriverEventHandler(in DiskIoDriverEventInfo data);
+    public event DiskIoDriverEventHandler? DiskIoDriver;
+
+    /// <summary>RedirectedInit 的原始酬載；只在回呼期間有效。</summary>
+    public delegate void DiskIoRedirectedEventHandler(in DiskIoRedirectedEventInfo data);
+    public event DiskIoRedirectedEventHandler? DiskIoRedirected;
+
+    /// <summary>每筆完成事件與可明確配對的起始事件。</summary>
+    public delegate void DiskIoMatchedOperationHandler(in DiskIoMatchedOperation data);
+    public event DiskIoMatchedOperationHandler? DiskIoOperation;
 
     /// <summary>Kernel TcpIp/UdpIp 傳送/接收事件(IPv4 與 IPv6),需以 EVENT_TRACE_FLAG_NETWORK_TCPIP 擷取。</summary>
     public delegate void TcpIpTransferEventHandler(in TcpIpTransferEventInfo data);
@@ -3452,53 +3548,43 @@ public sealed class EtlFileReader
             return;
         }
 
+        if (eventRecordPtr->EventHeader.ProviderId == s_diskIoProviderId &&
+            eventRecordPtr->EventHeader.EventDescriptor.Opcode == 16)
+        {
+            if (DiskIoRedirected is not null)
+            {
+                DiskIoRedirectedEventInfo redirected = new()
+                {
+                    Timestamp = timestamp,
+                    Version = eventRecordPtr->EventHeader.EventDescriptor.Version,
+                    HeaderProcessId = eventRecordPtr->EventHeader.ProcessId,
+                    HeaderThreadId = eventRecordPtr->EventHeader.ThreadId,
+                    Payload = eventRecordPtr->UserData == 0 ? default :
+                        new ReadOnlySpan<byte>((void*)eventRecordPtr->UserData, eventRecordPtr->UserDataLength),
+                };
+                DiskIoRedirected(in redirected);
+            }
+            return;
+        }
+
         CachedSchema? cache = GetOrAddCachedSchema(eventRecordPtr);
         if (cache is null)
         {
             return;
         }
 
-        if (eventRecordPtr->EventHeader.ProviderId == s_fileIoProviderId && FileIO is not null)
+        if (eventRecordPtr->EventHeader.ProviderId == s_fileIoProviderId && _fileIoCorrelation is not null)
         {
             Dictionary<string, string>? fields = ReadProperties(eventRecordPtr, in eventRecordPtr->EventHeader);
             if (fields is not null)
             {
-                static bool TryUlong(Dictionary<string, string> values, string name, out ulong value)
-                {
-                    if (!values.TryGetValue(name, out string? text) || string.IsNullOrWhiteSpace(text))
-                    {
-                        value = 0;
-                        return false;
-                    }
-                    text = text.Trim();
-                    if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-                        return ulong.TryParse(text[2..], System.Globalization.NumberStyles.HexNumber, null, out value);
-                    return ulong.TryParse(text, System.Globalization.NumberStyles.Integer, null, out value);
-                }
-                static bool TryUint(Dictionary<string, string> values, string name, out uint value)
-                    => uint.TryParse(values.TryGetValue(name, out string? text) ? text : null,
-                        System.Globalization.NumberStyles.Integer, null, out value);
-                TryUlong(fields, "FileObject", out ulong fileObject);
-                TryUlong(fields, "Irp", out ulong irp);
-                TryUlong(fields, "ByteOffset", out ulong byteOffset);
-                TryUint(fields, "ByteCount", out uint byteCount);
-                fields.TryGetValue("FileName", out string? fileName);
-                FileIOEventInfo fileEvent = new()
-                {
-                    Timestamp = timestamp,
-                    EventId = eventRecordPtr->EventHeader.EventDescriptor.Id,
-                    Version = eventRecordPtr->EventHeader.EventDescriptor.Version,
-                    Opcode = eventRecordPtr->EventHeader.EventDescriptor.Opcode,
-                    ProcessId = eventRecordPtr->EventHeader.ProcessId,
-                    ThreadId = eventRecordPtr->EventHeader.ThreadId,
-                    FileObject = fileObject,
-                    Irp = irp,
-                    ByteOffset = byteOffset,
-                    ByteCount = byteCount,
-                    FileName = fileName ?? "",
-                    Fields = new Dictionary<string, string>(fields, StringComparer.OrdinalIgnoreCase),
-                };
-                FileIO(in fileEvent);
+                FileIOEventInfo fileEvent = ParseFileIoPayload(timestamp, eventRecordPtr, cache, fields);
+                var correlated = _fileIoCorrelation.Add(in fileEvent);
+                FileIOEventInfo enriched = correlated.Event;
+                FileIO?.Invoke(in enriched);
+                DispatchTypedFileIo(in enriched);
+                if (correlated.Operation is { } operation)
+                    FileIoOperation?.Invoke(in operation);
             }
         }
 
@@ -3542,10 +3628,45 @@ public sealed class EtlFileReader
         }
         else if (eventRecordPtr->EventHeader.ProviderId == s_diskIoProviderId)
         {
-            if (DiskIoComplete is not null && opcode is DiskReadOpcode or DiskWriteOpcode or DiskFlushOpcode)
+            if (opcode is DiskReadOpcode or DiskWriteOpcode or DiskFlushOpcode)
             {
-                DiskIoCompleteEventInfo diskEvent = ParseDiskIoCompletePayload(timestamp, opcode, eventRecordPtr, cache);
-                DiskIoComplete(in diskEvent);
+                if (DiskIoComplete is not null || _diskIoCorrelation is not null)
+                {
+                    DiskIoCompleteEventInfo diskEvent = ParseDiskIoCompletePayload(timestamp, opcode, eventRecordPtr, cache);
+                    DiskIoComplete?.Invoke(in diskEvent);
+                    if (_diskIoCorrelation is { } correlation)
+                    {
+                        DiskIoMatchedOperation operation = correlation.Complete(in diskEvent);
+                        DiskIoOperation?.Invoke(in operation);
+                        if (DiskIoOperationCompleted is not null)
+                        {
+                            DiskIoOperationCompleted(new DiskIoOperation
+                            {
+                                Timestamp = timestamp, StartedAt = operation.Initialization?.Timestamp, CompletedAt = timestamp,
+                                EventId = diskEvent.EventId, Version = diskEvent.Version, Opcode = opcode,
+                                ProcessId = diskEvent.HeaderProcessId, ThreadId = diskEvent.HeaderThreadId,
+                                CorrelationId = diskEvent.Irp == 0 ? null : $"0x{diskEvent.Irp:X}",
+                                TransferSize = diskEvent.TransferSizeValue,
+                                Operation = diskEvent.Kind.ToString(), LatencyMilliseconds = operation.ObservedDuration?.TotalMilliseconds,
+                                MatchStatus = operation.Initialization is null ? "Unmatched" : "Matched",
+                            });
+                        }
+                    }
+                }
+            }
+            else if (opcode is 12 or 13 or 15)
+            {
+                if (DiskIoInit is not null || _diskIoCorrelation is not null)
+                {
+                    DiskIoInitEventInfo init = ParseDiskIoInitPayload(timestamp, opcode, eventRecordPtr, cache);
+                    DiskIoInit?.Invoke(in init);
+                    _diskIoCorrelation?.Add(in init);
+                }
+            }
+            else if (opcode is 34 or 35 or 37 or 52 or 53 && DiskIoDriver is not null)
+            {
+                DiskIoDriverEventInfo driver = ParseDiskIoDriverPayload(timestamp, opcode, eventRecordPtr, cache);
+                DiskIoDriver(in driver);
             }
         }
         else if (eventRecordPtr->EventHeader.ProviderId == s_tcpIpProviderId ||
@@ -3582,53 +3703,6 @@ public sealed class EtlFileReader
                 TcpIpControl(in controlEvent);
             }
         }
-        //else if (eventRecordPtr->EventHeader.ProviderId == s_diskIoProviderId)
-        //{
-        //    //Dictionary<string, string>? properties = ReadProperties(eventRecordPtr, in eventRecordPtr->EventHeader);
-        //    //if (properties is not null)
-        //    //{
-        //    //    ProcessDiskIoEvent(timestamp, in eventRecordPtr->EventHeader, properties);
-        //    //}
-        //    var pps = this.ReadProperties(eventRecordPtr, in eventRecordPtr->EventHeader);
-        //    System.Diagnostics.Trace.Write($"disk ");
-        //    foreach (var oo in pps)
-        //    {
-        //        System.Diagnostics.Trace.Write($"{oo.Key}:{oo.Value} ");
-        //    }
-        //    System.Diagnostics.Trace.WriteLine("");
-        //}
-        //else if (eventRecordPtr->EventHeader.ProviderId == s_fileIoProviderId)
-        //{
-        //    var pps = this.ReadProperties(eventRecordPtr, in eventRecordPtr->EventHeader);
-        //    System.Diagnostics.Trace.Write($"file ");
-        //    foreach (var oo in pps)
-        //    {
-        //        System.Diagnostics.Trace.Write($"{oo.Key}:{oo.Value} ");
-        //    }
-        //    System.Diagnostics.Trace.WriteLine("");
-        //    //byte rawOpcode = eventRecordPtr->EventHeader.EventDescriptor.Opcode;
-        //    //FileIoOpcode fileIoOpcode = (FileIoOpcode)rawOpcode;
-        //    //FileIOEventInfo ff = new FileIOEventInfo()
-        //    //{
-        //    //    Timestamp = timestamp,
-        //    //    EventId = eventRecordPtr->EventHeader.EventDescriptor.Id,
-        //    //    Version = eventRecordPtr->EventHeader.EventDescriptor.Version,
-        //    //    Opcode = eventRecordPtr->EventHeader.EventDescriptor.Opcode,
-        //    //    ProcessId = eventRecordPtr->EventHeader.ProcessId,
-        //    //    ThreadId = eventRecordPtr->EventHeader.ThreadId,
-        //    //    FileObject = GetRawProperty<uint>(eventRecordPtr, "FileObject", cache),
-        //    //    FileName = GetRawPropertyString(eventRecordPtr, "FileName", cache),
-        //    //};
-        //    //var strb = new StringBuilder();
-        //    //strb.Append($"fileio {eventRecordPtr->EventHeader.EventDescriptor.Id} {fileIoOpcode} ({rawOpcode})");
-        //    //foreach (var oo in cache.Properties)
-        //    //{
-        //    //    strb.Append($"{oo.Key}:{oo.Value.InType}");
-        //    //}
-        //    //strb.AppendLine();
-        //    //System.Diagnostics.Trace.WriteLine(strb.ToString());
-        //    //ProcessFileIoEvent(timestamp, eventRecordPtr, cache);
-        //}
         else if (eventRecordPtr->EventHeader.ProviderId == TraceSessionBuilder.WmiActivityProviderGuid)
         {
             var wmiEventId = eventRecordPtr->EventHeader.EventDescriptor.Id;
@@ -4350,16 +4424,20 @@ public sealed class EtlFileReader
     }
 
     private static unsafe T GetRawProperty<T>(EVENT_RECORD* eventRecordPtr, string propertyName, CachedSchema cache, T defaultvalue = default) where T : unmanaged
+        => TryGetRawProperty(eventRecordPtr, propertyName, cache, out T value) ? value : defaultvalue;
+
+    private static unsafe bool TryGetRawProperty<T>(EVENT_RECORD* eventRecordPtr, string propertyName, CachedSchema cache, out T value) where T : unmanaged
     {
+        value = default;
         if (!cache.Properties.TryGetValue(propertyName, out CachedProperty property))
         {
-            return defaultvalue;
+            return false;
         }
 
         TdhInType expectedInType = GetExpectedInType<T>();
         if (expectedInType != TdhInType.Null && !IsCompatibleInType(property.InType, expectedInType))
         {
-            return defaultvalue;
+            return false;
         }
 
         fixed (char* propertyNamePtr = propertyName)
@@ -4371,38 +4449,44 @@ public sealed class EtlFileReader
             };
 
             uint status = NativeMethods.TdhGetPropertySize(eventRecordPtr, 0, 0, 1, &descriptor, out uint propertySize);
-
             if (status != EtwNativeConstants.ERROR_SUCCESS)
             {
-                return defaultvalue;
+                return false;
             }
 
             if (typeof(T) == typeof(bool))
             {
                 if (propertySize != sizeof(uint))
                 {
-                    return defaultvalue;
+                    return false;
                 }
 
-                uint* rawBoolean = stackalloc uint[1];
-                status = NativeMethods.TdhGetProperty(eventRecordPtr, 0, 0, 1, &descriptor, propertySize, (byte*)rawBoolean);
+                uint rawBoolean = 0;
+                status = NativeMethods.TdhGetProperty(eventRecordPtr, 0, 0, 1, &descriptor, propertySize, (byte*)&rawBoolean);
                 if (status != EtwNativeConstants.ERROR_SUCCESS)
                 {
-                    return defaultvalue;
+                    return false;
                 }
 
-                bool value = *rawBoolean != 0;
-                return Unsafe.As<bool, T>(ref value);
+                bool booleanValue = rawBoolean != 0;
+                value = Unsafe.As<bool, T>(ref booleanValue);
+                return true;
             }
 
             if (propertySize != sizeof(T))
             {
-                return defaultvalue;
+                return false;
             }
 
-            T* rawValue = stackalloc T[1];
-            status = NativeMethods.TdhGetProperty(eventRecordPtr, 0, 0, 1, &descriptor, propertySize, (byte*)rawValue);
-            return status == EtwNativeConstants.ERROR_SUCCESS ? *rawValue : defaultvalue;
+            T rawValue = default;
+            status = NativeMethods.TdhGetProperty(eventRecordPtr, 0, 0, 1, &descriptor, propertySize, (byte*)&rawValue);
+            if (status != EtwNativeConstants.ERROR_SUCCESS)
+            {
+                return false;
+            }
+
+            value = rawValue;
+            return true;
         }
     }
 
@@ -4426,42 +4510,14 @@ public sealed class EtlFileReader
     }
 
     private static unsafe ulong GetRawPointerProperty(EVENT_RECORD* eventRecordPtr, string propertyName, CachedSchema cache, ulong defaultvalue = default)
+        => TryGetRawPointerProperty(eventRecordPtr, propertyName, cache, out ulong value) ? value : defaultvalue;
+
+    private static unsafe bool TryGetRawPointerProperty(EVENT_RECORD* eventRecordPtr, string propertyName, CachedSchema cache, out ulong value, uint arrayIndex = uint.MaxValue)
     {
+        value = default;
         if (!cache.Properties.ContainsKey(propertyName))
         {
-            return defaultvalue;
-        }
-
-        fixed (char* propertyNamePtr = propertyName)
-        {
-            PROPERTY_DATA_DESCRIPTOR descriptor = new()
-            {
-                PropertyName = (ulong)propertyNamePtr,
-                ArrayIndex = uint.MaxValue,
-            };
-
-            uint status = NativeMethods.TdhGetPropertySize(eventRecordPtr, 0, 0, 1, &descriptor, out uint propertySize);
-            if (status != EtwNativeConstants.ERROR_SUCCESS || propertySize is not sizeof(uint) and not sizeof(ulong))
-            {
-                return defaultvalue;
-            }
-
-            ulong rawValue = 0;
-            status = NativeMethods.TdhGetProperty(eventRecordPtr, 0, 0, 1, &descriptor, propertySize, (byte*)&rawValue);
-            return status == EtwNativeConstants.ERROR_SUCCESS ? rawValue : defaultvalue;
-        }
-    }
-
-    /// <summary>
-    /// 同 <see cref="GetRawPointerProperty"/>,但用於陣列型欄位的單一元素(例如 MemInfo 事件的
-    /// StandbyPageCounts/RepurposedPageCounts,長度依 PriorityLevels 而定)。透過 TDH 的
-    /// PROPERTY_DATA_DESCRIPTOR.ArrayIndex 指定索引,由 TDH 自行處理陣列元素定址,不需自行計算 byte offset。
-    /// </summary>
-    private static unsafe ulong GetRawPointerPropertyElement(EVENT_RECORD* eventRecordPtr, string propertyName, uint arrayIndex, CachedSchema cache, ulong defaultvalue = default)
-    {
-        if (!cache.Properties.ContainsKey(propertyName))
-        {
-            return defaultvalue;
+            return false;
         }
 
         fixed (char* propertyNamePtr = propertyName)
@@ -4475,14 +4531,28 @@ public sealed class EtlFileReader
             uint status = NativeMethods.TdhGetPropertySize(eventRecordPtr, 0, 0, 1, &descriptor, out uint propertySize);
             if (status != EtwNativeConstants.ERROR_SUCCESS || propertySize is not sizeof(uint) and not sizeof(ulong))
             {
-                return defaultvalue;
+                return false;
             }
 
             ulong rawValue = 0;
             status = NativeMethods.TdhGetProperty(eventRecordPtr, 0, 0, 1, &descriptor, propertySize, (byte*)&rawValue);
-            return status == EtwNativeConstants.ERROR_SUCCESS ? rawValue : defaultvalue;
+            if (status != EtwNativeConstants.ERROR_SUCCESS)
+            {
+                return false;
+            }
+
+            value = rawValue;
+            return true;
         }
     }
+
+    /// <summary>
+    /// 同 <see cref="GetRawPointerProperty"/>,但用於陣列型欄位的單一元素(例如 MemInfo 事件的
+    /// StandbyPageCounts/RepurposedPageCounts,長度依 PriorityLevels 而定)。透過 TDH 的
+    /// PROPERTY_DATA_DESCRIPTOR.ArrayIndex 指定索引,由 TDH 自行處理陣列元素定址,不需自行計算 byte offset。
+    /// </summary>
+    private static unsafe ulong GetRawPointerPropertyElement(EVENT_RECORD* eventRecordPtr, string propertyName, uint arrayIndex, CachedSchema cache, ulong defaultvalue = default)
+        => TryGetRawPointerProperty(eventRecordPtr, propertyName, cache, out ulong value, arrayIndex) ? value : defaultvalue;
 
     /// <summary>
     /// 解析 Microsoft-Windows-Kernel-Memory Event Id=1 Version=1(MemInfo)負載,詳見
@@ -5594,10 +5664,138 @@ public sealed class EtlFileReader
         }
     }
 
+    private void DispatchTypedFileIo(in FileIOEventInfo e)
+    {
+        switch (e.Opcode)
+        {
+            case 0 or 32 or 35 or 36 when FileIoName is not null:
+                if (FileIoNameEventInfo.TryCreate(in e, out var name) && name is not null) FileIoName(name);
+                break;
+            case 64 when FileIoCreate is not null:
+                if (FileIoCreateEventInfo.TryCreate(in e, out var create) && create is not null) FileIoCreate(create);
+                break;
+            case 65 or 66 or 73 when FileIoSimpleOp is not null:
+                if (FileIoSimpleOpEventInfo.TryCreate(in e, out var simple)) FileIoSimpleOp(in simple);
+                break;
+            case 67 or 68 when FileIoReadWrite is not null:
+                if (FileIoReadWriteEventInfo.TryCreate(in e, out var readWrite)) FileIoReadWrite(in readWrite);
+                break;
+            case 69 or 70 or 71 or 74 or 75 when FileIoInfo is not null:
+                if (FileIoInfoEventInfo.TryCreate(in e, out var info)) FileIoInfo(in info);
+                break;
+            case 72 or 77 when FileIoDirectory is not null:
+                if (FileIoDirectoryEventInfo.TryCreate(in e, out var directory) && directory is not null) FileIoDirectory(directory);
+                break;
+            case 76 when FileIoOperationEnd is not null:
+                if (FileIoOperationEndEventInfo.TryCreate(in e, out var end)) FileIoOperationEnd(in end);
+                break;
+        }
+    }
+
+    private static unsafe FileIOEventInfo ParseFileIoPayload(DateTime timestamp, EVENT_RECORD* record, CachedSchema cache, Dictionary<string, string> fields)
+    {
+        byte opcode = record->EventHeader.EventDescriptor.Opcode;
+        bool readWrite = opcode is 67 or 68;
+        bool create = opcode == 64;
+        bool directory = opcode is 72 or 77;
+        bool end = opcode == 76;
+        ulong? Pointer(string name) => TryGetRawPointerProperty(record, name, cache, out ulong value) ? value : null;
+        uint? UInt32(string name) => TryGetRawProperty(record, name, cache, out uint value) ? value : null;
+        uint? UInt32OrPointer(string name)
+        {
+            uint? value = UInt32(name);
+            if (value.HasValue) return value;
+            ulong? pointer = Pointer(name);
+            return pointer is <= uint.MaxValue ? (uint)pointer.Value : null;
+        }
+        ulong? UInt64(string name)
+        {
+            if (TryGetRawProperty(record, name, cache, out ulong value)) return value;
+            return TryGetRawProperty(record, name, cache, out long signed) ? unchecked((ulong)signed) : null;
+        }
+        string? Text(string name) => fields.TryGetValue(name, out string? value) ? value : null;
+
+        ulong? fileObject = Pointer("FileObject");
+        ulong? irp = Pointer("Irp") ?? Pointer("IrpPtr");
+        ulong? rawThread = Pointer("TTID");
+        ulong? offset = readWrite ? UInt64("Offset") ?? UInt64("ByteOffset") : null;
+        uint? size = readWrite ? UInt32("IoSize") ?? UInt32("ByteCount") : null;
+        string? fileName = Text("FileName");
+        return new FileIOEventInfo
+        {
+            Timestamp = timestamp,
+            EventId = record->EventHeader.EventDescriptor.Id,
+            Version = record->EventHeader.EventDescriptor.Version,
+            Opcode = opcode,
+            ProcessId = record->EventHeader.ProcessId,
+            ThreadId = record->EventHeader.ThreadId,
+            FileObject = fileObject ?? 0,
+            Irp = irp ?? 0,
+            ByteOffset = offset ?? 0,
+            ByteCount = size ?? 0,
+            FileName = fileName ?? "",
+            Fields = new Dictionary<string, string>(fields, StringComparer.OrdinalIgnoreCase),
+            FileObjectValue = fileObject,
+            IrpValue = irp,
+            FileKey = Pointer("FileKey"),
+            OperationThreadId = rawThread is <= uint.MaxValue ? (uint)rawThread.Value : null,
+            Offset = offset,
+            IoSize = size,
+            IoFlags = readWrite ? UInt32("IoFlags") : null,
+            CreateOptions = create ? UInt32("CreateOptions") : null,
+            FileAttributes = create ? UInt32("FileAttributes") : null,
+            ShareAccess = create ? UInt32("ShareAccess") : null,
+            ExtraInfo = Pointer("ExtraInfo"),
+            NtStatus = end ? UInt32("NtStatus") : null,
+            InfoClass = UInt32OrPointer("InfoClass"),
+            DirectoryLength = directory ? UInt32("Length") : null,
+            FileIndex = directory ? UInt32("FileIndex") : null,
+            OpenPath = create ? Text("OpenPath") : null,
+            DirectoryPattern = directory ? fileName : null,
+        };
+    }
+
+    private static unsafe T? GetOptionalDiskProperty<T>(EVENT_RECORD* record, string name, CachedSchema cache) where T : unmanaged
+        => TryGetRawProperty(record, name, cache, out T value) ? value : null;
+
+    private static unsafe ulong? GetOptionalDiskPointer(EVENT_RECORD* record, string name, CachedSchema cache)
+        => TryGetRawPointerProperty(record, name, cache, out ulong value) ? value : null;
+
+    private static unsafe DiskIoInitEventInfo ParseDiskIoInitPayload(DateTime timestamp, byte opcode, EVENT_RECORD* record, CachedSchema cache)
+        => new()
+        {
+            Timestamp = timestamp, Opcode = opcode, Version = record->EventHeader.EventDescriptor.Version,
+            HeaderProcessId = record->EventHeader.ProcessId, HeaderThreadId = record->EventHeader.ThreadId,
+            Kind = opcode == 12 ? DiskIoKind.Read : opcode == 13 ? DiskIoKind.Write : DiskIoKind.Flush,
+            Irp = GetOptionalDiskPointer(record, "Irp", cache) ?? GetOptionalDiskPointer(record, "IrpPtr", cache),
+            IssuingThreadId = GetOptionalDiskProperty<uint>(record, "IssuingThreadId", cache) is uint tid && tid != uint.MaxValue ? tid : null,
+        };
+
+    private static unsafe DiskIoDriverEventInfo ParseDiskIoDriverPayload(DateTime timestamp, byte opcode, EVENT_RECORD* record, CachedSchema cache)
+        => new()
+        {
+            Timestamp = timestamp, Opcode = opcode, Version = record->EventHeader.EventDescriptor.Version,
+            HeaderProcessId = record->EventHeader.ProcessId, HeaderThreadId = record->EventHeader.ThreadId,
+            MajorFunction = GetOptionalDiskProperty<uint>(record, "MajorFunction", cache),
+            MinorFunction = GetOptionalDiskProperty<uint>(record, "MinorFunction", cache),
+            Routine = GetOptionalDiskPointer(record, opcode == 37 ? "Routine" : "RoutineAddr", cache),
+            FileObject = GetOptionalDiskPointer(record, "FileObject", cache),
+            Irp = GetOptionalDiskPointer(record, "Irp", cache) ?? GetOptionalDiskPointer(record, "IrpPtr", cache),
+            UniqMatchId = GetOptionalDiskProperty<uint>(record, "UniqMatchId", cache),
+        };
+
     private unsafe DiskIoCompleteEventInfo ParseDiskIoCompletePayload(DateTime timestamp, byte opcode, EVENT_RECORD* eventRecordPtr, CachedSchema cache)
     {
-        ulong responseRaw = GetRawProperty<ulong>(eventRecordPtr, "HighResResponseTime", cache);
-        uint issuingThreadId = GetRawProperty(eventRecordPtr, "IssuingThreadId", cache, uint.MaxValue);
+        ulong? responseRaw = GetOptionalDiskProperty<ulong>(eventRecordPtr, "HighResResponseTime", cache);
+        uint? issuingThreadId = GetOptionalDiskProperty<uint>(eventRecordPtr, "IssuingThreadId", cache);
+        uint? diskNumber = GetOptionalDiskProperty<uint>(eventRecordPtr, "DiskNumber", cache);
+        uint? flags = GetOptionalDiskProperty<uint>(eventRecordPtr, "IrpFlags", cache);
+        uint? size = opcode == DiskFlushOpcode ? null : GetOptionalDiskProperty<uint>(eventRecordPtr, "TransferSize", cache);
+        long? offset = opcode == DiskFlushOpcode ? null : GetOptionalDiskProperty<long>(eventRecordPtr, "ByteOffset", cache);
+        if (opcode != DiskFlushOpcode && offset is null && GetOptionalDiskProperty<ulong>(eventRecordPtr, "ByteOffset", cache) is ulong unsignedOffset)
+            offset = unchecked((long)unsignedOffset);
+        ulong? file = opcode == DiskFlushOpcode ? null : GetOptionalDiskPointer(eventRecordPtr, "FileObject", cache);
+        ulong? irp = GetOptionalDiskPointer(eventRecordPtr, "Irp", cache) ?? GetOptionalDiskPointer(eventRecordPtr, "IrpPtr", cache);
         return new DiskIoCompleteEventInfo
         {
             Timestamp = timestamp,
@@ -5612,15 +5810,18 @@ public sealed class EtlFileReader
             Processor = eventRecordPtr->BufferContext.ProcessorNumber,
             HeaderProcessId = eventRecordPtr->EventHeader.ProcessId,
             HeaderThreadId = eventRecordPtr->EventHeader.ThreadId,
-            DiskNumber = GetRawProperty<uint>(eventRecordPtr, "DiskNumber", cache),
-            IrpFlags = GetRawProperty<uint>(eventRecordPtr, "IrpFlags", cache),
-            TransferSize = GetRawProperty<uint>(eventRecordPtr, "TransferSize", cache),
-            ByteOffset = GetRawProperty<long>(eventRecordPtr, "ByteOffset", cache),
-            FileObject = GetRawPointerProperty(eventRecordPtr, "FileObject", cache),
-            Irp = GetRawPointerProperty(eventRecordPtr, "Irp", cache),
-            HighResResponseTimeRaw = responseRaw,
-            ResponseTimeMSec = _perfFrequency > 0 ? responseRaw * 1000.0 / _perfFrequency : null,
+            DiskNumber = diskNumber ?? 0, DiskNumberValue = diskNumber,
+            IrpFlags = flags ?? 0, IrpFlagsValue = flags,
+            TransferSize = size ?? 0, TransferSizeValue = size,
+            ByteOffset = offset ?? 0, ByteOffsetValue = offset,
+            FileObject = file ?? 0, FileObjectValue = file,
+            Irp = irp ?? 0, IrpValue = irp,
+            HighResResponseTimeRaw = responseRaw ?? 0,
+            HasHighResResponseTime = responseRaw.HasValue,
+            ResponseTimeMSec = responseRaw is ulong raw && _perfFrequency > 0 ? raw * 1000.0 / _perfFrequency : null,
             IssuingThreadId = issuingThreadId == uint.MaxValue ? null : issuingThreadId,
+            HasReadWriteFields = size.HasValue && offset.HasValue && file.HasValue,
+            EventId = eventRecordPtr->EventHeader.EventDescriptor.Id,
         };
     }
 

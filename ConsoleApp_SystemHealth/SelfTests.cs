@@ -63,6 +63,8 @@ internal static class SelfTests
             ("SLO finding 分層排序與 JSON schema", SloFindingClassificationAndJson),
             ("SLO 未量測、樣本不足與事件遺失不給總分", SloCoverageStates),
             ("FileIO 與 DiskIO 以 IRP/FileObject 對應且保留未配對量", FileIoDiskCorrelation),
+            ("FileIO 操作與名稱生命週期關聯", FileIoLifecycleCorrelation),
+            ("FileIO opcode 強型別事件與欄位", FileIoTypedEvents),
             ("Disk number 對應 Windows 裝置與 volume extent", StorageTopologySnapshot),
             ("DWM FrameId 間隔及跳號 cadence", DwmFrameCounterCadence),
             ("擷取 metadata 時間軸", CaptureMetadataTimeline),
@@ -564,6 +566,293 @@ internal static class SelfTests
             throw new Exception("captured storage topology was not retained in the report");
     }
 
+    private static void FileIoTypedEvents()
+    {
+        static void Check(bool condition, string message)
+        {
+            if (!condition) throw new Exception(message);
+        }
+        Check(!typeof(FileIoNameEventInfo).IsValueType && !typeof(FileIoCreateEventInfo).IsValueType &&
+              !typeof(FileIoDirectoryEventInfo).IsValueType, "string events must be record classes");
+        Check(!System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<FileIoEventHeader>() &&
+              !System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<FileIoSimpleOpEventInfo>() &&
+              !System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<FileIoReadWriteEventInfo>() &&
+              !System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<FileIoInfoEventInfo>() &&
+              !System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<FileIoOperationEndEventInfo>(),
+              "numeric events must contain no references");
+
+        FileIOEventInfo e = new()
+        {
+            Timestamp = new DateTime(Ms(1)), EventId = 7, Version = 3, Opcode = 0, ProcessId = 100, ThreadId = 101,
+            Fields = new Dictionary<string, string> { ["FileName"] = "name" },
+            FileObjectValue = 1, IrpValue = 2, FileKey = 3, OperationThreadId = 4, Offset = 0, IoSize = 5,
+            IoFlags = 6, CreateOptions = 7, FileAttributes = 8, ShareAccess = 9, ExtraInfo = 10,
+            NtStatus = 11, InfoClass = 12, DirectoryLength = 13, FileIndex = 14, OpenPath = "open", DirectoryPattern = "*.txt",
+        };
+        byte[] all = [0, 32, 35, 36, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 79, 80, 255];
+        foreach (byte opcode in all)
+        {
+            e = e with { Opcode = opcode };
+            int matches = 0;
+            if (FileIoNameEventInfo.TryCreate(in e, out var name))
+            {
+                matches++; Check(name is { FileName: "name", FileObject: 1 } && name.Header.Opcode == opcode, "name payload");
+            }
+            if (FileIoCreateEventInfo.TryCreate(in e, out var create))
+            {
+                matches++; Check(create is { Irp: 2, OperationThreadId: 4, FileObject: 1, CreateOptions: 7,
+                    FileAttributes: 8, ShareAccess: 9, OpenPath: "open" }, "create payload");
+            }
+            if (FileIoSimpleOpEventInfo.TryCreate(in e, out var simple))
+            {
+                matches++; Check(simple is { Irp: 2, OperationThreadId: 4, FileObject: 1, FileKey: 3 }, "simple payload");
+            }
+            if (FileIoReadWriteEventInfo.TryCreate(in e, out var rw))
+            {
+                matches++; Check(rw is { Offset: 0, Irp: 2, OperationThreadId: 4, FileObject: 1, FileKey: 3,
+                    IoSize: 5, IoFlags: 6 } && rw.Header is { EventId: 7, Version: 3, ProcessId: 100, ThreadId: 101 }, "read/write payload");
+            }
+            if (FileIoInfoEventInfo.TryCreate(in e, out var info))
+            {
+                matches++; Check(info is { Irp: 2, OperationThreadId: 4, FileObject: 1, FileKey: 3,
+                    ExtraInfo: 10, InfoClass: 12 }, "info payload");
+            }
+            if (FileIoDirectoryEventInfo.TryCreate(in e, out var dir))
+            {
+                matches++; Check(dir is { Irp: 2, OperationThreadId: 4, FileObject: 1, FileKey: 3,
+                    Length: 13, InfoClass: 12, FileIndex: 14, Pattern: "*.txt" }, "directory payload");
+            }
+            if (FileIoOperationEndEventInfo.TryCreate(in e, out var end))
+            {
+                matches++; Check(end is { Irp: 2, ExtraInfo: 10, NtStatus: 11 }, "operation end payload");
+            }
+            Check(matches == (opcode is 79 or 80 or 255 ? 0 : 1), $"opcode {opcode} matched {matches} types");
+        }
+        e = e with { Opcode = 67, Offset = null, IoSize = null };
+        Check(FileIoReadWriteEventInfo.TryCreate(in e, out var missing) && missing.Offset is null && missing.IoSize is null,
+            "missing fields must remain null");
+        e = e with { Opcode = 0, Fields = new Dictionary<string, string>() };
+        Check(FileIoNameEventInfo.TryCreate(in e, out var noName) && noName is { FileName: null }, "missing name must remain null");
+        FileIOEventInfo uninitialized = default;
+        Check(!FileIoNameEventInfo.TryCreate(in uninitialized, out _), "uninitialized legacy event must be rejected");
+    }
+
+    private static void FileIoLifecycleCorrelation()
+    {
+        static FileIOEventInfo E(byte opcode, int time, ulong? irp = null, ulong? obj = null,
+            ulong? key = null, string? name = null, string? open = null, uint? status = null,
+            string? pattern = null) => new()
+        {
+            Timestamp = new DateTime(Ms(time)), EventId = 0, Version = 3, Opcode = opcode,
+            ProcessId = 100, ThreadId = 7, Fields = new Dictionary<string, string>(),
+            IrpValue = irp, FileObjectValue = obj, FileKey = key, FileName = name ?? "",
+            OpenPath = open, NtStatus = status, DirectoryPattern = pattern,
+        };
+        static void Check(bool condition, string message)
+        {
+            if (!condition) throw new Exception(message);
+        }
+        static string? Name(FileIoCorrelation c, int time, ulong? obj = null, ulong? key = null) =>
+            c.Add(E(70, time, obj: obj, key: key)).Event.ResolvedFileName;
+
+        var pairs = new FileIoCorrelation();
+        int t = 0;
+        foreach (byte opcode in new byte[] { 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 77 })
+        {
+            FileIOEventInfo start = E(opcode, ++t, irp: 9);
+            Check(pairs.Add(start).Operation is null, "start must not match itself");
+            FileIoMatchedOperation? op = pairs.Add(E(76, ++t, irp: 9)).Operation;
+            Check(op is { } matched && matched.Start.Opcode == opcode && matched.End.Opcode == 76 &&
+                matched.Duration == TimeSpan.FromMilliseconds(1), $"pair or duration for {opcode}");
+        }
+        Check(pairs.Add(E(78, ++t, irp: 9)).Operation is null && pairs.RemainingInitializations == 0,
+            "unknown opcode tracked as a start");
+        Check(pairs.Add(E(76, ++t, irp: 9)).Operation is null, "old completion reused a start");
+        Check(pairs.Add(E(70, ++t, irp: 0)).Operation is null, "zero start");
+        Check(pairs.Add(E(70, ++t) with { Irp = 22 }).Operation is null, "missing IRP start");
+        Check(pairs.Add(E(76, ++t, irp: 0)).Operation is null, "zero completion");
+        Check(pairs.Add(E(76, ++t) with { Irp = 22 }).Operation is null, "missing IRP completion");
+        Check(pairs.UnmatchedInitializations == 2 && pairs.UnmatchedCompletions == 3 &&
+            pairs.RemainingInitializations == 0, "missing identity counters");
+
+        var duplicate = new FileIoCorrelation();
+        duplicate.Add(E(70, 1, irp: 10));
+        duplicate.Add(E(71, 2, irp: 10));
+        Check(duplicate.RemainingInitializations == 0 && duplicate.UnmatchedInitializations == 2 &&
+              duplicate.UnmatchedInitializations + duplicate.RemainingInitializations == 2,
+            "ambiguous starts must be counted once at trace end");
+        Check(duplicate.Add(E(76, 3, irp: 10)).Operation is null &&
+              duplicate.Add(E(76, 4, irp: 10)).Operation is null && duplicate.UnmatchedCompletions == 2 &&
+              duplicate.RemainingInitializations == 0, "all overlapping completions must be rejected");
+        duplicate.Add(E(70, 5, irp: 10));
+        Check(duplicate.Add(E(76, 6, irp: 10)).Operation is not null, "IRP reuse after drain");
+        duplicate.Add(E(70, 8, irp: 11));
+        Check(duplicate.Add(E(76, 7, irp: 11)).Operation is null && duplicate.RemainingInitializations == 0,
+            "out-of-order completion cannot match");
+        Check(duplicate.Add(E(76, 9, irp: 11)).Operation is null, "late event must invalidate pending start");
+        duplicate.Add(E(76, 12, irp: 12));
+        duplicate.Add(E(70, 11, irp: 12));
+        Check(duplicate.Add(E(76, 13, irp: 12)).Operation is null, "late start must not match future end");
+
+        var names = new FileIoCorrelation();
+        t = 0;
+        names.Add(E(0, ++t, obj: 0x10, name: "key-A"));
+        names.Add(E(32, ++t, obj: 0x20, name: "key-B"));
+        names.Add(E(36, ++t, obj: 0x30, name: "key-C"));
+        Check(Name(names, ++t, key: 0x10) == "key-A" && Name(names, ++t, key: 0x20) == "key-B" &&
+              Name(names, ++t, key: 0x30) == "key-C", "Name events must map their FileObject to FileKey");
+        Check(Name(names, ++t, obj: 0x10) is null && Name(names, ++t, key: 0) is null,
+            "key and object namespaces must be isolated");
+        names.Add(E(35, ++t, obj: 0x10));
+        Check(Name(names, ++t, key: 0x10) is null && Name(names, ++t, key: 0x20) == "key-B",
+            "name delete must remove only its key");
+        names.Add(E(32, ++t, obj: 0x10, name: "new"));
+        Check(Name(names, ++t, key: 0x10) == "new", "key reuse after delete");
+        names.Add(E(36, ++t, obj: 0x10, name: "conflict"));
+        Check(Name(names, ++t, key: 0x10) is null, "conflicting key names must be unknown");
+        names.Add(E(35, ++t, obj: 0x10));
+        names.Add(E(0, ++t, obj: 0x10, name: "after-delete"));
+        Check(Name(names, ++t, key: 0x10) == "after-delete", "delete clears key conflict");
+        Check(names.Add(E(77, ++t, pattern: "*.txt")).Event.ResolvedFileName is null,
+            "directory pattern is not a path");
+
+        var objects = new FileIoCorrelation();
+        t = 0;
+        objects.Add(E(64, ++t, irp: 1, obj: 0x10, open: "path-A"));
+        Check(Name(objects, ++t, obj: 0x10) is null, "open request registered too early");
+        objects.Add(E(76, ++t, irp: 1, status: 0xC0000001));
+        Check(Name(objects, ++t, obj: 0x10) is null, "failed open registered");
+        objects.Add(E(64, ++t, irp: 2, obj: 0x11, open: "path-A"));
+        objects.Add(E(76, ++t, irp: 2));
+        Check(Name(objects, ++t, obj: 0x11) is null, "unknown status registered open");
+        objects.Add(E(64, ++t, irp: 3, obj: 0x10, open: "path-A"));
+        objects.Add(E(76, ++t, irp: 3, status: 0x40000000));
+        Check(Name(objects, ++t, obj: 0x10) == "path-A", "successful informational open");
+        Check(Name(objects, ++t, key: 0x10) is null, "object leaked into FileKey table");
+        objects.Add(E(32, ++t, obj: 0x20, name: "path-B"));
+        Check(Name(objects, ++t, obj: 0x10, key: 0x20) is null, "conflicting identities");
+        objects.Add(E(66, ++t, irp: 4, obj: 0x10));
+        objects.Add(E(76, ++t, irp: 4, status: 0xC0000001));
+        Check(Name(objects, ++t, obj: 0x10) == "path-A", "failed close removed object");
+        objects.Add(E(66, ++t, irp: 5, obj: 0x10));
+        objects.Add(E(76, ++t, irp: 5));
+        Check(Name(objects, ++t, obj: 0x10) == "path-A", "unknown close status removed object");
+        objects.Add(E(66, ++t, irp: 6, obj: 0x10));
+        objects.Add(E(76, ++t, irp: 6, status: 0));
+        Check(Name(objects, ++t, obj: 0x10) is null && Name(objects, ++t, key: 0x20) == "path-B",
+            "successful close must remove object only");
+        objects.Add(E(64, ++t, irp: 7, obj: 0x10, open: "path-C"));
+        objects.Add(E(76, ++t, irp: 7, status: 0));
+        Check(Name(objects, ++t, obj: 0x10) == "path-C", "object reuse after close");
+        objects.Add(E(66, ++t, irp: 8, obj: 0x10));
+        objects.Add(E(64, ++t, irp: 9, obj: 0x10, open: "path-D"));
+        objects.Add(E(76, ++t, irp: 9, status: 0));
+        objects.Add(E(76, ++t, irp: 8, status: 0));
+        Check(Name(objects, ++t, obj: 0x10) is null, "overlapping reuse and old close must remain ambiguous");
+
+        var overlapping = new FileIoCorrelation();
+        overlapping.Add(E(64, 1, irp: 1, obj: 7, open: "one"));
+        overlapping.Add(E(64, 2, irp: 2, obj: 7, open: "two"));
+        overlapping.Add(E(76, 3, irp: 1, status: 0));
+        Check(Name(overlapping, 4, obj: 7) is null, "overlapping opens must not invent a name");
+        overlapping.Add(E(76, 5, irp: 2, status: 0));
+        Check(Name(overlapping, 6, obj: 7) is null, "overlapping open conflict must persist");
+        Check(Name(new FileIoCorrelation(), 1, obj: 0x10, key: 0x20) is null,
+            "separate traces must not share identity state");
+
+        var counts = new FileIoCorrelation();
+        counts.Add(E(70, 1, irp: 1));
+        counts.Add(E(70, 2, irp: 1));
+        counts.Add(E(70, 3, irp: 2));
+        counts.Add(E(70, 4));
+        Check(counts.UnmatchedInitializations == 3 && counts.RemainingInitializations == 1 &&
+            counts.UnmatchedInitializations + counts.RemainingInitializations == 4, "trace-end starts double counted");
+        counts.Add(E(76, 5, irp: 1));
+        Check(counts.UnmatchedInitializations == 3 && counts.RemainingInitializations == 1 &&
+            counts.UnmatchedCompletions == 1, "partially drained ambiguity changed start totals");
+        counts.Add(E(70, 4, irp: 3));
+        Check(counts.UnmatchedInitializations == 5 && counts.RemainingInitializations == 0 &&
+            counts.UnmatchedCompletions == 1, "late start must count itself and invalidate only pending unambiguous starts");
+        counts.Add(E(70, 6, irp: 4));
+        counts.Add(E(76, 5, irp: 4));
+        Check(counts.UnmatchedInitializations == 6 && counts.RemainingInitializations == 0 &&
+            counts.UnmatchedCompletions == 2, "late end accounting");
+        counts.Add(E(76, 7, irp: 4));
+        Check(counts.UnmatchedInitializations == 6 && counts.UnmatchedCompletions == 3,
+            "completion after reset must not recount start");
+
+        var cleanup = new FileIoCorrelation();
+        cleanup.Add(E(64, 1, irp: 1, obj: 7, open: "first"));
+        cleanup.Add(E(64, 2, irp: 2, obj: 7, open: "second"));
+        cleanup.Add(E(76, 3, irp: 1, status: 0xC0000001));
+        cleanup.Add(E(76, 4, irp: 2, status: 0xC0000001));
+        cleanup.Add(E(64, 5, irp: 3, obj: 7, open: "later"));
+        cleanup.Add(E(76, 6, irp: 3, status: 0));
+        Check(Name(cleanup, 7, obj: 7) == "later", "all failed overlapping creates must release reservation and conflict");
+        var unknownCreate = new FileIoCorrelation();
+        unknownCreate.Add(E(64, 1, irp: 1, obj: 7, open: "first"));
+        unknownCreate.Add(E(64, 2, irp: 2, obj: 7, open: "second"));
+        unknownCreate.Add(E(76, 3, irp: 1));
+        unknownCreate.Add(E(76, 4, irp: 2, status: 0xC0000001));
+        unknownCreate.Add(E(64, 5, irp: 3, obj: 7, open: "later"));
+        unknownCreate.Add(E(76, 6, irp: 3, status: 0));
+        Check(Name(unknownCreate, 7, obj: 7) is null, "unknown create status must retain conflict");
+        var singleUnknown = new FileIoCorrelation();
+        singleUnknown.Add(E(64, 1, irp: 1, obj: 7, open: "first"));
+        singleUnknown.Add(E(76, 2, irp: 1));
+        singleUnknown.Add(E(64, 3, irp: 2, obj: 7, open: "later"));
+        singleUnknown.Add(E(76, 4, irp: 2, status: 0));
+        Check(Name(singleUnknown, 5, obj: 7) is null, "single unknown create must not be assumed to have failed");
+        var mixedCreate = new FileIoCorrelation();
+        mixedCreate.Add(E(64, 1, irp: 1, obj: 7, open: "first"));
+        mixedCreate.Add(E(64, 2, irp: 2, obj: 7, open: "second"));
+        mixedCreate.Add(E(76, 3, irp: 1, status: 0xC0000001));
+        mixedCreate.Add(E(76, 4, irp: 2, status: 0));
+        Check(Name(mixedCreate, 5, obj: 7) is null, "mixed overlapping creates must remain conservative");
+        mixedCreate.Add(E(66, 6, irp: 3, obj: 7));
+        mixedCreate.Add(E(76, 7, irp: 3, status: 0));
+        mixedCreate.Add(E(64, 8, irp: 4, obj: 7, open: "after-close"));
+        mixedCreate.Add(E(76, 9, irp: 4, status: 0));
+        Check(Name(mixedCreate, 10, obj: 7) == "after-close", "completed creates must release reservation for close");
+
+        var rename = new FileIoCorrelation();
+        rename.Add(E(32, 1, obj: 10, name: "old"));
+        rename.Add(E(32, 2, obj: 11, name: "OLD"));
+        rename.Add(E(32, 3, obj: 12, name: "unrelated"));
+        rename.Add(E(64, 4, irp: 1, obj: 20, open: "old"));
+        rename.Add(E(76, 5, irp: 1, status: 0));
+        rename.Add(E(71, 6, irp: 2, obj: 20, key: 10));
+        rename.Add(E(76, 7, irp: 2, status: 0xC0000001));
+        Check(Name(rename, 8, obj: 20, key: 10) == "old", "failed rename must not invalidate");
+        rename.Add(E(71, 9, irp: 3, obj: 20, key: 10));
+        var renameEnd = rename.Add(E(76, 10, irp: 3, obj: 20, key: 10, status: 0));
+        Check(renameEnd.Operation is not null && renameEnd.Event.ResolvedFileName is null &&
+            Name(rename, 11, obj: 20) is null && Name(rename, 12, key: 10) is null &&
+            Name(rename, 13, key: 11) is null && Name(rename, 14, key: 12) == "unrelated",
+            "successful rename must invalidate object, key and aliases only");
+        rename.Add(E(32, 15, obj: 10, name: "new"));
+        Check(Name(rename, 16, key: 10) == "new", "fresh Name event restores key mapping");
+        rename.Add(E(71, 17, irp: 4, key: 10));
+        rename.Add(E(76, 18, irp: 4));
+        Check(Name(rename, 19, key: 10) is null, "unknown rename status must invalidate");
+        rename.Add(E(32, 20, obj: 10, name: "new"));
+        rename.Add(E(71, 21, irp: 5));
+        rename.Add(E(76, 22, irp: 5, status: 0));
+        Check(Name(rename, 23, key: 10) is null && Name(rename, 24, key: 12) is null,
+            "rename without identity must invalidate all cached names");
+        var inflightRename = new FileIoCorrelation();
+        inflightRename.Add(E(64, 1, irp: 1, obj: 20, open: "old"));
+        inflightRename.Add(E(71, 2, irp: 2));
+        inflightRename.Add(E(76, 3, irp: 2, status: 0));
+        inflightRename.Add(E(76, 4, irp: 1, status: 0));
+        Check(Name(inflightRename, 5, obj: 20) is null, "pending create must not restore a pre-rename path");
+        var ambiguousRename = new FileIoCorrelation();
+        ambiguousRename.Add(E(32, 1, obj: 10, name: "old"));
+        ambiguousRename.Add(E(71, 2, irp: 1, key: 10));
+        ambiguousRename.Add(E(70, 3, irp: 1));
+        Check(Name(ambiguousRename, 4, key: 10) is null, "ambiguous rename invalidation");
+    }
+
     private static void FileIoDiskCorrelation()
     {
         static FileIOEventInfo FileIo(ulong irp, ulong fileObject, string path) => new()
@@ -571,31 +860,44 @@ internal static class SelfTests
             Timestamp = new DateTime(Ms(12)),
             EventId = 0,
             Version = 3,
-            Opcode = 72,
+            Opcode = 67,
             ProcessId = 100,
             ThreadId = 7,
             FileObject = fileObject,
+            FileObjectValue = fileObject,
             Irp = irp,
+            IrpValue = irp,
+            FileKey = 0xABC,
             ByteOffset = 4096,
+            Offset = 4096,
             ByteCount = 512,
+            IoSize = 512,
             FileName = path,
             Fields = new Dictionary<string, string>(),
         };
         List<DiskRec> disk =
         [
-            new(Ms(10), Ms(20), 7, 2, 512, DiskIoKind.Read, 0, 0x44, 0x99, 4096),
+            new(Ms(10), Ms(20), 7, 2, 512, DiskIoKind.Read, 0, 0x44, 0x99, 8192),
             new(Ms(10), Ms(20), 7, 2, 512, DiskIoKind.Write, 0, 0x44, 0xAA, 4096),
             new(Ms(10), Ms(20), 7, 2, 512, DiskIoKind.Read, 0, 0x55, 0x99, 4096),
             new(Ms(10), Ms(20), 7, 2, 1024, DiskIoKind.Write, 0, 0x44, 0xCC, 8192),
         ];
-        List<FileIOEventInfo> fileIo = [FileIo(0x99, 0x44, @"\Device\HarddiskVolume2\capture.mp4")];
+        FileIOEventInfo operationStart = FileIo(0x99, 0x44, @"\Device\HarddiskVolume2\capture.mp4");
+        List<FileIOEventInfo> fileIo =
+        [
+            operationStart with { Timestamp = new DateTime(Ms(1)), Opcode = 32, FileObject = 0xABC,
+                FileObjectValue = 0xABC, Irp = 0, IrpValue = null, FileKey = null },
+            operationStart,
+            operationStart with { Timestamp = new DateTime(Ms(21)), Opcode = 76, FileObject = 0,
+                FileObjectValue = null, FileKey = null, FileName = "" },
+        ];
 
         HealthReport report = new Analyzer(Trace(100, [], disk: disk, fileIo: fileIo))
             .Run("fileio-disk-correlation.etl");
         FileIoDiskCorrelationSummary result = report.FileIoDiskCorrelation;
         if (result.DiskIoOperations != 4 || result.DiskIoWithIrp != 4 ||
-            result.FileIoEventsWithIrp != 1 || result.MatchedByIrp != 1 ||
-            result.MatchedByFileObject != 1 || result.UnmatchedDiskIoWithIdentity != 2 ||
+            result.FileIoEventsWithIrp != 2 || result.MatchedByIrp != 1 ||
+            result.MatchedByFileObject != 2 || result.UnmatchedDiskIoWithIdentity != 1 ||
             result.Links.Count != 2)
             throw new Exception($"unexpected IRP correlation summary: {result}");
         FileIoDiskLinkRow link = result.Links.Single(row => row.MatchType == "IRP");
@@ -604,6 +906,8 @@ internal static class SelfTests
             throw new Exception($"unexpected linked I/O: {link}");
         FileIoDiskLinkRow objectCandidate = result.Links.Single(row => row.MatchType == "FileObject");
         Equal(8, objectCandidate.FileIoTimeDeltaP95Ms, "FileObject candidate timestamp delta");
+        if (objectCandidate.DiskOperations != 2 || objectCandidate.Bytes != 1536)
+            throw new Exception("FileObject-only candidates must remain explicitly identified as such");
 
         List<FileIOEventInfo> ambiguousFileIo =
         [
@@ -617,6 +921,47 @@ internal static class SelfTests
             ambiguous.FileIoDiskCorrelation.MatchedByFileObject != 0 ||
             ambiguous.FileIoDiskCorrelation.UnmatchedDiskIoWithIdentity != 1)
             throw new Exception("ambiguous IRP candidates must remain unmatched");
+
+        FileIOEventInfo template = operationStart with { FileKey = null, FileName = "", Offset = 1,
+            ByteOffset = 1, FileObject = 0x44, FileObjectValue = 0x44 };
+        FileIOEventInfo At(int time, byte opcode, ulong irp) => template with
+        {
+            Timestamp = new DateTime(Ms(time)), Opcode = opcode, Irp = irp, IrpValue = irp,
+        };
+        FileIOEventInfo End(int time, ulong irp) => At(time, 76, irp) with
+        {
+            FileObject = 0, FileObjectValue = null, NtStatus = 0,
+        };
+        List<FileIOEventInfo> reused =
+        [
+            At(1, 64, 1) with { OpenPath = "old" }, End(2, 1),
+            At(3, 67, 10), End(5, 10),
+            At(6, 66, 2), End(7, 2),
+            At(8, 64, 3) with { OpenPath = "new" }, End(9, 3),
+            At(10, 67, 10), End(12, 10),
+            At(13, 72, 4) with { FileObject = 0x55, FileObjectValue = 0x55,
+                FileName = "*.txt", DirectoryPattern = "*.txt" }, End(14, 4),
+        ];
+        List<DiskRec> reusedDisk =
+        [
+            new(Ms(3), Ms(4), 7, 2, 512, DiskIoKind.Read, 0, 0x44, 10, 8192),
+            new(Ms(10), Ms(11), 7, 2, 512, DiskIoKind.Read, 0, 0x44, 10, 8192),
+            new(Ms(8), Ms(9), 7, 2, 512, DiskIoKind.Read, 0, 0x44, 99, 8192),
+            new(Ms(10), Ms(11), 7, 2, 512, DiskIoKind.Read, 0, 0x44, 99, 8192),
+            new(Ms(20), Ms(21), 7, 2, 512, DiskIoKind.Read, 0, 0, 10, 8192),
+            new(Ms(13), Ms(14), 7, 2, 512, DiskIoKind.Read, 0, 0x55, 99, 8192),
+        ];
+        List<FileIoDiskMatch> reuseMatches = FileIoDiskCorrelator.Match(reusedDisk, reused);
+        if (reuseMatches.Count != 3 ||
+            !reuseMatches.Any(m => m.DiskIndex == 0 && m.MatchType == "IRP" && m.FileIo.ResolvedFileName == "old") ||
+            !reuseMatches.Any(m => m.DiskIndex == 1 && m.MatchType == "IRP" && m.FileIo.ResolvedFileName == "new") ||
+            !reuseMatches.Any(m => m.DiskIndex == 3 && m.MatchType == "FileObject" && m.FileIo.ResolvedFileName == "new"))
+            throw new Exception("IRP/object reuse, timing, differing offsets, or directory pattern matched incorrectly");
+
+        List<FileIOEventInfo> incomplete = [At(1, 67, 10)];
+        if (FileIoDiskCorrelator.Match([new(Ms(1), Ms(2), 7, 2, 512, DiskIoKind.Read, 0, 0, 10, 8192)],
+                incomplete).Count != 0)
+            throw new Exception("IRP without an end must not match");
     }
 
     private static void DwmFrameCounterCadence()

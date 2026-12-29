@@ -236,9 +236,9 @@ internal static class MarkdownReport
         if (correlation.Links.Count == 0) m.AppendLine("| ? | ? | ? | ? | 0 | 0 | 0 | ? | ? |");
         foreach (FileIoDiskLinkRow link in correlation.Links.Take(100))
             m.AppendLine($"| {link.MatchType} | {C(link.Process)} ({link.Pid}) | {C(link.FilePath)} | {link.Disk} | {link.DiskOperations:N0} | {link.Bytes:N0} | {F(link.TotalLatencyMs)} | {F(link.P95LatencyMs)} | {F(link.FileIoTimeDeltaP95Ms)} |");
-        m.AppendLine("FileName 是 ETW 回報值，可能只有 basename 或不完整路徑。相同非零 IRP 且 FileObject 相容才列為請求配對；僅 FileObject 相同的列是檔案物件候選，並非同一 I/O request，時差供判讀 stale/reused handle 風險。任何配對都不單獨證明相機因果；缺識別資料時不以時間鄰近冒充精確配對。").AppendLine();
-        m.AppendLine("下表把 FileIO 原始事件與 DiskIO issuing-thread 資料標記在相機 stream 活躍時間窗；FileIO 依原始 EventID/Opcode 分列，ByteCount 為原始欄位加總，未做 IRP 去重。DiskIO 會標示 IRP 配對或較弱的 FileObject 路徑候選；相機時間窗重疊仍只是關聯線索，不等於相機造成 I/O。").AppendLine();
-        m.AppendLine("| 行程 | 檔案路徑 | EventID | Opcode | FileIO events | raw ByteCount | 相機期間 events | 相機期間 raw bytes |")
+        m.AppendLine("FileName 是 ETW 回報值，可能只有 basename 或不完整路徑。IRP 候選須有可配對的 FileIO 開始／結束、時間重疊且 FileObject 相容；FileObject 列僅代表路徑候選，並非同一 I/O request。時間、IRP 和指標仍可能受事件遺失及重用影響，不能單獨證明相機因果。FileIO 行程以操作 TTID 及有效執行緒生命週期推導，缺資料時為 unknown。").AppendLine();
+        m.AppendLine("下表把 FileIO 事件與 DiskIO issuing-thread 資料標記在相機 stream 活躍時間窗；FileIO 依 EventID/Opcode 分列，bytes 為 Read/Write 的 IoSize 請求量，不是實際完成量，且未去重。FileIO 檔案位移與 DiskIO 磁碟位移不可直接相等比較。相機時間窗重疊只是關聯線索，不等於相機造成 I/O。").AppendLine();
+        m.AppendLine("| 行程 | 檔案路徑 | EventID | Opcode | FileIO events | 請求 bytes | 相機期間 events | 相機期間請求 bytes |")
             .AppendLine("|---|---|---:|---:|---:|---:|---:|---:|");
         if (r.FileIoActivities.Count == 0) m.AppendLine("| ? | ? | ? | ? | 0 | 0 | 0 | 0 |");
         foreach (FileIoActivityRow file in r.FileIoActivities.Take(100))

@@ -267,7 +267,7 @@ const COLS = [
   { key:'pid', label:'PID' },
   { key:'cpu', label:'CPU', tot: () => pct(S.cpu[cur]), f: v => pct(v), scale:50 },
   { key:'mem', label:'記憶體 (私人工作集)', tot: () => S.memInUse ? Math.round(S.memInUse[cur] / memTotal * 100) + '%' : '', f: v => (v / MB).toFixed(1) + ' MB', scale: memTotal / 8 },
-  { key:'disk', label:'磁碟', tot: () => Math.round(Math.max(0, ...DATA.disks.map(d => d.activePct[cur]))) + '%', f: v => v > 0 ? (v / MB).toFixed(1) + ' MB/秒' : '0 MB/秒', scale: 20 * MB },
+  { key:'disk', label:'磁碟', tot: () => Math.round(Math.max(0, ...DATA.disks.map(d => d.activePct[cur]))) + '%' + (DATA.disks.some(d => d.activePctIncomplete) ? '（不完整）' : ''), f: v => v > 0 ? (v / MB).toFixed(1) + ' MB/秒' : '0 MB/秒', scale: 20 * MB },
   { key:'net', label:'網路', tot: () => fmtBits(S.netSend[cur] + S.netRecv[cur]), f: v => v > 0 ? (v * 8 / 1e6).toFixed(2) + ' Mbps' : '0 Mbps', scale: 1.25e6 },
   { key:'gpu', label:'GPU', tot: () => Math.round(Math.max(0, ...visibleGpus.map(g => g.util[cur]))) + '%', f: v => pct(v), scale:50 },
   { key:'gpuEng', label:'GPU 引擎', l:true },
@@ -416,7 +416,7 @@ function uptime(k) {
 const perfItems = [
   { id:'cpu', title:'CPU', c:CPU_C, spark: () => [S.cpu, 100], val: k => `${Math.round(S.cpu[k])}%  ${S.cpuMHz ? ghz(k) : ''}` },
   ...(S.memInUse ? [{ id:'mem', title:'記憶體', c:'#a24fd6', spark: () => [S.memInUse, memTotal], val: k => `${(S.memInUse[k] / GB).toFixed(1)}/${(memTotal / GB).toFixed(1)} GB (${Math.round(S.memInUse[k] / memTotal * 100)}%)` }] : []),
-  ...DATA.disks.map(d => ({ id:'disk' + d.number, title:`磁碟 ${d.number}${d.letters ? ` (${esc(d.letters)})` : ''}`, c:'#4caf50', disk:d, spark: () => [d.activePct, 100], val: k => `${d.model ? esc(d.model) + '<br>' : ''}${Math.round(d.activePct[k])}%` })),
+  ...DATA.disks.map(d => ({ id:'disk' + d.number, title:`磁碟 ${d.number}${d.letters ? ` (${esc(d.letters)})` : ''}`, c:'#4caf50', disk:d, spark: () => [d.activePct, 100], val: k => `${d.model ? esc(d.model) + '<br>' : ''}${Math.round(d.activePct[k])}%${d.activePctIncomplete ? '（不完整）' : ''}` })),
   { id:'net', title:'網路', c:'#d97f2f', spark: () => [netTotal, netMax], val: k => `傳送: ${fmtBits(S.netSend[k])} 接收: ${fmtBits(S.netRecv[k])}` },
   ...visibleGpus.map(g => ({ id:'gpu' + g.id, title:`GPU ${g.id}`, c:'#2bb3a3', gpu:g, spark: () => [g.util, 100], val: k => `${esc(g.name)}<br>${Math.round(g.util[k])}%` })),
 ];
@@ -519,10 +519,11 @@ function renderPerf() {
     $('memTop').innerHTML = topProcs(p => at(p.privateWs, k) * 1024, fmtBytes);
   } else if (it.disk) {
     const d = it.disk, mx = niceMax(Math.max(maxOf(d.readBps), maxOf(d.writeBps)));
-    chart($('dkAct'), [{ d: d.activePct, color: '#4caf50', fill: true, name: '作用中', fmt: pct }], 100, from, to, { h: 150, px: 170, cursor: k });
+    chart($('dkAct'), [{ d: d.activePct, color: '#4caf50', fill: true, name: d.activePctIncomplete ? '作用中（不完整）' : '作用中', fmt: pct }], 100, from, to, { h: 150, px: 170, cursor: k });
     chart($('dkRate'), [{ d: d.readBps, color: '#4caf50', fill: true, name: '讀取', fmt: fmtRate }, { d: d.writeBps, color: '#9be59e', dash: true, name: '寫入', fmt: fmtRate }], mx, from, to, { h: 120, px: 140, cursor: k });
     $('dkMax').textContent = fmtRate(mx);
-    $('dkStats').innerHTML = stat('作用中時間', pct(d.activePct[k])) + stat('平均回應時間', d.avgResponseMs[k].toFixed(1) + ' 毫秒') + stat('讀取速度', fmtRate(d.readBps[k])) + stat('寫入速度', fmtRate(d.writeBps[k]));
+    const response = d.avgResponseMs[k] == null ? '無資料' : d.avgResponseMs[k].toFixed(1) + ' 毫秒' + (d.responseIncomplete?.[k] ? '（部分樣本）' : '');
+    $('dkStats').innerHTML = stat('作用中時間', pct(d.activePct[k]) + (d.activePctIncomplete ? '（不完整）' : '')) + stat('平均回應時間', response) + stat('讀取速度', fmtRate(d.readBps[k])) + stat('寫入速度', fmtRate(d.writeBps[k]));
     $('dkTop').innerHTML = topProcs(p => at(p.diskRead, k) + at(p.diskWrite, k), fmtRate);
   } else if (it.id === 'net') {
     chart($('netChart'), [{ d: S.netRecv, color: '#d97f2f', fill: true, name: '接收', fmt: fmtBits }, { d: S.netSend, color: '#ffc38a', dash: true, name: '傳送', fmt: fmtBits }], netMax, from, to, { h: 220, px: 260, cursor: k });

@@ -2165,6 +2165,16 @@ internal sealed partial class Analyzer
         null => "未知",
     };
 
+    private ProcessIdentity FileIoProcess(in FileIOEventInfo e)
+    {
+        uint pid = e.OperationThreadId is > 0 and < uint.MaxValue and uint tid
+            ? _id.Pid(tid, e.Timestamp.Ticks) : uint.MaxValue;
+        return pid == uint.MaxValue ? new(pid, long.MinValue) : _id.Process(pid, e.Timestamp.Ticks);
+    }
+
+    private static string? FileIoPath(in FileIOEventInfo e) =>
+        e.ResolvedFileName ?? (e.Opcode is 0 or 32 or 35 or 36 ? e.FileName : null);
+
     // [分類] Evidence | 資料: FileIO 原始事件 + DiskIO issuing TID | 分母: ETL event 數與裝置 I/O 完成數 | 判讀: 只標記相機 stream 活躍時間重疊，不等同 camera-caused I/O
     private (List<FileIoActivityRow> FileIo, List<CameraDiskIoRow> DiskIo) BuildCameraIoActivityReport()
     {
@@ -2179,10 +2189,10 @@ internal sealed partial class Analyzer
         bool InCameraWindow(long time) => cameraWindows.Any(window => time >= window.Start && time <= window.End);
 
         List<FileIoActivityRow> fileIoRows = [.. _t.FileIo
-            .Where(e => !string.IsNullOrWhiteSpace(e.FileName) || e.ByteCount > 0)
+            .Where(e => !string.IsNullOrWhiteSpace(FileIoPath(in e)) || e.IoSize.HasValue)
             .GroupBy(e => (
-                Process: _id.Process(e.ProcessId, e.Timestamp.Ticks),
-                Path: string.IsNullOrWhiteSpace(e.FileName) ? "(FileName unavailable)" : e.FileName,
+                Process: FileIoProcess(in e),
+                Path: FileIoPath(in e) is { Length: > 0 } path ? path : "(FileName unavailable)",
                 e.EventId, e.Opcode))
             .Select(group =>
             {
@@ -2206,8 +2216,9 @@ internal sealed partial class Analyzer
                 uint pid = d.IssuingTid == 0 ? uint.MaxValue : _id.Pid(d.IssuingTid, d.Start);
                 ProcessIdentity process = pid == uint.MaxValue ? new(pid, long.MinValue) : _id.Process(pid, d.Start);
                 bool hasMatch = matchesByDiskIndex.TryGetValue(item.Index, out FileIoDiskMatch? match);
-                string path = hasMatch && !string.IsNullOrWhiteSpace(match!.FileIo.FileName)
-                    ? match.FileIo.FileName : hasMatch ? "(FileName unavailable)" : "(unmatched)";
+                string? resolvedPath = hasMatch ? FileIoPath(match!.FileIo) : null;
+                string path = !string.IsNullOrWhiteSpace(resolvedPath)
+                    ? resolvedPath : hasMatch ? "(FileName unavailable)" : "(unmatched)";
                 string matchType = hasMatch
                     ? match!.MatchType == "IRP" ? "IRP" : "FileObject candidate"
                     : "unmatched";
@@ -2230,9 +2241,8 @@ internal sealed partial class Analyzer
         List<FileIoDiskMatch> matches = FileIoDiskCorrelator.Match(_t.Disk, _t.FileIo);
         List<FileIoDiskLinkRow> links = [.. matches
             .GroupBy(match => (
-                Process: _id.Process(match.FileIo.ProcessId, match.FileIo.Timestamp.Ticks),
-                Path: string.IsNullOrWhiteSpace(match.FileIo.FileName)
-                    ? "(FileName unavailable)" : match.FileIo.FileName,
+                Process: FileIoProcess(match.FileIo),
+                Path: FileIoPath(match.FileIo) is { Length: > 0 } path ? path : "(FileName unavailable)",
                 Disk: _t.Disk[match.DiskIndex].Disk,
                 match.MatchType))
             .Select(group =>

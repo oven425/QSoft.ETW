@@ -25,6 +25,30 @@ internal static class SelfTests
         Check("LatestIndex picks last <= t", ReplayBuilder.LatestIndex([1L, 5L, 9L], x => x, 6) == 1
             && ReplayBuilder.LatestIndex([1L, 5L, 9L], x => x, 0) == 0);
 
+        var correlation = new DiskIoCorrelation();
+        var init = new DiskIoInitEventInfo { Timestamp = new DateTime(s0), Irp = 123, Kind = DiskIoKind.Read };
+        var complete = new DiskIoCompleteEventInfo { Timestamp = new DateTime(s0 + T / 2), Irp = 123, Kind = DiskIoKind.Read };
+        correlation.Add(in init);
+        var matched = correlation.Complete(in complete);
+        Check("Disk IRP matches its read initialization", matched.Initialization == init && matched.ObservedDuration == TimeSpan.FromMilliseconds(500));
+        Check("Disk completion cannot match twice", correlation.Complete(in complete).Initialization is null && correlation.UnmatchedCompletions == 1);
+        correlation.Add(in init);
+        var wrongKind = complete with { Kind = DiskIoKind.Write };
+        Check("Disk IRP does not match a different operation", correlation.Complete(in wrongKind).Initialization is null && correlation.RemainingInitializations == 1);
+        Check("Disk original operation can still match", correlation.Complete(in complete).Initialization == init);
+        correlation.Add(in init);
+        correlation.Add(in init);
+        Check("Duplicate active IRPs are ambiguous", correlation.Complete(in complete).Initialization is null && correlation.UnmatchedInitializations == 2);
+        correlation.Add(in init);
+        Check("IRP can be reused after completion", correlation.Complete(in complete).Initialization == init);
+        var missingIrp = init with { Irp = null };
+        correlation.Add(in missingIrp);
+        Check("Missing IRP is reported", correlation.UnmatchedInitializations == 3 && correlation.RemainingInitializations == 0);
+        var futureInit = init with { Timestamp = complete.Timestamp.AddTicks(1) };
+        correlation.Add(in futureInit);
+        Check("Disk completion does not match a later initialization", correlation.Complete(in complete).Initialization is null && correlation.RemainingInitializations == 1);
+        Check("Disk flags retain aliases", DiskIrpFlags.PagingIo == DiskIrpFlags.MountCompletion && DiskIrpFlags.InputOperation == DiskIrpFlags.SynchronousPagingIo);
+
         // System power events: mapping, description and per-second placement.
         Check("Kernel-Power 105 maps to PowerSourceChange",
             SystemPowerEvents.TryGetKind(TraceSessionBuilder.KernelPowerProviderGuid, 105, out var k105) && k105 == SystemPowerEventKind.PowerSourceChange);
@@ -152,6 +176,15 @@ internal static class SelfTests
         Check("100 ms process start is represented as a sample index", fine.Processes.Single(p => p.Name == "child.exe").StartSec == 15);
         Check("100 ms disk and network values remain per-second rates",
             fine.Disks[0].ReadBps[5] == 40960 && fine.System.NetSend[10] == 15000);
+
+        trace.Disk.Add(new(s0 + T / 4, 0, 100, DiskIoKind.Read, null, 200, uint.MaxValue));
+        trace.Disk.Add(new(s0 + T + T / 2, 0, 200, DiskIoKind.Write, null, 200, uint.MaxValue));
+        ReplayModel incomplete = ReplayBuilder.Build(trace);
+        Check("Missing disk latency is excluded from averages", incomplete.Disks[0].AvgResponseMs is [500, null]);
+        Check("Missing disk latency preserves bytes and warns about active time",
+            incomplete.Disks[0].ReadBps[0] == 4196 && incomplete.Disks[0].WriteBps[1] == 200 &&
+            incomplete.Disks[0].ActivePct[0] == 50 && incomplete.Disks[0].ActivePctIncomplete &&
+            incomplete.Disks[0].ResponseIncomplete is [true, true] && incomplete.Meta.Notes.Any(n => n.Contains("2 筆 I/O 缺少回應時間")));
 
         LocalCpuTopology? topo = LocalCpuTopology.Query();
         Console.WriteLine($"  local topology: {topo}");

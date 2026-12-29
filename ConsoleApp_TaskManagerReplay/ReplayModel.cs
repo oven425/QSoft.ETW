@@ -71,8 +71,8 @@ internal sealed record SystemSeries(
     long[] NetRecv,
     double[]? CpuMHz);
 
-internal sealed record DiskModel(int Number, long[] ReadBps, long[] WriteBps, double[] ActivePct, double[] AvgResponseMs, long Operations,
-    string? Model = null, string? Letters = null);
+internal sealed record DiskModel(int Number, long[] ReadBps, long[] WriteBps, double[] ActivePct, double?[] AvgResponseMs, long Operations,
+    string? Model = null, string? Letters = null, bool ActivePctIncomplete = false, bool[]? ResponseIncomplete = null);
 
 internal sealed record GpuEngineModel(int Index, uint NodeOrdinal, string Name, string Type, double[] Util);
 
