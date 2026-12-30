@@ -36,6 +36,9 @@ public class TimelineReportTests
         JsonElement root = json.RootElement;
         Assert.Equal(2, root.GetProperty("schemaVersion").GetInt32());
         Assert.Equal(3, root.GetProperty("buckets").GetArrayLength());
+        Assert.Equal(1, root.GetProperty("cpuProcessors").GetArrayLength());
+        Assert.Equal(1, root.GetProperty("cpuProcessors")[0].GetProperty("busySeconds")[0].GetDouble());
+        Assert.Equal(.5, root.GetProperty("cpuProcessors")[0].GetProperty("observedSeconds")[2].GetDouble());
         Assert.Equal(.5, root.GetProperty("buckets")[2].GetProperty("observations").GetProperty("durationSeconds").GetDouble());
         Assert.Equal(1, root.GetProperty("buckets")[0].GetProperty("diskResponseBins")[0].GetProperty("count").GetInt64());
         Assert.Equal(1, root.GetProperty("buckets")[1].GetProperty("diskResponseBins")[0].GetProperty("count").GetInt64());

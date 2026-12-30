@@ -130,3 +130,16 @@ test('aggregates network-only processes without assigning a reused PID name', ()
     data.processes[1].networkSamples.push(1);
     assert.throws(() => prepare(data), /不完整/);
 });
+
+test('weights per-processor observations and preserves missing processors', () => {
+    const data = fixture();
+    data.cpuProcessors = [
+        { processorNumber: 0, observedSeconds: [1, .5], busySeconds: [1, 0] },
+        { processorNumber: 1, observedSeconds: [0, 0], busySeconds: [0, 0] }
+    ];
+    const result = analyze(prepare(data), 0, 2);
+    assert.equal(result.cores[0].observedNonIdlePercent, 100 / 1.5);
+    assert.equal(result.cores[1].observedNonIdlePercent, null);
+    data.cpuProcessors[1].busySeconds.pop();
+    assert.throws(() => prepare(data), /格線無效/);
+});

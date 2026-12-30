@@ -98,6 +98,11 @@
             metric('GPU Node', gpuRows),
             metric('音訊／相機', mediaRows),
             metric('硬體事件', result.events ? [`WHEA：${eventTotal(result.events.whea)} 個已觀察事件`] : ['此報告沒有 WHEA 事件資料。']));
+        el('cores').replaceChildren(...(result.cores?.length ? result.cores.map(core =>
+            `CPU ${core.processorNumber}：${format(core.observedNonIdlePercent)}${core.observedNonIdlePercent === null ? '' : '%'}`) :
+            ['此報告未提供每處理器資料。']).map(text => {
+                const item = document.createElement('span'); item.textContent = text; return item;
+            }));
 
         const order = el('rank-order').value;
         const sorted = result.ranking.slice().sort((a, b) => {

@@ -120,6 +120,17 @@ const ReportData = (() => {
                 throw new Error('GPU Node 資料不完整。');
             for (const value of engine.busySeconds) number(value, 'GPU 忙碌時間', true);
         }
+        if (data.cpuProcessors !== undefined) {
+            if (!Array.isArray(data.cpuProcessors)) throw new Error('處理器資料不完整。');
+            for (const cpu of data.cpuProcessors) {
+                if (!Number.isInteger(cpu.processorNumber) || cpu.processorNumber < 0 ||
+                    !Array.isArray(cpu.observedSeconds) || !Array.isArray(cpu.busySeconds) ||
+                    cpu.observedSeconds.length !== data.buckets.length || cpu.busySeconds.length !== data.buckets.length)
+                    throw new Error('處理器格線無效。');
+                for (const value of cpu.observedSeconds) number(value, '處理器觀察時間');
+                for (const value of cpu.busySeconds) number(value, '處理器忙碌時間');
+            }
+        }
         if (data.events !== undefined) {
             const events = data.events;
             if (!events || !events.quality) throw new Error('事件資料不完整。');
@@ -227,6 +238,14 @@ const ReportData = (() => {
             return { adapterId: engine.adapterId, nodeOrdinal: engine.nodeOrdinal, name: engine.name,
                 observedBusyPercent: missing ? null : 100 * sum / duration };
         });
+        const cores = data.cpuProcessors?.map(cpu => {
+            let observed = 0, busy = 0;
+            for (let i = start; i < end; i++) {
+                observed += cpu.observedSeconds[i]; busy += cpu.busySeconds[i];
+            }
+            return { processorNumber: cpu.processorNumber, observedSeconds: observed,
+                observedNonIdlePercent: observed > 0 ? 100 * busy / observed : null };
+        }) ?? null;
         const sum = values => {
             let total = 0;
             for (let i = start; i < end; i++) total += values[i];
@@ -247,7 +266,7 @@ const ReportData = (() => {
             networkSendBytes: send, networkReceiveBytes: receive, tcpRetransmitEvents: retransmits,
             diskReadBytes: read, diskWriteBytes: write, diskCompletions: completions,
             diskResponseSamples: samples, diskResponseP95Milliseconds: p95, diskResponseP95Overflow: overflow,
-            ranking, gpu, events: eventCounts };
+            ranking, gpu, cores, events: eventCounts };
     }
 
     function roundEven(value) {

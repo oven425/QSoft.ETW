@@ -24,6 +24,8 @@
     .metric { padding: .65rem; background: #303034; border-left: 3px solid #4bb3ef; }
     .metric strong { display: block; margin-bottom: .35rem; }
     .metric div { font-size: .88rem; line-height: 1.5; overflow-wrap: anywhere; }
+    .cores { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: .3rem; }
+    .cores span { background: #303034; padding: .3rem; font-size: .85rem; }
     .table-wrap { max-height: 250px; overflow: auto; }
     table { border-collapse: collapse; width: 100%; font-size: .88rem; }
     th, td { padding: .35rem .5rem; border-bottom: 1px solid #3c3c3c; text-align: right; white-space: nowrap; }
@@ -66,6 +68,9 @@
         <section class="panel">
             <h2>資源觀察快照</h2>
             <div class="metrics" id="metrics"></div>
+            <h3>每處理器已觀察非 Idle 佔比</h3>
+            <div class="cores" id="cores"></div>
+            <p class="hint">尚未區分 processor group，未修正 DPC／ISR；無觀察時顯示未知。</p>
             <p class="hint">數值僅代表觀察到的事件；沒有事件不證明 provider 已啟用或資源閒置。</p>
         </section>
         <section class="panel">

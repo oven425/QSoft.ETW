@@ -8,12 +8,13 @@ internal sealed record TimelineProcessLifetime(double? StartSeconds, double? End
 internal sealed record TimelineProcess(uint ProcessId, IReadOnlyList<TimelineProcessLifetime> Lifetimes,
     IReadOnlyList<double> Samples, IReadOnlyList<double> NetworkSamples);
 internal sealed record TimelineGpuEngine(int AdapterId, uint NodeOrdinal, string Name, IReadOnlyList<double?> BusySeconds);
+internal sealed record TimelineCpuProcessor(byte ProcessorNumber, IReadOnlyList<double> ObservedSeconds, IReadOnlyList<double> BusySeconds);
 
 /// <summary>保留一秒格線與可合併直方圖，供用戶端分析不同視窗。</summary>
 internal sealed record TimelineReport(
     int SchemaVersion, DateTime TraceStart, DateTime TraceEnd, double BucketSeconds,
     IReadOnlyList<TimelineBucket> Buckets, IReadOnlyList<TimelineProcess> Processes,
-    IReadOnlyList<TimelineGpuEngine> GpuEngines, int GpuExecutionIntervals,
+    IReadOnlyList<TimelineGpuEngine> GpuEngines, IReadOnlyList<TimelineCpuProcessor> CpuProcessors, int GpuExecutionIntervals,
     int GpuUnresolvedDmaSubmissions, TraceEvidence Evidence, ScoringConfiguration ExperimentalScoringConfiguration,
     TimelineEvents Events)
 {
@@ -81,8 +82,10 @@ internal sealed record TimelineReport(
             for (int i = 0; i < grid.Count; i++) busy[i] = item.BusySeconds.Sum(i);
             engines.Add(new(item.AdapterId, item.NodeOrdinal, item.DisplayName, busy));
         }
+        TimelineCpuProcessor[] processors = [.. cpu.Processors.OrderBy(item => item.Key)
+            .Select(item => new TimelineCpuProcessor(item.Key, item.Value.ObservedSeconds, item.Value.BusySeconds))];
         return new(2, grid.Start, grid.End, grid.Bucket.TotalSeconds, buckets, processData,
-            engines, gpuExecutionIntervals, gpuUnresolvedDmaSubmissions, evidence, ExperimentalScoring.Configuration, events);
+            engines, processors, gpuExecutionIntervals, gpuUnresolvedDmaSubmissions, evidence, ExperimentalScoring.Configuration, events);
     }
 
     private static double? Offset(DateTime? time, TimeGrid grid)
