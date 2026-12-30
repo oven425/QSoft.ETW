@@ -182,6 +182,18 @@ const ReportData = (() => {
                     throw new Error('長 DPC 計數無效。');
             }
         }
+        if (data.energyMeters !== undefined) {
+            if (!Array.isArray(data.energyMeters)) throw new Error('能源計量資料不完整。');
+            for (const meter of data.energyMeters) {
+                if (typeof meter.meterId !== 'string' || !/^\d+$/.test(meter.meterId) ||
+                    !Array.isArray(meter.energyMillijoules) || !Array.isArray(meter.observedSeconds) ||
+                    meter.energyMillijoules.length !== data.buckets.length ||
+                    meter.observedSeconds.length !== data.buckets.length)
+                    throw new Error('能源計量格線無效。');
+                for (const value of meter.energyMillijoules) number(value, '計量耗能');
+                for (const value of meter.observedSeconds) number(value, '計量觀察時間');
+            }
+        }
         if (data.events !== undefined) {
             const events = data.events;
             if (!events || !events.quality) throw new Error('事件資料不完整。');
@@ -319,6 +331,13 @@ const ReportData = (() => {
                 longDpcCompletions += cpu.longDpcCompletions[i];
             }
         }
+        const energy = data.energyMeters?.map(meter => {
+            let millijoules = 0, observed = 0;
+            for (let i = start; i < end; i++) {
+                millijoules += meter.energyMillijoules[i]; observed += meter.observedSeconds[i];
+            }
+            return { meterId: meter.meterId, meanMilliwatts: observed > 0 ? millijoules / observed : null };
+        }) ?? null;
         const sum = values => {
             let total = 0;
             for (let i = start; i < end; i++) total += values[i];
@@ -339,7 +358,7 @@ const ReportData = (() => {
             networkSendBytes: send, networkReceiveBytes: receive, tcpRetransmitEvents: retransmits,
             diskReadBytes: read, diskWriteBytes: write, diskCompletions: completions,
             diskResponseSamples: samples, diskResponseP95Milliseconds: p95, diskResponseP95Overflow: overflow,
-            ranking, gpu, cores, frequencyPercent, isrSeconds, dpcSeconds, longDpcCompletions, events: eventCounts };
+            ranking, gpu, cores, frequencyPercent, isrSeconds, dpcSeconds, longDpcCompletions, energy, events: eventCounts };
     }
 
     function roundEven(value) {

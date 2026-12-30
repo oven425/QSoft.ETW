@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using System.Globalization;
 using QSoft.ETW;
 
 namespace QSoft.ETW.UseAnalyzer.Analysis;
@@ -16,6 +17,8 @@ internal sealed record TimelineFrequencyData(long EventCount, long InvalidDurati
     IReadOnlyList<TimelineProcessorFrequency> Processors);
 internal sealed record TimelineInterruptProcessor(byte Processor, IReadOnlyList<double?> IsrSeconds,
     IReadOnlyList<double?> DpcSeconds, IReadOnlyList<long> LongDpcCompletions);
+internal sealed record TimelineEnergyMeter(string MeterId, IReadOnlyList<double> EnergyMillijoules,
+    IReadOnlyList<double> ObservedSeconds);
 
 /// <summary>保留一秒格線與可合併直方圖，供用戶端分析不同視窗。</summary>
 internal sealed record TimelineReport(
@@ -23,7 +26,7 @@ internal sealed record TimelineReport(
     IReadOnlyList<TimelineBucket> Buckets, IReadOnlyList<TimelineProcess> Processes,
     IReadOnlyList<TimelineGpuEngine> GpuEngines, IReadOnlyList<TimelineCpuProcessor> CpuProcessors, int GpuExecutionIntervals,
     int GpuUnresolvedDmaSubmissions, TimelineGpuProcessQuality GpuProcessQuality, TimelineFrequencyData CpuFrequency,
-    IReadOnlyList<TimelineInterruptProcessor> InterruptProcessors,
+    IReadOnlyList<TimelineInterruptProcessor> InterruptProcessors, IReadOnlyList<TimelineEnergyMeter> EnergyMeters,
     TraceEvidence Evidence, ScoringConfiguration ExperimentalScoringConfiguration,
     TimelineEvents Events)
 {
@@ -31,6 +34,7 @@ internal sealed record TimelineReport(
         INetworkDataSource network, IHardFaultDataSource faults, MemoryUtilizationSeries? memory,
         IProcessDataSource processes, IReadOnlyList<GpuEngineSeries> gpu, GpuProcessExecutionSeries gpuProcesses,
         IProcessorPerformanceDataSource frequency, IReadOnlyDictionary<byte, InterruptProcessorSeries> interrupts,
+        IReadOnlyDictionary<ulong, EnergyMeterSeries> energy,
         int gpuExecutionIntervals, int gpuUnresolvedDmaSubmissions, TraceEvidence evidence, TimelineEvents events)
     {
         TimeGrid grid = cpu.Grid;
@@ -127,11 +131,18 @@ internal sealed record TimelineReport(
             }
             interruptProcessors.Add(new(item.Key, isr, dpc, item.Value.LongDpcCompletions));
         }
+        var energyMeters = new List<TimelineEnergyMeter>();
+        foreach (var item in energy.OrderBy(pair => pair.Key))
+        {
+            WindowAnalyzer.EnsureSameGrid(grid, item.Value.Grid);
+            energyMeters.Add(new(item.Key.ToString(CultureInfo.InvariantCulture),
+                item.Value.EnergyMillijoules, item.Value.ObservedSeconds));
+        }
         return new(2, grid.Start, grid.End, grid.Bucket.TotalSeconds, buckets, processData,
             engines, processors, gpuExecutionIntervals, gpuUnresolvedDmaSubmissions,
             new(gpuProcesses.MissingProcessCount, gpuProcesses.IncompleteCount, gpuProcesses.InvalidIntervalCount),
             new(frequency.EventCount, frequency.InvalidDurationCount, frequencies),
-            interruptProcessors,
+            interruptProcessors, energyMeters,
             evidence, ExperimentalScoring.Configuration, events);
     }
 

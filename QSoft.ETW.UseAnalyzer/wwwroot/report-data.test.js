@@ -186,3 +186,17 @@ test('aggregates interrupt observations without inventing missing intervals', ()
     data.interruptProcessors[0].longDpcCompletions.pop();
     assert.throws(() => prepare(data), /中斷格線無效/);
 });
+
+test('weights each energy meter separately and retains 64-bit identifiers', () => {
+    const data = fixture();
+    assert.equal(analyze(prepare(data), 0, 2).energy, null);
+    data.energyMeters = [
+        { meterId: '18446744073709551615', energyMillijoules: [100, 100], observedSeconds: [1, .5] },
+        { meterId: '2', energyMillijoules: [0, 0], observedSeconds: [0, 0] }
+    ];
+    const meters = analyze(prepare(data), 0, 2).energy;
+    assert.equal(meters[0].meanMilliwatts, 200 / 1.5);
+    assert.equal(meters[1].meanMilliwatts, null);
+    data.energyMeters[0].meterId = 2;
+    assert.throws(() => prepare(data), /能源計量格線無效/);
+});

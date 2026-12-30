@@ -104,6 +104,9 @@
             `DPC 時間總和：${format(result.dpcSeconds, 3)} 秒`,
             `超過 100 µs 的 DPC 完成事件：${result.longDpcCompletions ?? '未知'}`
         ]));
+        el('metrics').append(metric('能源計量通道', result.energy?.length
+            ? result.energy.map(meter => `${meter.meterId}：${format(meter.meanMilliwatts)}${meter.meanMilliwatts === null ? '' : ' mW'}`)
+            : ['沒有通道資料；不代表沒有耗能。']));
         el('cores').replaceChildren(...(result.cores?.length ? result.cores.map(core =>
             `CPU ${core.processorNumber}：${format(core.observedNonIdlePercent)}${core.observedNonIdlePercent === null ? '' : '%'}`) :
             ['此報告未提供每處理器資料。']).map(text => {
