@@ -43,6 +43,8 @@ public class SnapshotReportTests
         Assert.Equal(JsonValueKind.Null, root.GetProperty("observations").GetProperty("observedNonIdlePercent").ValueKind);
         Assert.Equal(50, root.GetProperty("gpuEngines")[0].GetProperty("observedBusyPercent").GetDouble());
         Assert.Equal(JsonValueKind.Null, root.GetProperty("gpuEngines")[1].GetProperty("observedBusyPercent").ValueKind);
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("experimentalScore").GetProperty("score").ValueKind);
+        Assert.True(root.GetProperty("experimentalScore").GetProperty("isPartial").GetBoolean());
     }
 
     [Fact]

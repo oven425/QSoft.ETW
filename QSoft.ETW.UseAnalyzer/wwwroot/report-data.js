@@ -18,6 +18,24 @@ const ReportData = (() => {
             if (!evidence || typeof evidence.isKnownIncomplete !== 'boolean' || !Array.isArray(evidence.limitations))
                 throw new Error(`資料品質 ${key} 不完整。`);
         }
+        if (data.experimentalScoringConfiguration !== undefined) {
+            const config = data.experimentalScoringConfiguration;
+            if (!config || !Number.isFinite(config.worstWeight) || config.worstWeight < 0 ||
+                config.worstWeight > 1 || !Array.isArray(config.rules) || config.rules.length === 0)
+                throw new Error('示意評分設定無效。');
+            const ids = new Set();
+            for (const rule of config.rules) {
+                if (!rule || typeof rule.id !== 'string' || !rule.id.trim() || ids.has(rule.id) ||
+                    !['cpu', 'disk'].includes(rule.resource) ||
+                    !['cpu.observedNonIdlePercent', 'disk.responseP95Milliseconds'].includes(rule.metric) ||
+                    !rule.metric.startsWith(`${rule.resource}.`) ||
+                    ![0, 1].includes(rule.direction) || !Number.isFinite(rule.threshold) ||
+                    !Number.isFinite(rule.pointsPerUnit) || rule.pointsPerUnit < 0 ||
+                    !Number.isFinite(rule.maximumPoints) || rule.maximumPoints < 0 || rule.maximumPoints > 100)
+                    throw new Error('示意評分規則無效。');
+                ids.add(rule.id);
+            }
+        }
 
         const durations = [0];
         for (const bucket of data.buckets) {
@@ -158,7 +176,44 @@ const ReportData = (() => {
             ranking, gpu };
     }
 
-    return { prepare, analyze };
+    function roundEven(value) {
+        const floor = Math.floor(value);
+        return value - floor === .5 ? (floor % 2 === 0 ? floor : floor + 1) : Math.round(value);
+    }
+
+    function score(result, evidence, config) {
+        const metrics = {
+            'cpu.observedNonIdlePercent': { value: result.observedNonIdlePercent, incomplete: evidence.cpu.isKnownIncomplete },
+            'disk.responseP95Milliseconds': { value: result.diskResponseP95Milliseconds, incomplete: evidence.disk.isKnownIncomplete }
+        };
+        const resources = new Map(), deductions = [];
+        for (const rule of config.rules) {
+            const resource = resources.get(rule.resource) ?? { resource: rule.resource, totalRules: 0, evaluatedRules: 0, penalty: 0 };
+            resources.set(rule.resource, resource);
+            resource.totalRules++;
+            const metric = metrics[rule.metric];
+            if (metric.incomplete || metric.value === null) continue;
+            resource.evaluatedRules++;
+            const excess = Math.max(0, rule.direction === 0 ? metric.value - rule.threshold : rule.threshold - metric.value);
+            const raw = rule.pointsPerUnit === 0 ? 0 : Math.min(rule.maximumPoints, excess * rule.pointsPerUnit);
+            if (raw < 1) continue;
+            const points = roundEven(raw);
+            resource.penalty = Math.min(100, resource.penalty + points);
+            deductions.push({ ruleId: rule.id, resource: rule.resource, metric: rule.metric,
+                value: metric.value, points, threshold: rule.threshold });
+        }
+        const rows = [...resources.values()].map(r => ({
+            resource: r.resource, score: r.evaluatedRules ? 100 - r.penalty : null,
+            evaluatedRules: r.evaluatedRules, totalRules: r.totalRules
+        }));
+        const values = rows.filter(r => r.score !== null).map(r => r.score);
+        const total = values.length ? roundEven(config.worstWeight * Math.min(...values) +
+            (1 - config.worstWeight) * values.reduce((a, b) => a + b, 0) / values.length) : null;
+        return { score: total, isPartial: rows.some(r => r.evaluatedRules < r.totalRules),
+            resources: rows, deductions: deductions.sort((a, b) => b.points - a.points) };
+    }
+
+    return { prepare, analyze, score };
 })();
 
 if (typeof module !== 'undefined') module.exports = ReportData;

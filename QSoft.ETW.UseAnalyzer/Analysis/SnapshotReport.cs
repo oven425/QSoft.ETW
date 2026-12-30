@@ -12,7 +12,8 @@ internal sealed record SnapshotReport(
     int StartBucket, int EndBucketExclusive, DateTime WindowStart, DateTime WindowEnd,
     WindowObservations Observations, IReadOnlyList<ProcessCpuObservation> CpuRanking,
     IReadOnlyList<GpuWindowObservation> GpuEngines, int GpuExecutionIntervals,
-    int GpuUnresolvedDmaSubmissions, TraceEvidence Evidence)
+    int GpuUnresolvedDmaSubmissions, TraceEvidence Evidence,
+    ScoringConfiguration ExperimentalScoringConfiguration, ScoringResult ExperimentalScore)
 {
     public static SnapshotReport Create(TimeGrid grid, int start, int end, WindowObservations observations,
         IReadOnlyList<ProcessCpuObservation> ranking, IReadOnlyList<GpuEngineSeries> gpu,
@@ -46,7 +47,8 @@ internal sealed record SnapshotReport(
                 missing ? null : busy, missing ? null : 100 * busy / duration));
         }
         return new(1, grid.Start, grid.End, grid.Bucket.TotalSeconds, start, end, windowStart, windowEnd,
-            observations, ranking, engines, gpuExecutionIntervals, gpuUnresolvedDmaSubmissions, evidence);
+            observations, ranking, engines, gpuExecutionIntervals, gpuUnresolvedDmaSubmissions, evidence,
+            ExperimentalScoring.Configuration, ExperimentalScoring.Evaluate(observations, evidence));
     }
 }
 

@@ -15,7 +15,7 @@ internal sealed record TimelineReport(
     int SchemaVersion, DateTime TraceStart, DateTime TraceEnd, double BucketSeconds,
     IReadOnlyList<TimelineBucket> Buckets, IReadOnlyList<TimelineProcess> Processes,
     IReadOnlyList<TimelineGpuEngine> GpuEngines, int GpuExecutionIntervals,
-    int GpuUnresolvedDmaSubmissions, TraceEvidence Evidence)
+    int GpuUnresolvedDmaSubmissions, TraceEvidence Evidence, ScoringConfiguration ExperimentalScoringConfiguration)
 {
     public static TimelineReport Create(ICpuSchedulingDataSource cpu, IDiskIoDataSource disk,
         INetworkDataSource network, IHardFaultDataSource faults, MemoryUtilizationSeries? memory,
@@ -63,7 +63,7 @@ internal sealed record TimelineReport(
             engines.Add(new(item.AdapterId, item.NodeOrdinal, item.DisplayName, busy));
         }
         return new(1, grid.Start, grid.End, grid.Bucket.TotalSeconds, buckets, processData,
-            engines, gpuExecutionIntervals, gpuUnresolvedDmaSubmissions, evidence);
+            engines, gpuExecutionIntervals, gpuUnresolvedDmaSubmissions, evidence, ExperimentalScoring.Configuration);
     }
 
     private static double? Offset(DateTime? time, TimeGrid grid)

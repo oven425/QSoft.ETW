@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { prepare, analyze } = require('./report-data.js');
+const { prepare, analyze, score } = require('./report-data.js');
 
 function bucket(duration, cpu, memory, bins) {
     return { observations: {
@@ -53,4 +53,28 @@ test('preserves histogram overflow and rejects inconsistent data', () => {
     data.buckets[1].observations.diskResponseSamples = 2;
     assert.throws(() => prepare(data), /不一致/);
     assert.throws(() => analyze(prepare(fixture()), 0, 3), /範圍無效/);
+});
+
+test('matches capped score rules and skips known incomplete observations', () => {
+    const config = { worstWeight: .7, rules: [
+        { id: 'cpu.observed', resource: 'cpu', metric: 'cpu.observedNonIdlePercent', direction: 0,
+            threshold: 90, pointsPerUnit: 1.5, maximumPoints: 15 },
+        { id: 'disk.response', resource: 'disk', metric: 'disk.responseP95Milliseconds', direction: 0,
+            threshold: 20, pointsPerUnit: 1 / 3, maximumPoints: 25 }
+    ] };
+    const data = fixture();
+    data.experimentalScoringConfiguration = config;
+    const model = prepare(data), result = analyze(model, 0, 2);
+    result.observedNonIdlePercent = 95;
+    result.diskResponseP95Milliseconds = 50;
+    data.evidence.disk = { isKnownIncomplete: true, limitations: [] };
+    const partial = score(result, data.evidence, config);
+    assert.equal(partial.score, 92);
+    assert.equal(partial.isPartial, true);
+    assert.equal(partial.deductions[0].points, 8);
+    data.evidence.disk = { isKnownIncomplete: false, limitations: [] };
+    const full = score(result, data.evidence, config);
+    assert.equal(full.score, 90);
+    assert.equal(full.isPartial, false);
+    assert.deepEqual(full.deductions.map(x => x.points), [10, 8]);
 });

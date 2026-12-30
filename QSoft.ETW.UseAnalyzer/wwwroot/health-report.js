@@ -21,10 +21,49 @@
         return box;
     }
 
+    function renderScore(result) {
+        const config = model.data.experimentalScoringConfiguration;
+        const enabled = el('score-enabled').checked && !!config;
+        const cpuRule = config?.rules.find(r => r.metric === 'cpu.observedNonIdlePercent');
+        const diskRule = config?.rules.find(r => r.metric === 'disk.responseP95Milliseconds');
+        el('cpu-threshold').disabled = !enabled || !cpuRule;
+        el('disk-threshold').disabled = !enabled || !diskRule;
+        if (!enabled) {
+            el('score-value').textContent = '—';
+            el('score-details').textContent = config ? '尚未啟用；門檻調整只作用於目前頁面。' : '此報告沒有示意評分設定。';
+            el('findings').textContent = '尚未啟用。';
+            return;
+        }
+        const cpuThreshold = el('cpu-threshold').valueAsNumber, diskThreshold = el('disk-threshold').valueAsNumber;
+        if ((cpuRule && (!Number.isFinite(cpuThreshold) || cpuThreshold < 0 || cpuThreshold > 100)) ||
+            (diskRule && (!Number.isFinite(diskThreshold) || diskThreshold < 0))) {
+            el('score-value').textContent = '—';
+            el('score-details').textContent = '門檻無效：CPU 必須在 0–100，磁碟必須為非負數。';
+            el('findings').textContent = '無法評分。';
+            return;
+        }
+        const rules = config.rules.map(rule => ({ ...rule, threshold:
+            rule.metric === 'cpu.observedNonIdlePercent' ? cpuThreshold :
+                rule.metric === 'disk.responseP95Milliseconds' ? diskThreshold : rule.threshold }));
+        const score = ReportData.score(result, model.data.evidence, { ...config, rules });
+        el('score-value').textContent = score.score === null ? '未知' : String(score.score);
+        const resources = score.resources.map(r => `${r.resource} ${r.score ?? '未知'}（${r.evaluatedRules}/${r.totalRules}）`).join('；');
+        el('score-details').textContent = `${score.isPartial ? '部分規則無法評估；' : ''}${resources}。資料完整性仍未知。`;
+        const findings = score.deductions.map(d =>
+            `${d.resource}：觀察值 ${format(d.value, 2)}，門檻 ${format(d.threshold, 2)}，示意扣 ${d.points} 分。`);
+        if (score.deductions.some(d => d.metric === 'cpu.observedNonIdlePercent') && result.ranking.length) {
+            const first = result.ranking[0];
+            findings.push(`同時段 CPU 排名第一：${first.name ?? `PID ${first.processId}`}；不代表造成問題。`);
+        }
+        el('findings').replaceChildren(...(findings.length ? findings : ['沒有達到扣分條件；不代表沒有問題。'])
+            .map(text => { const p = document.createElement('p'); p.textContent = text; return p; }));
+    }
+
     function render() {
         if (!model) return;
         const end = position + 1, start = Math.max(0, end - Number(el('window').value));
         const result = ReportData.analyze(model, start, end);
+        renderScore(result);
         const mbps = bytes => (bytes / result.duration / 1048576).toFixed(2);
         const p95 = result.diskResponseP95Overflow ? '超出範圍' :
             result.diskResponseP95Milliseconds === null ? '無樣本' : `${format(result.diskResponseP95Milliseconds, 2)} ms`;
@@ -102,6 +141,11 @@
         try {
             const candidate = ReportData.prepare(JSON.parse(await file.text()));
             stop(); model = candidate; position = 0;
+            const config = model.data.experimentalScoringConfiguration;
+            el('score-enabled').checked = false;
+            el('score-enabled').disabled = !config;
+            el('cpu-threshold').value = config?.rules.find(r => r.metric === 'cpu.observedNonIdlePercent')?.threshold ?? '';
+            el('disk-threshold').value = config?.rules.find(r => r.metric === 'disk.responseP95Milliseconds')?.threshold ?? '';
             el('hour').max = Math.floor((model.data.buckets.length - 1) / 3600);
             for (const id of controls) el(id).disabled = false;
             el('trace').textContent = `起點：${model.data.traceStart}；${model.data.buckets.length} 格`;
@@ -117,6 +161,8 @@
     for (const id of ['second', 'minute', 'hour'])
         el(id).addEventListener('input', () => move(Number(el('hour').value) * 3600 + Number(el('minute').value) * 60 + Number(el('second').value)));
     el('window').addEventListener('change', render);
+    for (const id of ['score-enabled', 'cpu-threshold', 'disk-threshold'])
+        el(id).addEventListener('input', render);
     el('previous').addEventListener('click', () => move(position - 1));
     el('next').addEventListener('click', () => move(position + 1));
     el('play').addEventListener('click', () => {

@@ -50,9 +50,15 @@
 <div id="message" role="status">請選擇以 --timeline 產生的 JSON。檔案不會上傳。</div>
 <main>
     <aside class="panel">
-        <h2>視窗評分</h2>
-        <div class="score">—</div>
-        <p class="hint">探索性評分尚未連接；資料不足不會視為健康。</p>
+        <h2>視窗示意評分</h2>
+        <label><input id="score-enabled" type="checkbox" disabled> 啟用探索性評分</label>
+        <div id="score-value" class="score">—</div>
+        <p class="hint">僅 CPU 已觀察非 Idle 與磁碟完成事件 p95；未涵蓋其他資源。門檻未經診斷驗證，分數不代表健康狀態。</p>
+        <label class="hint">CPU 門檻 (%) <input id="cpu-threshold" type="number" min="0" max="100" step="1" disabled></label>
+        <label class="hint">磁碟 p95 門檻 (ms) <input id="disk-threshold" type="number" min="0" step="1" disabled></label>
+        <div id="score-details" class="hint">需先載入支援評分設定的報告。</div>
+        <h3>門檻觸發的觀察</h3>
+        <div id="findings" class="hint">尚未啟用。</div>
         <h3>資料限制</h3>
         <div id="quality" class="hint">尚未載入。</div>
     </aside>

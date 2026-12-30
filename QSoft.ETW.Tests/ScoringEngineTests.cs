@@ -64,4 +64,20 @@ public class ScoringEngineTests
         Assert.Equal(100, result.Score);
         Assert.Empty(result.Deductions);
     }
+
+    [Fact]
+    public void ExperimentalScoringSkipsKnownIncompleteDisk()
+    {
+        var observations = new WindowObservations(1, 1, 96, 0, null, 0, 0, 0, 0, 0, 0, 0, 0, 1, 50, false);
+        var good = new ObservationEvidence(1, false, []);
+        var incomplete = new ObservationEvidence(1, true, []);
+        var evidence = new TraceEvidence(good, good, good, incomplete, good, good);
+
+        ScoringResult score = ExperimentalScoring.Evaluate(observations, evidence);
+
+        Assert.Equal(91, score.Score);
+        Assert.True(score.IsPartial);
+        Assert.Equal("cpu.observed", Assert.Single(score.Deductions).RuleId);
+        Assert.Null(score.Resources.Single(r => r.Resource == "disk").Score);
+    }
 }
