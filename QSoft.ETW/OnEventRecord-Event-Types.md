@@ -55,7 +55,7 @@ usings、nullable，並使用支援目前語法的 .NET SDK）：
 - **兩檔**：`EtlFileReader.<module>.cs`，module 為 `Network`、`StackWalk`、`Gpu`、
   `Wmi`、`Process`、`Thread`、`PerfInfo`、`Memory`、`Image`、`Service`、`Power` 或 `SystemConfig`。
 - **Usb 或 ManifestKernel**：對應的 `EtlFileReader.Usb.cs` 或
-  `EtlFileReader.ManifestKernel.cs`，另加 `UsbDataModels.cs`；兩者共用 manifest
+  `EtlFileReader.ManifestKernel.cs`，另加 `EtlManifestDecoder.cs`；兩者共用 manifest
   解碼器、schema cache 與欄位緩衝，不可各複製一份。
 - `Service` 的一般服務事件可單獨使用；要收到 `ServiceSnapshot` 還需同時包含
   `SystemConfig`。聚合 plugin 另需其訂閱的所有 provider 及相關模型。
@@ -237,10 +237,11 @@ DiskIo_TypeGroup1 與 FileIo_Name 文件支持以 FileObject 比對磁碟 I/O �
 
 對於 Kernel-Memory、DxgKrnl、Services、WMI、Energy Estimation Engine、USBVideo 與 MF-FrameServer 等 provider，本次查到的 Microsoft 公開資料不足以逐一確認本專案使用的事件版本與所有 payload 欄位。以下會把這類關係標成「專案實作／需依實際 manifest 驗證」，不宣稱是通用的 MSDN schema。
 
-## `UsbDataModels.cs` 型別關係與 Microsoft 文件核對
+## USB 事件型別關係與 Microsoft 文件核對
 
-`UsbDataModels.cs` 中只有 `UsbEventInfo` 是逐筆 USB／相機事件的輸出酬載；其餘型別
-分別是來源提供者列舉、欄位值／欄位集合，以及 TDH 結構描述解碼器的輔助型別。
+`UsbEventInfo` 是逐筆 USB／相機事件的輸出酬載，與來源提供者列舉均定義於
+`EtlFileReader.Usb.cs`。欄位值／集合及 TDH 結構描述解碼器位於 USB 和其他 manifest
+事件共用的 `EtlManifestDecoder.cs`。
 Microsoft 文件可以核對 ETW 標頭、酬載、TDH 屬性和 USB 驅動堆疊角色；下列 C# 型別
 和 `UsbFieldKind` 的轉換規則是本專案的模型，不是 MSDN 定義的 .NET 類別。
 
@@ -1455,7 +1456,8 @@ Microsoft 的 `Process_V2` MOF 頁面列出 Start／End／DCStart／DCEnd，以�
 - [`ConsoleApp_SystemHealth/FileIoDiskCorrelator.cs`](../ConsoleApp_SystemHealth/FileIoDiskCorrelator.cs)：FileIO 與 disk 記錄的 consumer 後處理候選關聯，不是 EtlFileReader 原始型別。
 - [`ConsoleApp_SystemHealth/Analyzer.cs`](../ConsoleApp_SystemHealth/Analyzer.cs)、
   [`MarkdownReport.cs`](../ConsoleApp_SystemHealth/MarkdownReport.cs)：TTID 執行緒／程序歸屬與 FileIO/磁碟活動報表的後處理；不新增原始 ETW 型別。
-- [`UsbDataModels.cs`](./UsbDataModels.cs)：USB 提供者列舉、逐筆事件酬載、動態欄位模型和 TDH 解碼器。
+- [`EtlFileReader.Usb.cs`](./EtlFileReader.Usb.cs)：USB 提供者列舉、逐筆事件酬載與派發。
+- [`EtlManifestDecoder.cs`](./EtlManifestDecoder.cs)：USB 與其他 manifest 事件共用的動態欄位模型及 TDH 解碼器。
 - [`EtlReaderPlugins_UsbDataSource.cs`](./EtlReaderPlugins_UsbDataSource.cs)：USB handle、URB、USBVideo 與 Frame Server 彙整。
 - [`TraceSession.cs`](./TraceSession.cs)：USB／相機提供者 GUID、FileIO 擷取旗標與監控設定。
 - [`EtlFileReader.Gpu.cs`](./EtlFileReader.Gpu.cs)：GPU 原始及強型別事件模型和解析。

@@ -1,5 +1,68 @@
 namespace QSoft.ETW;
 
+/// <summary><see cref="EtlFileReader.Usb"/> 事件來自哪一個 USB / 相機 provider。</summary>
+public enum UsbEventProvider
+{
+    /// <summary>Microsoft-Windows-USB-USBXHCI（xHCI 主控制器驅動）。</summary>
+    UsbXhci,
+
+    /// <summary>Microsoft-Windows-USB-UCX（USB Host Controller Extension，URB 傳輸事件在這裡）。</summary>
+    UsbUcx,
+
+    /// <summary>Microsoft-Windows-USB-USBHUB3（USB 3 Hub 驅動：裝置 / port / 電源）。</summary>
+    UsbHub3,
+
+    /// <summary>Microsoft-Windows-USB-USBPORT（舊版 USB 2.0 主控制器驅動）。</summary>
+    UsbPort,
+
+    /// <summary>Microsoft-Windows-USB-USBHUB（舊版 USB 2.0 Hub 驅動）。</summary>
+    UsbHub,
+
+    /// <summary>USBVideo（UVC 類別驅動 usbvideo.sys）。</summary>
+    UsbVideo,
+
+    /// <summary>Microsoft-Windows-MF-FrameServer（Windows Camera Frame Server）。</summary>
+    CameraFrameServer,
+}
+
+/// <summary>
+/// USB / 相機 provider 的單筆事件，由 <see cref="EtlFileReader.Usb"/> 提供。
+/// <see cref="Fields"/> 與 <see cref="Payload"/> 只在回呼期間有效。
+/// </summary>
+public readonly ref struct UsbEventInfo
+{
+    public required DateTime Timestamp { get; init; }
+
+    /// <summary>ETL 原始時間戳，可用於同一份 ETL 內的精確排序。</summary>
+    public required long RawTimestamp { get; init; }
+
+    public required UsbEventProvider Provider { get; init; }
+    public required Guid ProviderId { get; init; }
+    public required uint ProcessId { get; init; }
+    public required uint ThreadId { get; init; }
+    public required ushort EventId { get; init; }
+    public required byte Version { get; init; }
+    public required byte Opcode { get; init; }
+    public required byte Level { get; init; }
+    public required ushort Task { get; init; }
+    public required ulong Keyword { get; init; }
+
+    /// <summary>manifest 的 task 顯示名稱（TDH 會依系統語系在地化，例如 <c>URB_FUNCTION_ISOCH_TRANSFER</c>）；只適合顯示，判斷事件種類請用 <see cref="EventId"/>。</summary>
+    public required string TaskName { get; init; }
+
+    /// <summary>manifest 的 opcode 顯示名稱（同樣會在地化，例如 <c>Stop</c> / <c>停止</c>）。</summary>
+    public required string OpcodeName { get; init; }
+
+    /// <summary>事件內 Pointer 欄位的大小（4 或 8）。</summary>
+    public required int PointerSize { get; init; }
+
+    /// <summary>為 <see langword="false"/> 代表 manifest 無法解析，或 payload 與 manifest 不符而只解出部分欄位。</summary>
+    public required bool IsFullyDecoded { get; init; }
+
+    public required UsbEventFields Fields { get; init; }
+    public required ReadOnlySpan<byte> Payload { get; init; }
+}
+
 public sealed partial class EtlFileReader
 {
     unsafe partial void HookUsb(DateTime timestamp, long rawTimestamp, EVENT_RECORD* record, ref bool handled)
