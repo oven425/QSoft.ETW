@@ -10,3 +10,6 @@ dotnet test QSoft.ETW.Tests\QSoft.ETW.Tests.csproj
 `[start, end)`，對本地時間以 UTC 刻度計算經過時間；呼叫者必須提供相同時鐘基準與
 `DateTimeKind`。延遲直方圖的百分位數是估計的格線上界，超過可表示的有限範圍時回傳
 正無限大，呼叫者不得將其當作有限的精確延遲。
+
+`TimeSeries` 區分沒有樣本與值為零；粗化時保留總和與樣本數，因此平均值不會平均各格的平均值。
+`HistogramSeries` 粗化時合併直方圖，而不是平均百分位數。兩者的平均皆非時間加權平均。
