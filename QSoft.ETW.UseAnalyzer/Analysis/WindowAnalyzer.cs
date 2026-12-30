@@ -26,21 +26,21 @@ internal sealed class WindowAnalyzer
     private readonly ICpuSchedulingDataSource _cpu;
     private readonly INetworkDataSource _network;
     private readonly IHardFaultDataSource _faults;
-    private readonly MemoryUtilizationSeries _memory;
+    private readonly MemoryUtilizationSeries? _memory;
     private readonly DiskIoSeries[] _disks;
 
     public WindowAnalyzer(ICpuSchedulingDataSource cpu, IDiskIoDataSource disk,
-        INetworkDataSource network, IHardFaultDataSource faults, MemoryUtilizationSeries memory)
+        INetworkDataSource network, IHardFaultDataSource faults, MemoryUtilizationSeries? memory)
     {
         ArgumentNullException.ThrowIfNull(cpu);
         ArgumentNullException.ThrowIfNull(disk);
         ArgumentNullException.ThrowIfNull(network);
         ArgumentNullException.ThrowIfNull(faults);
-        ArgumentNullException.ThrowIfNull(memory);
         EnsureSameGrid(cpu.Grid, disk.Grid);
         EnsureSameGrid(cpu.Grid, network.Grid);
         EnsureSameGrid(cpu.Grid, faults.Grid);
-        EnsureSameGrid(cpu.Grid, memory.AvailableMiB.Grid);
+        if (memory is not null)
+            EnsureSameGrid(cpu.Grid, memory.AvailableMiB.Grid);
         _cpu = cpu;
         _network = network;
         _faults = faults;
@@ -77,13 +77,13 @@ internal sealed class WindowAnalyzer
             ready += _cpu.ReadySeconds[i];
             send += _network.System.SendBytes[i];
             receive += _network.System.ReceiveBytes[i];
-            if (_memory.AvailableMiB.Minimum(i) is double minimum)
+            if (_memory?.AvailableMiB.Minimum(i) is double minimum)
                 memoryMinimum = Math.Min(memoryMinimum ?? minimum, minimum);
             checked
             {
                 faults += _faults.Counts[i];
                 retransmits += _network.TcpRetransmitEvents[i];
-                memorySamples += _memory.AvailableMiB.Count(i);
+                memorySamples += _memory?.AvailableMiB.Count(i) ?? 0;
             }
         }
         foreach (DiskIoSeries disk in _disks)

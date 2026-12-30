@@ -97,6 +97,18 @@ public class WindowAnalyzerTests
         Assert.Null(analyzer.Analyze(2, 3).MinimumAvailableMiB);
     }
 
+    [Fact]
+    public void MissingPageSizeLeavesMemoryUnknownEvenWhenOtherDataIsAvailable()
+    {
+        var start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var grid = new TimeGrid(start, start.AddSeconds(1), TimeSpan.FromSeconds(1));
+        var analyzer = new WindowAnalyzer(new CpuSchedulingAccumulator(grid), new DiskIoAccumulator(grid),
+            new NetworkAccumulator(grid), new HardFaultAccumulator(grid), null);
+        WindowObservations result = analyzer.Analyze(0, 1);
+        Assert.Null(result.MinimumAvailableMiB);
+        Assert.Equal(0, result.MemorySamples);
+    }
+
     private static WindowAnalyzer CreateAnalyzer(ICpuSchedulingDataSource cpu, IDiskIoDataSource disk) =>
         new(cpu, disk, new NetworkAccumulator(cpu.Grid), new HardFaultAccumulator(cpu.Grid),
             new MemoryUtilizationSeries(cpu.Grid));

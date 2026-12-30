@@ -53,7 +53,8 @@ try
     var usbSeries = usb.GetUsbCameraSeries(cpu.Grid);
     IEnergyMeterDataSource meter = meterPending.Result;
     var meterSeries = meter.GetEnergyMeterSeries(cpu.Grid);
-    MemoryUtilizationSeries memorySeries = memory.GetMemorySeries(cpu.Grid, (uint)MemoryUtilizationEventInfo.PageSizeBytes);
+    uint pageSize = reader.Result.MemoryPageSizeBytes;
+    MemoryUtilizationSeries? memorySeries = pageSize > 0 ? memory.GetMemorySeries(cpu.Grid, pageSize) : null;
     WindowObservations observations = new WindowAnalyzer(cpu, disk, network, faults, memorySeries).Analyze(0, cpu.Grid.Count);
     var processRanking = new ProcessCpuRanking(cpu, processPending.Result).Rank(0, cpu.Grid.Count);
     Console.WriteLine($"追蹤：{cpu.Grid.Start:O} 至 {cpu.Grid.End:O}；格線數 {cpu.Grid.Count}");
@@ -79,8 +80,11 @@ try
         observations.ObservedDiskResponseP95Milliseconds is double ms ? $"{ms:F3} ms" : "無樣本";
     string cpuPercent = observations.ObservedNonIdlePercent is double percent ? $"{percent:F1}%" : "無觀察";
     Console.WriteLine($"全程已觀察非 Idle 佔比={cpuPercent}（非完整 CPU 使用率）；磁碟完成事件延遲 p95={responseP95}，樣本={observations.DiskResponseSamples:N0}。");
-    string available = observations.MinimumAvailableMiB is double mib ? $"{mib:F1} MiB" : "無快照";
+    string available = observations.MinimumAvailableMiB is double mib ? $"{mib:F1} MiB" :
+        pageSize == 0 && memory.Snapshots.Count > 0 ? "無法換算" : "無快照";
     Console.WriteLine($"可用記憶體快照最低值={available}，快照={observations.MemorySamples:N0}；網路與 hard fault 統計僅反映已觀察事件。");
+    if (pageSize == 0 && memory.Snapshots.Count > 0)
+        Console.WriteLine("ETL 缺少系統分頁大小，無法換算記憶體快照。");
     Console.WriteLine($"已觀察排程 PID={processRanking.Count:N0}，同視窗生命週期不唯一={processRanking.Count(x => x.AmbiguousLifetime):N0}；排名不是問題成因。");
     return 0;
 }
