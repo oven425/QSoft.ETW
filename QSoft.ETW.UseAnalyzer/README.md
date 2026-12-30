@@ -1,6 +1,6 @@
 # USE Analyzer
 
-目前可檢查 ETL 的 CPU 排程、中斷、DiskIo、儲存裝置、WHEA、網路、記憶體、GPU、USBVideo、Audio、MMCSS 與能源計量資料；尚未實作評分或 HTML 報表。
+目前可檢查 ETL 的 CPU 排程、中斷、DiskIo、儲存裝置、WHEA、網路、記憶體、GPU、USBVideo、Audio、MMCSS 與能源計量資料；尚未提供正式評分或 HTML 報表。
 
 ```powershell
 dotnet test QSoft.ETW.Tests\QSoft.ETW.Tests.csproj
@@ -54,3 +54,7 @@ USB 錯誤事件包含所有裝置，不能直接視為相機錯誤。
 事件遺失或缺少 rundown 時，即使有名稱也僅是觀察到的關聯，不代表程序造成問題。
 資料品質標記分開記錄觀察量與已知缺漏；沒有事件不能證明 provider 啟用狀態，
 未發現缺漏也不能證明資料完整。
+
+內部探索性評分引擎支援設定門檻、扣分與最差資源權重；缺失或已知不完整的指標
+不參與評分，沒有可評估指標時分數為未知，部分規則可評估時會標記部分資料。
+此引擎尚未連接 ETL 輸出，計算結果不代表系統健康診斷或問題成因，規則亦非通用標準。
