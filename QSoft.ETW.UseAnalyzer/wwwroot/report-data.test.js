@@ -143,3 +143,18 @@ test('weights per-processor observations and preserves missing processors', () =
     data.cpuProcessors[1].busySeconds.pop();
     assert.throws(() => prepare(data), /格線無效/);
 });
+
+test('aggregates GPU-only process intervals and keeps older reports unknown', () => {
+    const data = fixture();
+    assert.equal(analyze(prepare(data), 0, 2).ranking[0].gpuEngineSeconds, null);
+    data.schemaVersion = 2;
+    data.processes[0].samples = [0, 1, .2, 0, 1, .25, 0, 0];
+    data.processes[0].gpuSamples = [0, .2, 1, .3];
+    data.processes.push({ processId: 55, lifetimes: [], samples: [], gpuSamples: [1, .4] });
+    const all = analyze(prepare(data), 0, 2).ranking;
+    assert.equal(all[0].gpuEngineSeconds, .5);
+    assert.equal(all[1].processId, 55);
+    assert.equal(analyze(prepare(data), 1, 2).ranking[1].gpuEngineSeconds, .4);
+    data.processes[1].gpuSamples.push(1);
+    assert.throws(() => prepare(data), /不完整/);
+});

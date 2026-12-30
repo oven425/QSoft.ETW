@@ -106,7 +106,7 @@
 
         const order = el('rank-order').value;
         const field = { cpu: 'running', ready: 'ready', waiting: 'waiting',
-            send: 'networkSendBytes', receive: 'networkReceiveBytes' }[order];
+            send: 'networkSendBytes', receive: 'networkReceiveBytes', gpu: 'gpuEngineSeconds' }[order];
         const sorted = result.ranking.slice().sort((a, b) => {
             const av = a[field], bv = b[field];
             return (bv ?? -1) - (av ?? -1) || a.processId - b.processId;
@@ -116,7 +116,8 @@
             const values = [p.name ?? (p.ambiguous ? '生命週期不唯一' : '名稱未知'), p.processId,
                 `${format(p.cpuPercentOfOneCore)}%`, format(p.running, 3), format(p.ready, 3), format(p.waiting, 3),
                 p.networkSendBytes === null ? '未知' : mbps(p.networkSendBytes),
-                p.networkReceiveBytes === null ? '未知' : mbps(p.networkReceiveBytes)];
+                p.networkReceiveBytes === null ? '未知' : mbps(p.networkReceiveBytes),
+                format(p.gpuEngineSeconds, 3)];
             for (const value of values) {
                 const td = document.createElement('td'); td.textContent = value; tr.append(td);
             }
@@ -185,6 +186,10 @@
             const evidence = model.data.evidence;
             const quality = ['cpu', 'readyThread', 'memory', 'disk', 'network', 'hardFault']
                 .map(key => `${key}：${evidence[key].isKnownIncomplete ? '已知缺漏' : '完整性未知'}`);
+            if (model.data.gpuProcessQuality) {
+                const q = model.data.gpuProcessQuality;
+                quality.push(`GPU 程序區間（整段）：無程序 ${q.missingProcessCount}、未完成 ${q.incompleteCount}、時間無效 ${q.invalidIntervalCount}、未關聯 DMA ${model.data.gpuUnresolvedDmaSubmissions}`);
+            }
             if (model.data.events) {
                 const q = model.data.events.quality;
                 quality.push(`整段追蹤解碼不完整：Audio ${q.audioDecodeIncomplete}、TDR ${q.gpuTdrDecodeIncomplete}、WHEA ${q.wheaDecodeIncomplete}`);

@@ -6,21 +6,23 @@ namespace QSoft.ETW.UseAnalyzer.Analysis;
 internal sealed record TimelineBucket(WindowObservations Observations, IReadOnlyList<HistogramBin> DiskResponseBins);
 internal sealed record TimelineProcessLifetime(double? StartSeconds, double? EndSeconds, string? ImageName);
 internal sealed record TimelineProcess(uint ProcessId, IReadOnlyList<TimelineProcessLifetime> Lifetimes,
-    IReadOnlyList<double> Samples, IReadOnlyList<double> NetworkSamples);
+    IReadOnlyList<double> Samples, IReadOnlyList<double> NetworkSamples, IReadOnlyList<double> GpuSamples);
 internal sealed record TimelineGpuEngine(int AdapterId, uint NodeOrdinal, string Name, IReadOnlyList<double?> BusySeconds);
 internal sealed record TimelineCpuProcessor(byte ProcessorNumber, IReadOnlyList<double> ObservedSeconds, IReadOnlyList<double> BusySeconds);
+internal sealed record TimelineGpuProcessQuality(int MissingProcessCount, int IncompleteCount, int InvalidIntervalCount);
 
 /// <summary>保留一秒格線與可合併直方圖，供用戶端分析不同視窗。</summary>
 internal sealed record TimelineReport(
     int SchemaVersion, DateTime TraceStart, DateTime TraceEnd, double BucketSeconds,
     IReadOnlyList<TimelineBucket> Buckets, IReadOnlyList<TimelineProcess> Processes,
     IReadOnlyList<TimelineGpuEngine> GpuEngines, IReadOnlyList<TimelineCpuProcessor> CpuProcessors, int GpuExecutionIntervals,
-    int GpuUnresolvedDmaSubmissions, TraceEvidence Evidence, ScoringConfiguration ExperimentalScoringConfiguration,
+    int GpuUnresolvedDmaSubmissions, TimelineGpuProcessQuality GpuProcessQuality,
+    TraceEvidence Evidence, ScoringConfiguration ExperimentalScoringConfiguration,
     TimelineEvents Events)
 {
     public static TimelineReport Create(ICpuSchedulingDataSource cpu, IDiskIoDataSource disk,
         INetworkDataSource network, IHardFaultDataSource faults, MemoryUtilizationSeries? memory,
-        IProcessDataSource processes, IReadOnlyList<GpuEngineSeries> gpu,
+        IProcessDataSource processes, IReadOnlyList<GpuEngineSeries> gpu, GpuProcessExecutionSeries gpuProcesses,
         int gpuExecutionIntervals, int gpuUnresolvedDmaSubmissions, TraceEvidence evidence, TimelineEvents events)
     {
         TimeGrid grid = cpu.Grid;
@@ -38,7 +40,7 @@ internal sealed record TimelineReport(
             g.Select(p => new TimelineProcessLifetime(Offset(p.StartTime, grid), Offset(p.EndTime, grid),
                 string.IsNullOrWhiteSpace(p.ImageFileName) ? null : p.ImageFileName)).ToArray());
         var processData = new List<TimelineProcess>();
-        foreach (uint pid in cpu.Processes.Keys.Concat(network.Processes.Keys).Distinct())
+        foreach (uint pid in cpu.Processes.Keys.Concat(network.Processes.Keys).Concat(gpuProcesses.EngineSeconds.Keys).Distinct())
         {
             if (pid == 0) continue;
             var samples = new List<double>();
@@ -70,8 +72,19 @@ internal sealed record TimelineReport(
                     }
                 }
             }
-            if (samples.Count > 0 || networkSamples.Count > 0)
-                processData.Add(new(pid, lifetimes.GetValueOrDefault(pid) ?? [], samples, networkSamples));
+            var gpuSamples = new List<double>();
+            if (gpuProcesses.EngineSeconds.TryGetValue(pid, out IReadOnlyList<double>? engineSeconds))
+            {
+                if (engineSeconds.Count != grid.Count) throw new InvalidDataException("GPU 程序格線長度不一致。");
+                for (int i = 0; i < grid.Count; i++)
+                {
+                    if (engineSeconds[i] == 0) continue;
+                    gpuSamples.Add(i);
+                    gpuSamples.Add(engineSeconds[i]);
+                }
+            }
+            if (samples.Count > 0 || networkSamples.Count > 0 || gpuSamples.Count > 0)
+                processData.Add(new(pid, lifetimes.GetValueOrDefault(pid) ?? [], samples, networkSamples, gpuSamples));
         }
 
         var engines = new List<TimelineGpuEngine>();
@@ -85,7 +98,9 @@ internal sealed record TimelineReport(
         TimelineCpuProcessor[] processors = [.. cpu.Processors.OrderBy(item => item.Key)
             .Select(item => new TimelineCpuProcessor(item.Key, item.Value.ObservedSeconds, item.Value.BusySeconds))];
         return new(2, grid.Start, grid.End, grid.Bucket.TotalSeconds, buckets, processData,
-            engines, processors, gpuExecutionIntervals, gpuUnresolvedDmaSubmissions, evidence, ExperimentalScoring.Configuration, events);
+            engines, processors, gpuExecutionIntervals, gpuUnresolvedDmaSubmissions,
+            new(gpuProcesses.MissingProcessCount, gpuProcesses.IncompleteCount, gpuProcesses.InvalidIntervalCount),
+            evidence, ExperimentalScoring.Configuration, events);
     }
 
     private static double? Offset(DateTime? time, TimeGrid grid)

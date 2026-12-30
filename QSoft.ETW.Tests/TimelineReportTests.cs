@@ -28,8 +28,10 @@ public class TimelineReportTests
              new ProcessRecord { ProcessId = 42, ImageFileName = "second.exe", StartTime = start.AddSeconds(.5) }]);
         var empty = new ObservationEvidence(0, false, []);
         var evidence = new TraceEvidence(empty, empty, empty, empty, empty, empty);
+        var gpu = new GpuProcessExecutionSeries(new Dictionary<uint, IReadOnlyList<double>>
+            { [42] = [0, .5, 0], [55] = [1, 0, 0] }, 1, 2, 3);
         var report = TimelineReport.Create(cpu, disk, network, new HardFaultAccumulator(grid),
-            null, processes, [], 0, 0, evidence, EmptyEvents(grid));
+            null, processes, [], gpu, 0, 0, evidence, EmptyEvents(grid));
 
         using JsonDocument json = JsonDocument.Parse(
             JsonSerializer.SerializeToUtf8Bytes(report, TimelineJsonContext.Default.TimelineReport));
@@ -51,6 +53,10 @@ public class TimelineReportTests
         Assert.Equal(1, process.GetProperty("samples")[1].GetDouble());
         Assert.Equal(1, process.GetProperty("samples")[4].GetInt32());
         Assert.Equal(100, process.GetProperty("networkSamples")[1].GetDouble());
+        Assert.Equal(.5, process.GetProperty("gpuSamples")[1].GetDouble());
+        Assert.Equal(2, root.GetProperty("gpuProcessQuality").GetProperty("incompleteCount").GetInt32());
+        JsonElement gpuOnly = root.GetProperty("processes").EnumerateArray().Single(p => p.GetProperty("processId").GetUInt32() == 55);
+        Assert.Equal(1, gpuOnly.GetProperty("gpuSamples")[1].GetDouble());
         JsonElement networkOnly = root.GetProperty("processes").EnumerateArray().Single(p => p.GetProperty("processId").GetUInt32() == 99);
         Assert.Equal(0, networkOnly.GetProperty("samples").GetArrayLength());
         Assert.Equal(200, networkOnly.GetProperty("networkSamples")[2].GetDouble());
@@ -66,7 +72,8 @@ public class TimelineReportTests
         var processes = new FakeProcesses([new ProcessRecord { ProcessId = 1, StartTime = new DateTime(2026, 1, 1) }]);
         Assert.Throws<InvalidDataException>(() => TimelineReport.Create(new CpuSchedulingAccumulator(grid),
             new DiskIoAccumulator(grid), new NetworkAccumulator(grid), new HardFaultAccumulator(grid),
-            null, processes, [], 0, 0, evidence, EmptyEvents(grid)));
+            null, processes, [], new GpuProcessExecutionSeries(new Dictionary<uint, IReadOnlyList<double>>(), 0, 0, 0),
+            0, 0, evidence, EmptyEvents(grid)));
     }
 
     private static TimelineEvents EmptyEvents(TimeGrid grid) =>
