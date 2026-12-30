@@ -1,0 +1,157 @@
+'use strict';
+
+const ReportData = (() => {
+    function number(value, name, nullable = false) {
+        if (nullable && value === null) return;
+        if (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
+            throw new Error(`${name} 必須是非負有限數值${nullable ? '或 null' : ''}`);
+    }
+
+    function prepare(data) {
+        if (!data || data.schemaVersion !== 1 || data.bucketSeconds !== 1 ||
+            !Array.isArray(data.buckets) || data.buckets.length === 0 ||
+            !Array.isArray(data.processes) || !Array.isArray(data.gpuEngines) || !data.evidence)
+            throw new Error('不是支援的時間軸報告格式。');
+
+        const durations = [0];
+        for (const bucket of data.buckets) {
+            const o = bucket.observations;
+            if (!o || !Array.isArray(bucket.diskResponseBins)) throw new Error('時間格線資料不完整。');
+            for (const key of ['durationSeconds', 'observedCoreSeconds', 'observedReadyThreadSeconds',
+                'memorySamples', 'observedHardFaults', 'observedNetworkSendBytes',
+                'observedNetworkReceiveBytes', 'observedTcpRetransmitEvents', 'observedDiskReadBytes',
+                'observedDiskWriteBytes', 'observedDiskCompletions', 'diskResponseSamples'])
+                number(o[key], key);
+            for (const key of ['observedNonIdlePercent', 'minimumAvailableMiB'])
+                number(o[key], key, true);
+            if ((o.observedCoreSeconds === 0) !== (o.observedNonIdlePercent === null))
+                throw new Error('CPU 已觀察時間與比例不一致。');
+            if (o.durationSeconds <= 0 || o.durationSeconds > data.bucketSeconds)
+                throw new Error('時間格線長度不正確。');
+            durations.push(durations.at(-1) + o.durationSeconds);
+            for (const bin of bucket.diskResponseBins) {
+                number(bin.upperBoundMicroseconds, '直方圖上界', true);
+                if (!Number.isSafeInteger(bin.count) || bin.count <= 0)
+                    throw new Error('直方圖計數無效。');
+            }
+            if (bucket.diskResponseBins.reduce((sum, bin) => sum + bin.count, 0) !== o.diskResponseSamples)
+                throw new Error('磁碟延遲樣本數與直方圖不一致。');
+        }
+
+        const processes = data.processes.map(p => {
+            if (!Number.isSafeInteger(p.processId) || p.processId < 0 ||
+                !Array.isArray(p.samples) || !Array.isArray(p.lifetimes))
+                throw new Error('程序資料不完整。');
+            for (const life of p.lifetimes) {
+                for (const offset of [life.startSeconds, life.endSeconds])
+                    if (offset !== null && (typeof offset !== 'number' || !Number.isFinite(offset)))
+                        throw new Error('程序生命週期時間無效。');
+                if (life.startSeconds !== null && life.endSeconds !== null && life.endSeconds < life.startSeconds)
+                    throw new Error('程序生命週期時間倒序。');
+                if (life.imageName !== null && typeof life.imageName !== 'string')
+                    throw new Error('程序名稱無效。');
+            }
+            const indexes = [], running = [0], ready = [0], waiting = [0];
+            for (const sample of p.samples) {
+                if (!Number.isInteger(sample.bucket) || sample.bucket < 0 ||
+                    sample.bucket >= data.buckets.length || sample.bucket <= (indexes.at(-1) ?? -1))
+                    throw new Error('程序樣本的格線索引無效。');
+                for (const key of ['runningSeconds', 'readySeconds', 'waitingSeconds']) number(sample[key], key);
+                indexes.push(sample.bucket);
+                running.push(running.at(-1) + sample.runningSeconds);
+                ready.push(ready.at(-1) + sample.readySeconds);
+                waiting.push(waiting.at(-1) + sample.waitingSeconds);
+            }
+            return { processId: p.processId, lifetimes: p.lifetimes, indexes, running, ready, waiting };
+        });
+
+        for (const engine of data.gpuEngines) {
+            if (!Array.isArray(engine.busySeconds) || engine.busySeconds.length !== data.buckets.length ||
+                typeof engine.name !== 'string')
+                throw new Error('GPU Node 資料不完整。');
+            for (const value of engine.busySeconds) number(value, 'GPU 忙碌時間', true);
+        }
+        return { data, durations, processes };
+    }
+
+    function lowerBound(values, target) {
+        let lo = 0, hi = values.length;
+        while (lo < hi) {
+            const mid = Math.floor((lo + hi) / 2);
+            if (values[mid] < target) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
+    }
+
+    function analyze(model, start, end) {
+        const { data, durations, processes } = model;
+        if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 ||
+            start >= end || end > data.buckets.length)
+            throw new Error('視窗格線範圍無效。');
+        let observed = 0, busy = 0, ready = 0, memory = null, memorySamples = 0;
+        let send = 0, receive = 0, retransmits = 0, read = 0, write = 0, completions = 0, faults = 0;
+        const bins = new Map();
+        for (let i = start; i < end; i++) {
+            const bucket = data.buckets[i], o = bucket.observations;
+            observed += o.observedCoreSeconds;
+            if (o.observedNonIdlePercent !== null) busy += o.observedCoreSeconds * o.observedNonIdlePercent / 100;
+            ready += o.observedReadyThreadSeconds;
+            if (o.minimumAvailableMiB !== null) memory = memory === null ? o.minimumAvailableMiB : Math.min(memory, o.minimumAvailableMiB);
+            memorySamples += o.memorySamples;
+            send += o.observedNetworkSendBytes; receive += o.observedNetworkReceiveBytes;
+            retransmits += o.observedTcpRetransmitEvents; read += o.observedDiskReadBytes;
+            write += o.observedDiskWriteBytes; completions += o.observedDiskCompletions; faults += o.observedHardFaults;
+            for (const bin of bucket.diskResponseBins)
+                bins.set(bin.upperBoundMicroseconds, (bins.get(bin.upperBoundMicroseconds) ?? 0) + bin.count);
+        }
+        const sortedBins = [...bins].sort((a, b) => a[0] === null ? 1 : b[0] === null ? -1 : a[0] - b[0]);
+        const samples = sortedBins.reduce((sum, item) => sum + item[1], 0);
+        let cumulative = 0, p95 = null, overflow = false;
+        for (const [upper, count] of sortedBins) {
+            cumulative += count;
+            if (cumulative >= Math.ceil(samples * .95)) {
+                overflow = upper === null;
+                p95 = upper === null ? null : upper / 1000;
+                break;
+            }
+        }
+
+        const duration = durations[end] - durations[start];
+        const ranking = [];
+        for (const p of processes) {
+            const first = lowerBound(p.indexes, start), last = lowerBound(p.indexes, end);
+            const running = p.running[last] - p.running[first];
+            const processReady = p.ready[last] - p.ready[first];
+            const waiting = p.waiting[last] - p.waiting[first];
+            if (running === 0 && processReady === 0 && waiting === 0) continue;
+            const candidates = p.lifetimes.filter(l =>
+                (l.startSeconds === null || l.startSeconds < durations[end]) &&
+                (l.endSeconds === null || l.endSeconds > durations[start]));
+            ranking.push({ processId: p.processId, name: candidates.length === 1 ? candidates[0].imageName : null,
+                ambiguous: candidates.length > 1, running, ready: processReady, waiting,
+                cpuPercentOfOneCore: 100 * running / duration });
+        }
+        ranking.sort((a, b) => b.running - a.running || a.processId - b.processId);
+        const gpu = data.gpuEngines.map(engine => {
+            let sum = 0, missing = false;
+            for (let i = start; i < end; i++) {
+                if (engine.busySeconds[i] === null) missing = true;
+                else sum += engine.busySeconds[i];
+            }
+            return { adapterId: engine.adapterId, nodeOrdinal: engine.nodeOrdinal, name: engine.name,
+                observedBusyPercent: missing ? null : 100 * sum / duration };
+        });
+        return { start, end, duration, observedCoreSeconds: observed,
+            observedNonIdlePercent: observed > 0 ? 100 * busy / observed : null,
+            observedReadySeconds: ready, minimumAvailableMiB: memory, memorySamples, hardFaults: faults,
+            networkSendBytes: send, networkReceiveBytes: receive, tcpRetransmitEvents: retransmits,
+            diskReadBytes: read, diskWriteBytes: write, diskCompletions: completions,
+            diskResponseSamples: samples, diskResponseP95Milliseconds: p95, diskResponseP95Overflow: overflow,
+            ranking, gpu };
+    }
+
+    return { prepare, analyze };
+})();
+
+if (typeof module !== 'undefined') module.exports = ReportData;
