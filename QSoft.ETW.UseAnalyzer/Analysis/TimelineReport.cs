@@ -14,6 +14,8 @@ internal sealed record TimelineProcessorFrequency(ushort Group, uint Number, IRe
     IReadOnlyList<double> FrequencyPercentSeconds);
 internal sealed record TimelineFrequencyData(long EventCount, long InvalidDurationCount,
     IReadOnlyList<TimelineProcessorFrequency> Processors);
+internal sealed record TimelineInterruptProcessor(byte Processor, IReadOnlyList<double?> IsrSeconds,
+    IReadOnlyList<double?> DpcSeconds, IReadOnlyList<long> LongDpcCompletions);
 
 /// <summary>保留一秒格線與可合併直方圖，供用戶端分析不同視窗。</summary>
 internal sealed record TimelineReport(
@@ -21,13 +23,14 @@ internal sealed record TimelineReport(
     IReadOnlyList<TimelineBucket> Buckets, IReadOnlyList<TimelineProcess> Processes,
     IReadOnlyList<TimelineGpuEngine> GpuEngines, IReadOnlyList<TimelineCpuProcessor> CpuProcessors, int GpuExecutionIntervals,
     int GpuUnresolvedDmaSubmissions, TimelineGpuProcessQuality GpuProcessQuality, TimelineFrequencyData CpuFrequency,
+    IReadOnlyList<TimelineInterruptProcessor> InterruptProcessors,
     TraceEvidence Evidence, ScoringConfiguration ExperimentalScoringConfiguration,
     TimelineEvents Events)
 {
     public static TimelineReport Create(ICpuSchedulingDataSource cpu, IDiskIoDataSource disk,
         INetworkDataSource network, IHardFaultDataSource faults, MemoryUtilizationSeries? memory,
         IProcessDataSource processes, IReadOnlyList<GpuEngineSeries> gpu, GpuProcessExecutionSeries gpuProcesses,
-        IProcessorPerformanceDataSource frequency,
+        IProcessorPerformanceDataSource frequency, IReadOnlyDictionary<byte, InterruptProcessorSeries> interrupts,
         int gpuExecutionIntervals, int gpuUnresolvedDmaSubmissions, TraceEvidence evidence, TimelineEvents events)
     {
         TimeGrid grid = cpu.Grid;
@@ -106,10 +109,29 @@ internal sealed record TimelineReport(
         TimelineProcessorFrequency[] frequencies = [.. frequency.Processors.OrderBy(item => item.Key.Group).ThenBy(item => item.Key.Number)
             .Select(item => new TimelineProcessorFrequency(item.Key.Group, item.Key.Number,
                 item.Value.ObservedSeconds, item.Value.FrequencyPercentSeconds))];
+        var interruptProcessors = new List<TimelineInterruptProcessor>();
+        foreach (var item in interrupts.OrderBy(pair => pair.Key))
+        {
+            WindowAnalyzer.EnsureSameGrid(grid, item.Value.IsrSeconds.Grid);
+            foreach (TimeSeries series in item.Value.DpcSeconds.Values)
+                WindowAnalyzer.EnsureSameGrid(grid, series.Grid);
+            var isr = new double?[grid.Count];
+            var dpc = new double?[grid.Count];
+            for (int i = 0; i < grid.Count; i++)
+            {
+                isr[i] = item.Value.IsrSeconds.Sum(i);
+                foreach (TimeSeries series in item.Value.DpcSeconds.Values)
+                {
+                    if (series.Sum(i) is double value) dpc[i] = (dpc[i] ?? 0) + value;
+                }
+            }
+            interruptProcessors.Add(new(item.Key, isr, dpc, item.Value.LongDpcCompletions));
+        }
         return new(2, grid.Start, grid.End, grid.Bucket.TotalSeconds, buckets, processData,
             engines, processors, gpuExecutionIntervals, gpuUnresolvedDmaSubmissions,
             new(gpuProcesses.MissingProcessCount, gpuProcesses.IncompleteCount, gpuProcesses.InvalidIntervalCount),
             new(frequency.EventCount, frequency.InvalidDurationCount, frequencies),
+            interruptProcessors,
             evidence, ExperimentalScoring.Configuration, events);
     }
 

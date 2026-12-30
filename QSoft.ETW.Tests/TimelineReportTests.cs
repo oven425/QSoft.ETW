@@ -33,8 +33,13 @@ public class TimelineReportTests
         var frequency = new ProcessorPerformanceAccumulator(grid);
         frequency.Add(new() { Timestamp = start.AddSeconds(1.5), Group = 1, Number = 2,
             DurationInUs = 1_000_000, DeliveredFrequency = 50 });
+        var interrupt = new InterruptProcessorSeries(1, grid);
+        interrupt.IsrSeconds.Add(0, .1);
+        interrupt.DpcSeconds[EtlDeferredProcedureCallType.Normal].Add(1, .2);
+        interrupt.LongDpcCompletions[1] = 1;
         var report = TimelineReport.Create(cpu, disk, network, new HardFaultAccumulator(grid),
-            null, processes, [], gpu, frequency, 0, 0, evidence, EmptyEvents(grid));
+            null, processes, [], gpu, frequency, new Dictionary<byte, InterruptProcessorSeries> { [1] = interrupt },
+            0, 0, evidence, EmptyEvents(grid));
 
         using JsonDocument json = JsonDocument.Parse(
             JsonSerializer.SerializeToUtf8Bytes(report, TimelineJsonContext.Default.TimelineReport));
@@ -60,6 +65,9 @@ public class TimelineReportTests
         Assert.Equal(2, root.GetProperty("gpuProcessQuality").GetProperty("incompleteCount").GetInt32());
         Assert.Equal(25, root.GetProperty("cpuFrequency").GetProperty("processors")[0]
             .GetProperty("frequencyPercentSeconds")[0].GetDouble());
+        Assert.Equal(.1, root.GetProperty("interruptProcessors")[0].GetProperty("isrSeconds")[0].GetDouble());
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("interruptProcessors")[0].GetProperty("dpcSeconds")[0].ValueKind);
+        Assert.Equal(.2, root.GetProperty("interruptProcessors")[0].GetProperty("dpcSeconds")[1].GetDouble());
         JsonElement gpuOnly = root.GetProperty("processes").EnumerateArray().Single(p => p.GetProperty("processId").GetUInt32() == 55);
         Assert.Equal(1, gpuOnly.GetProperty("gpuSamples")[1].GetDouble());
         JsonElement networkOnly = root.GetProperty("processes").EnumerateArray().Single(p => p.GetProperty("processId").GetUInt32() == 99);
@@ -78,7 +86,7 @@ public class TimelineReportTests
         Assert.Throws<InvalidDataException>(() => TimelineReport.Create(new CpuSchedulingAccumulator(grid),
             new DiskIoAccumulator(grid), new NetworkAccumulator(grid), new HardFaultAccumulator(grid),
             null, processes, [], new GpuProcessExecutionSeries(new Dictionary<uint, IReadOnlyList<double>>(), 0, 0, 0),
-            new ProcessorPerformanceAccumulator(grid),
+            new ProcessorPerformanceAccumulator(grid), new Dictionary<byte, InterruptProcessorSeries>(),
             0, 0, evidence, EmptyEvents(grid)));
     }
 

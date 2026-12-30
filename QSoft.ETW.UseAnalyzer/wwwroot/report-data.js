@@ -168,6 +168,20 @@ const ReportData = (() => {
                 for (const value of cpu.frequencyPercentSeconds) number(value, '頻率加權值');
             }
         }
+        if (data.interruptProcessors !== undefined) {
+            if (!Array.isArray(data.interruptProcessors)) throw new Error('中斷資料不完整。');
+            for (const cpu of data.interruptProcessors) {
+                if (!Number.isInteger(cpu.processor) || cpu.processor < 0 ||
+                    !Array.isArray(cpu.isrSeconds) || !Array.isArray(cpu.dpcSeconds) ||
+                    !Array.isArray(cpu.longDpcCompletions) ||
+                    [cpu.isrSeconds, cpu.dpcSeconds, cpu.longDpcCompletions].some(x => x.length !== data.buckets.length))
+                    throw new Error('中斷格線無效。');
+                for (const value of cpu.isrSeconds) number(value, 'ISR 時間', true);
+                for (const value of cpu.dpcSeconds) number(value, 'DPC 時間', true);
+                if (cpu.longDpcCompletions.some(x => !Number.isSafeInteger(x) || x < 0))
+                    throw new Error('長 DPC 計數無效。');
+            }
+        }
         if (data.events !== undefined) {
             const events = data.events;
             if (!events || !events.quality) throw new Error('事件資料不完整。');
@@ -296,6 +310,15 @@ const ReportData = (() => {
             }
         }
         const frequencyPercent = frequencySeconds > 0 ? frequencyWeighted / frequencySeconds : null;
+        let isrSeconds = null, dpcSeconds = null, longDpcCompletions = null;
+        for (const cpu of data.interruptProcessors ?? []) {
+            longDpcCompletions ??= 0;
+            for (let i = start; i < end; i++) {
+                if (cpu.isrSeconds[i] !== null) isrSeconds = (isrSeconds ?? 0) + cpu.isrSeconds[i];
+                if (cpu.dpcSeconds[i] !== null) dpcSeconds = (dpcSeconds ?? 0) + cpu.dpcSeconds[i];
+                longDpcCompletions += cpu.longDpcCompletions[i];
+            }
+        }
         const sum = values => {
             let total = 0;
             for (let i = start; i < end; i++) total += values[i];
@@ -316,7 +339,7 @@ const ReportData = (() => {
             networkSendBytes: send, networkReceiveBytes: receive, tcpRetransmitEvents: retransmits,
             diskReadBytes: read, diskWriteBytes: write, diskCompletions: completions,
             diskResponseSamples: samples, diskResponseP95Milliseconds: p95, diskResponseP95Overflow: overflow,
-            ranking, gpu, cores, frequencyPercent, events: eventCounts };
+            ranking, gpu, cores, frequencyPercent, isrSeconds, dpcSeconds, longDpcCompletions, events: eventCounts };
     }
 
     function roundEven(value) {

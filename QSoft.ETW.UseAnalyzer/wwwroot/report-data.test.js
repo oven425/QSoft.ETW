@@ -170,3 +170,19 @@ test('weights delivered frequency by observed time and rejects inconsistent grid
     data.cpuFrequency.processors[0].observedSeconds.pop();
     assert.throws(() => prepare(data), /頻率格線無效/);
 });
+
+test('aggregates interrupt observations without inventing missing intervals', () => {
+    const data = fixture();
+    assert.equal(analyze(prepare(data), 0, 2).isrSeconds, null);
+    data.interruptProcessors = [
+        { processor: 0, isrSeconds: [.1, null], dpcSeconds: [null, .2], longDpcCompletions: [0, 1] },
+        { processor: 1, isrSeconds: [null, .3], dpcSeconds: [null, null], longDpcCompletions: [0, 0] }
+    ];
+    const all = analyze(prepare(data), 0, 2);
+    assert.equal(all.isrSeconds, .4);
+    assert.equal(all.dpcSeconds, .2);
+    assert.equal(all.longDpcCompletions, 1);
+    assert.equal(analyze(prepare(data), 0, 1).dpcSeconds, null);
+    data.interruptProcessors[0].longDpcCompletions.pop();
+    assert.throws(() => prepare(data), /中斷格線無效/);
+});

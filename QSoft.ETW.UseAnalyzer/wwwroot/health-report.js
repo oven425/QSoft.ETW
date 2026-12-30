@@ -99,6 +99,11 @@
             metric('GPU Node', gpuRows),
             metric('音訊／相機', mediaRows),
             metric('硬體事件', result.events ? [`WHEA：${eventTotal(result.events.whea)} 個已觀察事件`] : ['此報告沒有 WHEA 事件資料。']));
+        el('metrics').append(metric('中斷（已觀察區間）', [
+            `ISR 時間總和：${format(result.isrSeconds, 3)} 秒`,
+            `DPC 時間總和：${format(result.dpcSeconds, 3)} 秒`,
+            `超過 100 µs 的 DPC 完成事件：${result.longDpcCompletions ?? '未知'}`
+        ]));
         el('cores').replaceChildren(...(result.cores?.length ? result.cores.map(core =>
             `CPU ${core.processorNumber}：${format(core.observedNonIdlePercent)}${core.observedNonIdlePercent === null ? '' : '%'}`) :
             ['此報告未提供每處理器資料。']).map(text => {
