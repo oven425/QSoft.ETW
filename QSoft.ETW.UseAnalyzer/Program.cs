@@ -22,11 +22,15 @@ try
     var memoryPending = reader.UseMemoryUtilizationData();
     var diskPending = reader.UseDiskIoData();
     var faultsPending = reader.UseHardFaultData();
+    var networkPending = reader.UseNetworkData();
+    var tcpipPending = reader.UseTcpipDiagnosticData();
     reader.ProcessFile(path);
     ICpuSchedulingDataSource cpu = cpuPending.Result;
     IMemoryUtilizationDataSource memory = memoryPending.Result;
     IDiskIoDataSource disk = diskPending.Result;
     IHardFaultDataSource faults = faultsPending.Result;
+    INetworkDataSource network = networkPending.Result;
+    ITcpipDiagnosticDataSource tcpip = tcpipPending.Result;
     Console.WriteLine($"追蹤：{cpu.Grid.Start:O} 至 {cpu.Grid.End:O}；格線數 {cpu.Grid.Count}");
     Console.WriteLine($"CSwitch={cpu.SwitchEvents:N0}，ReadyThread={cpu.ReadyEvents:N0}，記憶體快照={memory.Snapshots.Count:N0}");
     Console.WriteLine($"核心={cpu.Processors.Count}，已歸屬 PID={cpu.Processes.Count}，未歸屬執行秒數={cpu.UnattributedRunningSeconds.Sum():F3}");
@@ -38,6 +42,8 @@ try
     Console.WriteLine($"DiskIo 完成={disk.CompletionCount:N0}，讀取位元組={diskSeries.Sum(x => x.ReadBytes.Sum()):N0}，寫入位元組={diskSeries.Sum(x => x.WriteBytes.Sum()):N0}");
     Console.WriteLine($"磁碟編號缺失={disk.MissingDiskNumberCount:N0}，大小缺失={disk.MissingTransferSizeCount:N0}，未配對 Init={disk.UnmatchedInitializations:N0}，未配對完成={disk.UnmatchedCompletions:N0}");
     Console.WriteLine($"HardFault={faults.EventCount:N0}，位元組={faults.Bytes.Sum():N0}，缺少延遲={faults.MissingLatencyCount:N0}；未觀察到事件不代表 provider 已啟用。");
+    Console.WriteLine($"網路傳輸事件={network.TransferEvents:N0}，傳送位元組={network.System.SendBytes.Sum():N0}，接收位元組={network.System.ReceiveBytes.Sum():N0}（含 loopback）");
+    Console.WriteLine($"TCP 重傳事件={network.TcpRetransmitEvents.Sum():N0}，TCPIP 診斷事件={tcpip.EventCount:N0}，保留重要事件={tcpip.Events.Count:N0}，解碼不完整={tcpip.DecodeIncompleteCount:N0}；事件數不等於封包數。");
     return 0;
 }
 catch (Exception ex)

@@ -1,6 +1,6 @@
 # USE Analyzer
 
-目前可檢查 ETL 的 CPU 排程、DiskIo 與記憶體資料；尚未實作評分或 HTML 報表。
+目前可檢查 ETL 的 CPU 排程、DiskIo、網路與記憶體資料；尚未實作評分或 HTML 報表。
 
 ```powershell
 dotnet test QSoft.ETW.Tests\QSoft.ETW.Tests.csproj
@@ -26,3 +26,8 @@ processor group，因此不能直接當作完整 CPU 使用率。需同時檢查
 DiskIo 完成事件的回應時間與 Init/Complete 配對時間分開保存；配對的 outstanding 時間只
 包含成功配對的完成事件，不能視為完整硬體佇列或磁碟使用率。HardFault 依 TID 彙整，
 未直接推斷所屬程序。沒有事件不代表 provider 已啟用。
+
+網路使用 Kernel TCP/UDP 事件，可能含 loopback；重傳事件數不能直接除以傳輸事件數
+當成封包重傳率。TCPIP 診斷事件的 header PID 不一定是受影響程序，Drop 事件數也不一定
+等於丟失封包數；來源為回呼期間有效的欄位只複製需要的數值。
+診斷事件保留 Drop、逾時及連線相關失敗的詳細紀錄，其餘種類僅保留每格事件數。
