@@ -20,9 +20,13 @@ try
     var reader = new EtlFileReader();
     var cpuPending = reader.UseCpuSchedulingData();
     var memoryPending = reader.UseMemoryUtilizationData();
+    var diskPending = reader.UseDiskIoData();
+    var faultsPending = reader.UseHardFaultData();
     reader.ProcessFile(path);
     ICpuSchedulingDataSource cpu = cpuPending.Result;
     IMemoryUtilizationDataSource memory = memoryPending.Result;
+    IDiskIoDataSource disk = diskPending.Result;
+    IHardFaultDataSource faults = faultsPending.Result;
     Console.WriteLine($"追蹤：{cpu.Grid.Start:O} 至 {cpu.Grid.End:O}；格線數 {cpu.Grid.Count}");
     Console.WriteLine($"CSwitch={cpu.SwitchEvents:N0}，ReadyThread={cpu.ReadyEvents:N0}，記憶體快照={memory.Snapshots.Count:N0}");
     Console.WriteLine($"核心={cpu.Processors.Count}，已歸屬 PID={cpu.Processes.Count}，未歸屬執行秒數={cpu.UnattributedRunningSeconds.Sum():F3}");
@@ -30,6 +34,10 @@ try
     Console.WriteLine($"已觀察 Ready 秒數={cpu.ReadySeconds.Sum():F3}，已完成 Ready 樣本={Enumerable.Range(0, cpu.Grid.Count).Sum(i => cpu.CompletedReadyLatency.Count(i)):N0}，未完成區間={cpu.IncompleteReadyIntervals:N0}");
     Console.WriteLine($"切換不一致={cpu.MismatchedSwitches:N0}，事件倒序={cpu.OutOfOrderEvents:N0}，重複 Ready={cpu.DuplicateReadyEvents:N0}，缺少 Ready 轉換={cpu.MissingReadyTransitions:N0}");
     Console.WriteLine($"事件遺失={cpu.EventsLost:N0}，緩衝區遺失={cpu.BuffersLost:N0}；ReadyThread=0 不代表 provider 已啟用且無等待。");
+    var diskSeries = disk.Disks.Values.Append(disk.UnknownDisk).ToArray();
+    Console.WriteLine($"DiskIo 完成={disk.CompletionCount:N0}，讀取位元組={diskSeries.Sum(x => x.ReadBytes.Sum()):N0}，寫入位元組={diskSeries.Sum(x => x.WriteBytes.Sum()):N0}");
+    Console.WriteLine($"磁碟編號缺失={disk.MissingDiskNumberCount:N0}，大小缺失={disk.MissingTransferSizeCount:N0}，未配對 Init={disk.UnmatchedInitializations:N0}，未配對完成={disk.UnmatchedCompletions:N0}");
+    Console.WriteLine($"HardFault={faults.EventCount:N0}，位元組={faults.Bytes.Sum():N0}，缺少延遲={faults.MissingLatencyCount:N0}；未觀察到事件不代表 provider 已啟用。");
     return 0;
 }
 catch (Exception ex)
