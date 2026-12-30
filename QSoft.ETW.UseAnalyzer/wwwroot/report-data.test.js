@@ -158,3 +158,15 @@ test('aggregates GPU-only process intervals and keeps older reports unknown', ()
     data.processes[1].gpuSamples.push(1);
     assert.throws(() => prepare(data), /不完整/);
 });
+
+test('weights delivered frequency by observed time and rejects inconsistent grids', () => {
+    const data = fixture();
+    assert.equal(analyze(prepare(data), 0, 2).frequencyPercent, null);
+    data.cpuFrequency = { eventCount: 2, invalidDurationCount: 0, processors: [
+        { group: 0, number: 0, observedSeconds: [1, .5], frequencyPercentSeconds: [50, 50] },
+        { group: 1, number: 0, observedSeconds: [0, .5], frequencyPercentSeconds: [0, 25] }
+    ] };
+    assert.equal(analyze(prepare(data), 0, 2).frequencyPercent, 62.5);
+    data.cpuFrequency.processors[0].observedSeconds.pop();
+    assert.throws(() => prepare(data), /頻率格線無效/);
+});

@@ -151,6 +151,23 @@ const ReportData = (() => {
                 for (const value of cpu.busySeconds) number(value, '處理器忙碌時間');
             }
         }
+        if (data.cpuFrequency !== undefined) {
+            const frequency = data.cpuFrequency;
+            if (!frequency || !Number.isSafeInteger(frequency.eventCount) || frequency.eventCount < 0 ||
+                !Number.isSafeInteger(frequency.invalidDurationCount) || frequency.invalidDurationCount < 0 ||
+                !Array.isArray(frequency.processors))
+                throw new Error('處理器頻率資料不完整。');
+            for (const cpu of frequency.processors) {
+                if (!Number.isSafeInteger(cpu.group) || cpu.group < 0 ||
+                    !Number.isSafeInteger(cpu.number) || cpu.number < 0 ||
+                    !Array.isArray(cpu.observedSeconds) || !Array.isArray(cpu.frequencyPercentSeconds) ||
+                    cpu.observedSeconds.length !== data.buckets.length ||
+                    cpu.frequencyPercentSeconds.length !== data.buckets.length)
+                    throw new Error('處理器頻率格線無效。');
+                for (const value of cpu.observedSeconds) number(value, '頻率觀察時間');
+                for (const value of cpu.frequencyPercentSeconds) number(value, '頻率加權值');
+            }
+        }
         if (data.events !== undefined) {
             const events = data.events;
             if (!events || !events.quality) throw new Error('事件資料不完整。');
@@ -271,6 +288,14 @@ const ReportData = (() => {
             return { processorNumber: cpu.processorNumber, observedSeconds: observed,
                 observedNonIdlePercent: observed > 0 ? 100 * busy / observed : null };
         }) ?? null;
+        let frequencySeconds = 0, frequencyWeighted = 0;
+        for (const cpu of data.cpuFrequency?.processors ?? []) {
+            for (let i = start; i < end; i++) {
+                frequencySeconds += cpu.observedSeconds[i];
+                frequencyWeighted += cpu.frequencyPercentSeconds[i];
+            }
+        }
+        const frequencyPercent = frequencySeconds > 0 ? frequencyWeighted / frequencySeconds : null;
         const sum = values => {
             let total = 0;
             for (let i = start; i < end; i++) total += values[i];
@@ -291,7 +316,7 @@ const ReportData = (() => {
             networkSendBytes: send, networkReceiveBytes: receive, tcpRetransmitEvents: retransmits,
             diskReadBytes: read, diskWriteBytes: write, diskCompletions: completions,
             diskResponseSamples: samples, diskResponseP95Milliseconds: p95, diskResponseP95Overflow: overflow,
-            ranking, gpu, cores, events: eventCounts };
+            ranking, gpu, cores, frequencyPercent, events: eventCounts };
     }
 
     function roundEven(value) {

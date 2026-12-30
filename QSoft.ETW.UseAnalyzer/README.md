@@ -31,7 +31,7 @@ GPU Node 的已觀察忙碌比例來自重建的區間，即使為零也不能�
 
 以瀏覽器開啟 `wwwroot\health-report.html` 並選取 `--timeline` 產生的 JSON，可移動秒／分／時
 控制項並選擇視窗；HTML、JavaScript 與 JSON 是獨立檔案，JSON 不會上傳。建置輸出中的
-`wwwroot` 也包含所需頁面與指令碼。目前程序排名涵蓋 CPU 與已觀察網路流量；長時間追蹤的實際 ETL
+`wwwroot` 也包含所需頁面與指令碼。目前程序排名涵蓋 CPU、Ready／Waiting、已觀察網路流量及 GPU DMA 區間；長時間追蹤的實際 ETL
 檔案大小與效能尚未驗證。
 時間軸另含 Audio Glitch 相關事件、USBVideo 畫面、所有裝置的 USB 錯誤、GPU TDR 相關事件
 及 WHEA 事件；事件數不是實際故障次數。音訊／相機事件不提供程序因果歸屬或掉幀推估。
@@ -66,6 +66,7 @@ GPU 時間序列使用已重建的 Node 執行區間；缺少事件或未啟用 
 GPU TDR 資料來源保留 DxgKrnl 540、541、547、548 事件及無法解碼者的標頭；
 一個 TDR 過程可能包含多個事件，header PID 不等於造成逾時的程序。
 處理器 DeliveredFrequency 依來源區間時長加權並保留 processor group；低頻率本身不表示節流。
+時間軸顯示視窗內跨處理器的已觀察加權平均，JSON 另保留每個 group／processor 的分格資料。
 既有解碼器的缺失數值欄位可能呈現為零，不能僅憑該值判斷頻率狀態。
 ISR/DPC 時間為已觀察區間的總和；區間可能巢狀或重疊，不可直接相加當作 CPU 使用率，
 目前處理器編號也未區分 processor group。長 DPC 以完成時間統計超過 100 微秒的事件。

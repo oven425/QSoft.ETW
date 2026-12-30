@@ -30,8 +30,11 @@ public class TimelineReportTests
         var evidence = new TraceEvidence(empty, empty, empty, empty, empty, empty);
         var gpu = new GpuProcessExecutionSeries(new Dictionary<uint, IReadOnlyList<double>>
             { [42] = [0, .5, 0], [55] = [1, 0, 0] }, 1, 2, 3);
+        var frequency = new ProcessorPerformanceAccumulator(grid);
+        frequency.Add(new() { Timestamp = start.AddSeconds(1.5), Group = 1, Number = 2,
+            DurationInUs = 1_000_000, DeliveredFrequency = 50 });
         var report = TimelineReport.Create(cpu, disk, network, new HardFaultAccumulator(grid),
-            null, processes, [], gpu, 0, 0, evidence, EmptyEvents(grid));
+            null, processes, [], gpu, frequency, 0, 0, evidence, EmptyEvents(grid));
 
         using JsonDocument json = JsonDocument.Parse(
             JsonSerializer.SerializeToUtf8Bytes(report, TimelineJsonContext.Default.TimelineReport));
@@ -55,6 +58,8 @@ public class TimelineReportTests
         Assert.Equal(100, process.GetProperty("networkSamples")[1].GetDouble());
         Assert.Equal(.5, process.GetProperty("gpuSamples")[1].GetDouble());
         Assert.Equal(2, root.GetProperty("gpuProcessQuality").GetProperty("incompleteCount").GetInt32());
+        Assert.Equal(25, root.GetProperty("cpuFrequency").GetProperty("processors")[0]
+            .GetProperty("frequencyPercentSeconds")[0].GetDouble());
         JsonElement gpuOnly = root.GetProperty("processes").EnumerateArray().Single(p => p.GetProperty("processId").GetUInt32() == 55);
         Assert.Equal(1, gpuOnly.GetProperty("gpuSamples")[1].GetDouble());
         JsonElement networkOnly = root.GetProperty("processes").EnumerateArray().Single(p => p.GetProperty("processId").GetUInt32() == 99);
@@ -73,6 +78,7 @@ public class TimelineReportTests
         Assert.Throws<InvalidDataException>(() => TimelineReport.Create(new CpuSchedulingAccumulator(grid),
             new DiskIoAccumulator(grid), new NetworkAccumulator(grid), new HardFaultAccumulator(grid),
             null, processes, [], new GpuProcessExecutionSeries(new Dictionary<uint, IReadOnlyList<double>>(), 0, 0, 0),
+            new ProcessorPerformanceAccumulator(grid),
             0, 0, evidence, EmptyEvents(grid)));
     }
 

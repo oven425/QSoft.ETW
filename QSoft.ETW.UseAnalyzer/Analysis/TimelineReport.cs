@@ -10,19 +10,24 @@ internal sealed record TimelineProcess(uint ProcessId, IReadOnlyList<TimelinePro
 internal sealed record TimelineGpuEngine(int AdapterId, uint NodeOrdinal, string Name, IReadOnlyList<double?> BusySeconds);
 internal sealed record TimelineCpuProcessor(byte ProcessorNumber, IReadOnlyList<double> ObservedSeconds, IReadOnlyList<double> BusySeconds);
 internal sealed record TimelineGpuProcessQuality(int MissingProcessCount, int IncompleteCount, int InvalidIntervalCount);
+internal sealed record TimelineProcessorFrequency(ushort Group, uint Number, IReadOnlyList<double> ObservedSeconds,
+    IReadOnlyList<double> FrequencyPercentSeconds);
+internal sealed record TimelineFrequencyData(long EventCount, long InvalidDurationCount,
+    IReadOnlyList<TimelineProcessorFrequency> Processors);
 
 /// <summary>保留一秒格線與可合併直方圖，供用戶端分析不同視窗。</summary>
 internal sealed record TimelineReport(
     int SchemaVersion, DateTime TraceStart, DateTime TraceEnd, double BucketSeconds,
     IReadOnlyList<TimelineBucket> Buckets, IReadOnlyList<TimelineProcess> Processes,
     IReadOnlyList<TimelineGpuEngine> GpuEngines, IReadOnlyList<TimelineCpuProcessor> CpuProcessors, int GpuExecutionIntervals,
-    int GpuUnresolvedDmaSubmissions, TimelineGpuProcessQuality GpuProcessQuality,
+    int GpuUnresolvedDmaSubmissions, TimelineGpuProcessQuality GpuProcessQuality, TimelineFrequencyData CpuFrequency,
     TraceEvidence Evidence, ScoringConfiguration ExperimentalScoringConfiguration,
     TimelineEvents Events)
 {
     public static TimelineReport Create(ICpuSchedulingDataSource cpu, IDiskIoDataSource disk,
         INetworkDataSource network, IHardFaultDataSource faults, MemoryUtilizationSeries? memory,
         IProcessDataSource processes, IReadOnlyList<GpuEngineSeries> gpu, GpuProcessExecutionSeries gpuProcesses,
+        IProcessorPerformanceDataSource frequency,
         int gpuExecutionIntervals, int gpuUnresolvedDmaSubmissions, TraceEvidence evidence, TimelineEvents events)
     {
         TimeGrid grid = cpu.Grid;
@@ -97,9 +102,14 @@ internal sealed record TimelineReport(
         }
         TimelineCpuProcessor[] processors = [.. cpu.Processors.OrderBy(item => item.Key)
             .Select(item => new TimelineCpuProcessor(item.Key, item.Value.ObservedSeconds, item.Value.BusySeconds))];
+        WindowAnalyzer.EnsureSameGrid(grid, frequency.Grid);
+        TimelineProcessorFrequency[] frequencies = [.. frequency.Processors.OrderBy(item => item.Key.Group).ThenBy(item => item.Key.Number)
+            .Select(item => new TimelineProcessorFrequency(item.Key.Group, item.Key.Number,
+                item.Value.ObservedSeconds, item.Value.FrequencyPercentSeconds))];
         return new(2, grid.Start, grid.End, grid.Bucket.TotalSeconds, buckets, processData,
             engines, processors, gpuExecutionIntervals, gpuUnresolvedDmaSubmissions,
             new(gpuProcesses.MissingProcessCount, gpuProcesses.IncompleteCount, gpuProcesses.InvalidIntervalCount),
+            new(frequency.EventCount, frequency.InvalidDurationCount, frequencies),
             evidence, ExperimentalScoring.Configuration, events);
     }
 

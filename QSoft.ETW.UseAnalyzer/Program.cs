@@ -92,7 +92,7 @@ try
     if (timeline)
     {
         TimelineReport report = TimelineReport.Create(cpu, disk, network, faults, memorySeries,
-            processPending.Result, gpuSeries, gpu.GetGpuProcessExecutionSeries(cpu.Grid),
+            processPending.Result, gpuSeries, gpu.GetGpuProcessExecutionSeries(cpu.Grid), processorPerf,
             gpu.EngineExecutions.Count, gpu.UnresolvedDmaSubmitCount, evidence,
             TimelineEvents.Create(cpu.Grid, audio, tdr, whea, usbSeries, tcpip, storage, mmcss));
         byte[] json = JsonSerializer.SerializeToUtf8Bytes(report, TimelineJsonContext.Default.TimelineReport);

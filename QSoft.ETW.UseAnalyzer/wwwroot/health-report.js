@@ -86,7 +86,8 @@
             gpuRows.push(`TDR 相關：${eventTotal(result.events.gpuTdrRelated)} 個已觀察事件（不是 TDR 次數）`);
         el('metrics').replaceChildren(
             metric('CPU', [`已觀察非 Idle：${format(result.observedNonIdlePercent)}${result.observedNonIdlePercent === null ? '' : '%'}`,
-                `Ready：${format(result.observedReadySeconds, 3)} 秒（已觀察）`]),
+                `Ready：${format(result.observedReadySeconds, 3)} 秒（已觀察）`,
+                `DeliveredFrequency 加權平均：${format(result.frequencyPercent)}${result.frequencyPercent === null ? '' : '%'}（不等於節流）`]),
             metric('記憶體', [`可用快照最低：${format(result.minimumAvailableMiB)}${result.minimumAvailableMiB === null ? '' : ' MiB'}`,
                 `快照：${result.memorySamples}；HardFault：${result.hardFaults} 個已觀察事件`]),
             metric('網路', [`傳送：${mbps(result.networkSendBytes)} MiB/s`, `接收：${mbps(result.networkReceiveBytes)} MiB/s`,
@@ -190,6 +191,8 @@
                 const q = model.data.gpuProcessQuality;
                 quality.push(`GPU 程序區間（整段）：無程序 ${q.missingProcessCount}、未完成 ${q.incompleteCount}、時間無效 ${q.invalidIntervalCount}、未關聯 DMA ${model.data.gpuUnresolvedDmaSubmissions}`);
             }
+            if (model.data.cpuFrequency)
+                quality.push(`頻率事件（整段）：${model.data.cpuFrequency.eventCount}，無效時間 ${model.data.cpuFrequency.invalidDurationCount}；來源缺欄可能為零，區間可能重疊`);
             if (model.data.events) {
                 const q = model.data.events.quality;
                 quality.push(`整段追蹤解碼不完整：Audio ${q.audioDecodeIncomplete}、TDR ${q.gpuTdrDecodeIncomplete}、WHEA ${q.wheaDecodeIncomplete}`);
