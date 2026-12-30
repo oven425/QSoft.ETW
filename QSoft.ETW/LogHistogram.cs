@@ -1,5 +1,8 @@
 namespace QSoft.ETW;
 
+/// <summary>非空直方圖格線；上界為 null 表示超出有限範圍。</summary>
+public readonly record struct HistogramBin(double? UpperBoundMicroseconds, long Count);
+
 /// <summary>以微秒為單位、每倍數八格的可合併延遲直方圖。</summary>
 /// <remarks>百分位數回傳該格的上界；超過最大有限上界的值回傳正無限大。</remarks>
 public sealed class LogHistogram
@@ -8,6 +11,16 @@ public sealed class LogHistogram
     private readonly long[] _counts = new long[UpperBounds.Length + 1];
 
     public long Count { get; private set; }
+
+    /// <summary>依上界順序匯出非空格線，可用於合併多個視窗而不平均百分位數。</summary>
+    public IReadOnlyList<HistogramBin> GetBins()
+    {
+        var bins = new List<HistogramBin>();
+        for (int i = 0; i < _counts.Length; i++)
+            if (_counts[i] != 0)
+                bins.Add(new(i < UpperBounds.Length ? UpperBounds[i] : null, _counts[i]));
+        return bins;
+    }
 
     /// <summary>記錄非負、有限的延遲，單位為微秒。</summary>
     public void Add(double microseconds)

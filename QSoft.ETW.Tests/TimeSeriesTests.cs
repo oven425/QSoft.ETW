@@ -18,6 +18,8 @@ public class TimeSeriesTests
 
         Assert.Equal(100, merged.Count);
         Assert.Equal(series.Percentile(0, .95), merged.Percentile(.95));
+        Assert.Equal(100, series.GetBins(0).Sum(bin => bin.Count) + series.GetBins(1).Sum(bin => bin.Count));
+        Assert.Empty(series.GetBins(2));
         Assert.Null(series.MergeRange(2, 3).Percentile(.95));
         Assert.Throws<ArgumentOutOfRangeException>(() => series.MergeRange(2, 1));
     }

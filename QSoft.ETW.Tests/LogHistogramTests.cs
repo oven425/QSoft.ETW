@@ -5,6 +5,23 @@ namespace QSoft.ETW.Tests;
 public class LogHistogramTests
 {
     [Fact]
+    public void ExportsOrderedNonemptyBinsIncludingOverflow()
+    {
+        var histogram = new LogHistogram();
+        histogram.Add(0);
+        histogram.Add(1);
+        histogram.Add(2);
+        histogram.Add(1_000_000_000);
+        IReadOnlyList<HistogramBin> bins = histogram.GetBins();
+        Assert.Equal(3, bins.Count);
+        Assert.Equal(new HistogramBin(1, 2), bins[0]);
+        Assert.Equal(new HistogramBin(2, 1), bins[1]);
+        Assert.Null(bins[2].UpperBoundMicroseconds);
+        Assert.Equal(1, bins[2].Count);
+        Assert.Equal(histogram.Count, bins.Sum(bin => bin.Count));
+    }
+
+    [Fact]
     public void PercentileApproximatesNearestRankAndMergedHistograms()
     {
         var all = new LogHistogram();

@@ -100,6 +100,9 @@ public sealed class HistogramSeries
 
     public long Count(int index) => _histograms[index]?.Count ?? 0;
 
+    /// <summary>匯出該時間格線的非空直方圖格線，供跨視窗合併。</summary>
+    public IReadOnlyList<HistogramBin> GetBins(int index) => _histograms[index]?.GetBins() ?? [];
+
     /// <summary>沒有樣本時回傳 null；超過有限範圍時回傳正無限大。</summary>
     public double? Percentile(int index, double percentile)
     {
