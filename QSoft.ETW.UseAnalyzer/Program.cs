@@ -35,6 +35,7 @@ try
     var meterPending = reader.UseEnergyMeterData();
     var processPending = reader.UseProcesses();
     var tdrPending = reader.UseGpuTdrData();
+    var processorPerfPending = reader.UseProcessorPerformanceData();
     reader.ProcessFile(path);
     ICpuSchedulingDataSource cpu = cpuPending.Result;
     IMemoryUtilizationDataSource memory = memoryPending.Result;
@@ -60,6 +61,7 @@ try
     var processRanking = new ProcessCpuRanking(cpu, processPending.Result).Rank(0, cpu.Grid.Count);
     TraceEvidence evidence = TraceEvidence.Create(cpu, disk, network, faults, memory, pageSize);
     IGpuTdrDataSource tdr = tdrPending.Result;
+    IProcessorPerformanceDataSource processorPerf = processorPerfPending.Result;
     Console.WriteLine($"追蹤：{cpu.Grid.Start:O} 至 {cpu.Grid.End:O}；格線數 {cpu.Grid.Count}");
     Console.WriteLine($"CSwitch={cpu.SwitchEvents:N0}，ReadyThread={cpu.ReadyEvents:N0}，記憶體快照={memory.Snapshots.Count:N0}");
     Console.WriteLine($"核心={cpu.Processors.Count}，已歸屬 PID={cpu.Processes.Count}，未歸屬執行秒數={cpu.UnattributedRunningSeconds.Sum():F3}");
@@ -91,6 +93,7 @@ try
     Console.WriteLine($"已觀察排程 PID={processRanking.Count:N0}，同視窗生命週期不唯一={processRanking.Count(x => x.AmbiguousLifetime):N0}；排名不是問題成因。");
     Console.WriteLine($"已知缺漏：CPU={evidence.Cpu.IsKnownIncomplete}，ReadyThread={evidence.ReadyThread.IsKnownIncomplete}，記憶體={evidence.Memory.IsKnownIncomplete}，磁碟={evidence.Disk.IsKnownIncomplete}，網路={evidence.Network.IsKnownIncomplete}，HardFault={evidence.HardFault.IsKnownIncomplete}；未發現缺漏不代表資料完整。");
     Console.WriteLine($"GPU TDR 相關事件={tdr.Events.Count:N0}，未完整解碼={tdr.DecodeIncompleteCount:N0}；事件數不等於 TDR 次數。");
+    Console.WriteLine($"處理器 DeliveredFrequency 事件={processorPerf.EventCount:N0}，無效時間={processorPerf.InvalidDurationCount:N0}，處理器={processorPerf.Processors.Count:N0}；低頻率不等於節流。");
     return 0;
 }
 catch (Exception ex)
