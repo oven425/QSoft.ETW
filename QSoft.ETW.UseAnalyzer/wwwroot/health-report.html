@@ -26,6 +26,8 @@
     .metric div { font-size: .88rem; line-height: 1.5; overflow-wrap: anywhere; }
     .cores { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: .3rem; }
     .cores span { background: #303034; padding: .3rem; font-size: .85rem; }
+    .episodes { display: grid; gap: .3rem; max-height: 220px; overflow: auto; }
+    .episodes button { text-align: left; }
     .table-wrap { max-height: 250px; overflow: auto; }
     table { border-collapse: collapse; width: 100%; font-size: .88rem; }
     th, td { padding: .35rem .5rem; border-bottom: 1px solid #3c3c3c; text-align: right; white-space: nowrap; }
@@ -61,6 +63,10 @@
         <div id="score-details" class="hint">需先載入支援評分設定的報告。</div>
         <h3>門檻觸發的觀察</h3>
         <div id="findings" class="hint">尚未啟用。</div>
+        <h3>整段探索性掃描</h3>
+        <button id="scan" type="button" disabled>掃描整段</button>
+        <p id="scan-status" class="hint">啟用示意評分後可依目前視窗與門檻掃描。</p>
+        <div id="episodes" class="episodes"></div>
         <h3>資料限制</h3>
         <div id="quality" class="hint">尚未載入。</div>
     </aside>

@@ -21,31 +21,41 @@
         return box;
     }
 
-    function renderScore(result) {
+    function scoreConfiguration() {
         const config = model.data.experimentalScoringConfiguration;
         const enabled = el('score-enabled').checked && !!config;
         const cpuRule = config?.rules.find(r => r.metric === 'cpu.observedNonIdlePercent');
         const diskRule = config?.rules.find(r => r.metric === 'disk.responseP95Milliseconds');
         el('cpu-threshold').disabled = !enabled || !cpuRule;
         el('disk-threshold').disabled = !enabled || !diskRule;
-        if (!enabled) {
-            el('score-value').textContent = '—';
-            el('score-details').textContent = config ? '尚未啟用；門檻調整只作用於目前頁面。' : '此報告沒有示意評分設定。';
-            el('findings').textContent = '尚未啟用。';
-            return;
-        }
+        el('scan').disabled = !enabled;
+        if (!enabled) return { config: null, error: null };
         const cpuThreshold = el('cpu-threshold').valueAsNumber, diskThreshold = el('disk-threshold').valueAsNumber;
         if ((cpuRule && (!Number.isFinite(cpuThreshold) || cpuThreshold < 0 || cpuThreshold > 100)) ||
-            (diskRule && (!Number.isFinite(diskThreshold) || diskThreshold < 0))) {
-            el('score-value').textContent = '—';
-            el('score-details').textContent = '門檻無效：CPU 必須在 0–100，磁碟必須為非負數。';
-            el('findings').textContent = '無法評分。';
-            return;
-        }
+            (diskRule && (!Number.isFinite(diskThreshold) || diskThreshold < 0)))
+            return { config: null, error: '門檻無效：CPU 必須在 0–100，磁碟必須為非負數。' };
         const rules = config.rules.map(rule => ({ ...rule, threshold:
             rule.metric === 'cpu.observedNonIdlePercent' ? cpuThreshold :
                 rule.metric === 'disk.responseP95Milliseconds' ? diskThreshold : rule.threshold }));
-        const score = ReportData.score(result, model.data.evidence, { ...config, rules });
+        return { config: { ...config, rules }, error: null };
+    }
+
+    function renderScore(result) {
+        const { config, error } = scoreConfiguration();
+        const enabled = el('score-enabled').checked && !!model.data.experimentalScoringConfiguration;
+        if (!enabled) {
+            el('score-value').textContent = '—';
+            el('score-details').textContent = model.data.experimentalScoringConfiguration ? '尚未啟用；門檻調整只作用於目前頁面。' : '此報告沒有示意評分設定。';
+            el('findings').textContent = '尚未啟用。';
+            return;
+        }
+        if (error) {
+            el('score-value').textContent = '—';
+            el('score-details').textContent = error;
+            el('findings').textContent = '無法評分。';
+            return;
+        }
+        const score = ReportData.score(result, model.data.evidence, config);
         el('score-value').textContent = score.score === null ? '未知' : String(score.score);
         const resources = score.resources.map(r => `${r.resource} ${r.score ?? '未知'}（${r.evaluatedRules}/${r.totalRules}）`).join('；');
         el('score-details').textContent = `${score.isPartial ? '部分規則無法評估；' : ''}${resources}。資料完整性仍未知。`;
@@ -176,6 +186,30 @@
         if (timer !== null) clearInterval(timer);
         timer = null; el('play').textContent = '▶ 播放';
     }
+    function clearScan() {
+        el('episodes').replaceChildren();
+        el('scan-status').textContent = '設定已變更；請重新掃描。';
+    }
+    el('scan').addEventListener('click', () => {
+        const { config, error } = scoreConfiguration();
+        if (!config) {
+            el('episodes').replaceChildren();
+            el('scan-status').textContent = error ?? '請先啟用示意評分。';
+            return;
+        }
+        const episodes = ReportData.scan(model, Number(el('window').value), config);
+        const items = episodes.slice(0, 100).map(episode => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = `+${time(episode.firstPosition)}–${time(episode.lastPosition)}：${episode.deductions.map(x => x.resource).join('、')}，最低示意分數 ${episode.score}${episode.isPartial ? '（部分規則）' : ''}`;
+            button.addEventListener('click', () => { stop(); move(episode.worstPosition); });
+            return button;
+        });
+        el('episodes').replaceChildren(...items);
+        el('scan-status').textContent = episodes.length
+            ? `偵測 ${episodes.length} 段連續示意觸發${episodes.length > 100 ? '，僅顯示前 100 段' : ''}；點選可跳至該段最低分視窗。`
+            : '沒有可評估規則達到扣分條件；不代表沒有問題或資料完整。';
+    });
     el('file').addEventListener('change', async event => {
         const file = event.target.files[0];
         if (!file) return;
@@ -183,6 +217,7 @@
         try {
             const candidate = ReportData.prepare(JSON.parse(await file.text()));
             stop(); model = candidate; position = 0;
+            clearScan();
             const config = model.data.experimentalScoringConfiguration;
             el('score-enabled').checked = false;
             el('score-enabled').disabled = !config;
@@ -216,10 +251,10 @@
     });
     for (const id of ['second', 'minute', 'hour'])
         el(id).addEventListener('input', () => move(Number(el('hour').value) * 3600 + Number(el('minute').value) * 60 + Number(el('second').value)));
-    el('window').addEventListener('change', render);
+    el('window').addEventListener('change', () => { clearScan(); render(); });
     el('rank-order').addEventListener('change', render);
     for (const id of ['score-enabled', 'cpu-threshold', 'disk-threshold'])
-        el(id).addEventListener('input', render);
+        el(id).addEventListener('input', () => { clearScan(); render(); });
     el('previous').addEventListener('click', () => move(position - 1));
     el('next').addEventListener('click', () => move(position + 1));
     el('play').addEventListener('click', () => {

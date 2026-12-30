@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { prepare, analyze, score } = require('./report-data.js');
+const { prepare, analyze, score, scan } = require('./report-data.js');
 
 function bucket(duration, cpu, memory, bins) {
     return { observations: {
@@ -199,4 +199,37 @@ test('weights each energy meter separately and retains 64-bit identifiers', () =
     assert.equal(meters[1].meanMilliwatts, null);
     data.energyMeters[0].meterId = 2;
     assert.throws(() => prepare(data), /能源計量格線無效/);
+});
+
+test('scans windows using merged bins and only reports evaluated threshold deductions', () => {
+    const data = fixture();
+    const config = { worstWeight: .7, rules: [
+        { id: 'cpu', resource: 'cpu', metric: 'cpu.observedNonIdlePercent', direction: 0,
+            threshold: 90, pointsPerUnit: 1, maximumPoints: 20 },
+        { id: 'disk', resource: 'disk', metric: 'disk.responseP95Milliseconds', direction: 0,
+            threshold: 20, pointsPerUnit: 1, maximumPoints: 25 }
+    ] };
+    const model = prepare(data), episodes = scan(model, 1, config);
+    assert.deepEqual(episodes.map(e => [e.firstPosition, e.worstPosition, e.deductions[0].ruleId]),
+        [[0, 0, 'cpu'], [1, 1, 'disk']]);
+    const full = scan(model, 2, config);
+    assert.deepEqual(full.map(e => e.deductions.map(d => d.ruleId)), [['cpu']]);
+    for (const episode of episodes)
+        assert.equal(episode.score, score(analyze(model, episode.worstPosition, episode.worstPosition + 1), data.evidence, config).score);
+    data.evidence.cpu = { isKnownIncomplete: true, limitations: [] };
+    assert.deepEqual(scan(model, 1, config).map(e => e.deductions[0].ruleId), ['disk']);
+    assert.throws(() => scan(model, 0, config), /長度無效/);
+});
+
+test('coalesces adjacent matching findings and retains the worst window', () => {
+    const data = fixture();
+    data.buckets = [95, 100, 95, 0, 100].map(value => bucket(1, value, null, []));
+    data.gpuEngines = [];
+    const config = { worstWeight: .7, rules: [
+        { id: 'cpu', resource: 'cpu', metric: 'cpu.observedNonIdlePercent', direction: 0,
+            threshold: 90, pointsPerUnit: 1, maximumPoints: 20 }
+    ] };
+    const episodes = scan(prepare(data), 1, config);
+    assert.deepEqual(episodes.map(e => [e.firstPosition, e.lastPosition, e.worstPosition, e.score]),
+        [[0, 2, 1, 90], [4, 4, 4, 90]]);
 });
