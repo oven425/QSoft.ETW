@@ -2,7 +2,7 @@
 
 (() => {
     const el = id => document.getElementById(id);
-    const controls = ['previous', 'play', 'next', 'window', 'second', 'minute', 'hour'];
+    const controls = ['previous', 'play', 'next', 'window', 'second', 'minute', 'hour', 'rank-order'];
     let model = null, position = 0, timer = null;
     const format = (value, digits = 1) => value === null ? '未知' : value.toFixed(digits);
     const time = seconds => {
@@ -51,8 +51,8 @@
         el('score-details').textContent = `${score.isPartial ? '部分規則無法評估；' : ''}${resources}。資料完整性仍未知。`;
         const findings = score.deductions.map(d =>
             `${d.resource}：觀察值 ${format(d.value, 2)}，門檻 ${format(d.threshold, 2)}，示意扣 ${d.points} 分。`);
-        if (score.deductions.some(d => d.metric === 'cpu.observedNonIdlePercent') && result.ranking.length) {
-            const first = result.ranking[0];
+        const first = result.ranking.find(p => p.running > 0);
+        if (score.deductions.some(d => d.metric === 'cpu.observedNonIdlePercent') && first) {
             findings.push(`同時段 CPU 排名第一：${first.name ?? `PID ${first.processId}`}；不代表造成問題。`);
         }
         el('findings').replaceChildren(...(findings.length ? findings : ['沒有達到扣分條件；不代表沒有問題。'])
@@ -99,10 +99,18 @@
             metric('音訊／相機', mediaRows),
             metric('硬體事件', result.events ? [`WHEA：${eventTotal(result.events.whea)} 個已觀察事件`] : ['此報告沒有 WHEA 事件資料。']));
 
-        const rows = result.ranking.slice(0, 30).map(p => {
+        const order = el('rank-order').value;
+        const sorted = result.ranking.slice().sort((a, b) => {
+            const av = order === 'send' ? a.networkSendBytes : order === 'receive' ? a.networkReceiveBytes : a.running;
+            const bv = order === 'send' ? b.networkSendBytes : order === 'receive' ? b.networkReceiveBytes : b.running;
+            return (bv ?? -1) - (av ?? -1) || a.processId - b.processId;
+        });
+        const rows = sorted.slice(0, 30).map(p => {
             const tr = document.createElement('tr');
             const values = [p.name ?? (p.ambiguous ? '生命週期不唯一' : '名稱未知'), p.processId,
-                `${format(p.cpuPercentOfOneCore)}%`, format(p.running, 3), format(p.ready, 3)];
+                `${format(p.cpuPercentOfOneCore)}%`, format(p.running, 3), format(p.ready, 3),
+                p.networkSendBytes === null ? '未知' : mbps(p.networkSendBytes),
+                p.networkReceiveBytes === null ? '未知' : mbps(p.networkReceiveBytes)];
             for (const value of values) {
                 const td = document.createElement('td'); td.textContent = value; tr.append(td);
             }
@@ -187,6 +195,7 @@
     for (const id of ['second', 'minute', 'hour'])
         el(id).addEventListener('input', () => move(Number(el('hour').value) * 3600 + Number(el('minute').value) * 60 + Number(el('second').value)));
     el('window').addEventListener('change', render);
+    el('rank-order').addEventListener('change', render);
     for (const id of ['score-enabled', 'cpu-threshold', 'disk-threshold'])
         el(id).addEventListener('input', render);
     el('previous').addEventListener('click', () => move(position - 1));

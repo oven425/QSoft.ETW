@@ -95,7 +95,22 @@ const ReportData = (() => {
                 for (let i = 0; i < p.samples.length; i += 4)
                     addSample(p.samples[i], p.samples[i + 1], p.samples[i + 2], p.samples[i + 3]);
             }
-            return { processId: p.processId, lifetimes: p.lifetimes, indexes, running, ready, waiting };
+            let network = null;
+            if (p.networkSamples !== undefined) {
+                if (!Array.isArray(p.networkSamples) || p.networkSamples.length % 3 !== 0)
+                    throw new Error('程序網路樣本資料不完整。');
+                const indexes = [], send = [0], receive = [0];
+                for (let i = 0; i < p.networkSamples.length; i += 3) {
+                    const bucket = p.networkSamples[i], sent = p.networkSamples[i + 1], received = p.networkSamples[i + 2];
+                    if (!Number.isInteger(bucket) || bucket < 0 ||
+                        bucket >= data.buckets.length || bucket <= (indexes.at(-1) ?? -1))
+                        throw new Error('程序網路樣本的格線索引無效。');
+                    number(sent, 'networkSendBytes'); number(received, 'networkReceiveBytes');
+                    indexes.push(bucket); send.push(send.at(-1) + sent); receive.push(receive.at(-1) + received);
+                }
+                network = { indexes, send, receive };
+            }
+            return { processId: p.processId, lifetimes: p.lifetimes, indexes, running, ready, waiting, network };
         });
 
         for (const engine of data.gpuEngines) {
@@ -190,13 +205,17 @@ const ReportData = (() => {
             const running = p.running[last] - p.running[first];
             const processReady = p.ready[last] - p.ready[first];
             const waiting = p.waiting[last] - p.waiting[first];
-            if (running === 0 && processReady === 0 && waiting === 0) continue;
+            const netFirst = p.network ? lowerBound(p.network.indexes, start) : 0;
+            const netLast = p.network ? lowerBound(p.network.indexes, end) : 0;
+            const send = p.network ? p.network.send[netLast] - p.network.send[netFirst] : null;
+            const receive = p.network ? p.network.receive[netLast] - p.network.receive[netFirst] : null;
+            if (running === 0 && processReady === 0 && waiting === 0 && (send ?? 0) === 0 && (receive ?? 0) === 0) continue;
             const candidates = p.lifetimes.filter(l =>
                 (l.startSeconds === null || l.startSeconds < durations[end]) &&
                 (l.endSeconds === null || l.endSeconds > durations[start]));
             ranking.push({ processId: p.processId, name: candidates.length === 1 ? candidates[0].imageName : null,
                 ambiguous: candidates.length > 1, running, ready: processReady, waiting,
-                cpuPercentOfOneCore: 100 * running / duration });
+                cpuPercentOfOneCore: 100 * running / duration, networkSendBytes: send, networkReceiveBytes: receive });
         }
         ranking.sort((a, b) => b.running - a.running || a.processId - b.processId);
         const gpu = data.gpuEngines.map(engine => {

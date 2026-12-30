@@ -6,7 +6,7 @@ namespace QSoft.ETW.UseAnalyzer.Analysis;
 internal sealed record TimelineBucket(WindowObservations Observations, IReadOnlyList<HistogramBin> DiskResponseBins);
 internal sealed record TimelineProcessLifetime(double? StartSeconds, double? EndSeconds, string? ImageName);
 internal sealed record TimelineProcess(uint ProcessId, IReadOnlyList<TimelineProcessLifetime> Lifetimes,
-    IReadOnlyList<double> Samples);
+    IReadOnlyList<double> Samples, IReadOnlyList<double> NetworkSamples);
 internal sealed record TimelineGpuEngine(int AdapterId, uint NodeOrdinal, string Name, IReadOnlyList<double?> BusySeconds);
 
 /// <summary>保留一秒格線與可合併直方圖，供用戶端分析不同視窗。</summary>
@@ -37,23 +37,40 @@ internal sealed record TimelineReport(
             g.Select(p => new TimelineProcessLifetime(Offset(p.StartTime, grid), Offset(p.EndTime, grid),
                 string.IsNullOrWhiteSpace(p.ImageFileName) ? null : p.ImageFileName)).ToArray());
         var processData = new List<TimelineProcess>();
-        foreach (var (pid, series) in cpu.Processes)
+        foreach (uint pid in cpu.Processes.Keys.Concat(network.Processes.Keys).Distinct())
         {
             if (pid == 0) continue;
             var samples = new List<double>();
-            for (int i = 0; i < grid.Count; i++)
+            if (cpu.Processes.TryGetValue(pid, out CpuProcessSeries? series))
             {
-                double running = series.RunningSeconds[i], ready = series.ReadySeconds[i], waiting = series.WaitingSeconds[i];
-                if (running != 0 || ready != 0 || waiting != 0)
+                for (int i = 0; i < grid.Count; i++)
                 {
-                    samples.Add(i);
-                    samples.Add(running);
-                    samples.Add(ready);
-                    samples.Add(waiting);
+                    double running = series.RunningSeconds[i], ready = series.ReadySeconds[i], waiting = series.WaitingSeconds[i];
+                    if (running != 0 || ready != 0 || waiting != 0)
+                    {
+                        samples.Add(i);
+                        samples.Add(running);
+                        samples.Add(ready);
+                        samples.Add(waiting);
+                    }
                 }
             }
-            if (samples.Count > 0)
-                processData.Add(new(pid, lifetimes.GetValueOrDefault(pid) ?? [], samples));
+            var networkSamples = new List<double>();
+            if (network.Processes.TryGetValue(pid, out NetworkTransferSeries? transfers))
+            {
+                for (int i = 0; i < grid.Count; i++)
+                {
+                    double send = transfers.SendBytes[i], receive = transfers.ReceiveBytes[i];
+                    if (send != 0 || receive != 0)
+                    {
+                        networkSamples.Add(i);
+                        networkSamples.Add(send);
+                        networkSamples.Add(receive);
+                    }
+                }
+            }
+            if (samples.Count > 0 || networkSamples.Count > 0)
+                processData.Add(new(pid, lifetimes.GetValueOrDefault(pid) ?? [], samples, networkSamples));
         }
 
         var engines = new List<TimelineGpuEngine>();

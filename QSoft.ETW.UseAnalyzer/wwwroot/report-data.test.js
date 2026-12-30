@@ -113,3 +113,20 @@ test('version 2 compact samples match version 1 and reject truncated data', () =
     compact.processes[0].samples.pop();
     assert.throws(() => prepare(compact), /不完整/);
 });
+
+test('aggregates network-only processes without assigning a reused PID name', () => {
+    const data = fixture();
+    data.schemaVersion = 2;
+    data.processes[0].samples = [0, 1, .2, 0, 1, .25, 0, 0];
+    data.processes[0].networkSamples = [0, 100, 0, 1, 0, 50];
+    data.processes.push({ processId: 99, lifetimes: [], samples: [], networkSamples: [1, 0, 200] });
+    const rows = analyze(prepare(data), 0, 2).ranking;
+    assert.equal(rows[0].networkSendBytes, 100);
+    assert.equal(rows[0].networkReceiveBytes, 50);
+    assert.equal(rows[0].name, null);
+    assert.equal(rows[1].processId, 99);
+    assert.equal(rows[1].networkReceiveBytes, 200);
+    assert.equal(rows[1].name, null);
+    data.processes[1].networkSamples.push(1);
+    assert.throws(() => prepare(data), /不完整/);
+});

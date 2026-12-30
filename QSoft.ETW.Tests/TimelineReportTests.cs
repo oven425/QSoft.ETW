@@ -20,12 +20,15 @@ public class TimelineReportTests
         var disk = new DiskIoAccumulator(grid);
         disk.Add(new DiskIoMatchedOperation { Completion = new() { Timestamp = start, ResponseTimeMSec = 5 } });
         disk.Add(new DiskIoMatchedOperation { Completion = new() { Timestamp = start.AddSeconds(1), ResponseTimeMSec = 20 } });
+        var network = new NetworkAccumulator(grid);
+        network.AddTransfer(new() { Timestamp = start, Kind = NetworkPacketKind.Send, ProcessId = 42, Size = 100 });
+        network.AddTransfer(new() { Timestamp = start.AddSeconds(1), Kind = NetworkPacketKind.Receive, ProcessId = 99, Size = 200 });
         var processes = new FakeProcesses(
             [new ProcessRecord { ProcessId = 42, ImageFileName = "first.exe", EndTime = start.AddSeconds(.5) },
              new ProcessRecord { ProcessId = 42, ImageFileName = "second.exe", StartTime = start.AddSeconds(.5) }]);
         var empty = new ObservationEvidence(0, false, []);
         var evidence = new TraceEvidence(empty, empty, empty, empty, empty, empty);
-        var report = TimelineReport.Create(cpu, disk, new NetworkAccumulator(grid), new HardFaultAccumulator(grid),
+        var report = TimelineReport.Create(cpu, disk, network, new HardFaultAccumulator(grid),
             null, processes, [], 0, 0, evidence, EmptyEvents(grid));
 
         using JsonDocument json = JsonDocument.Parse(
@@ -36,7 +39,7 @@ public class TimelineReportTests
         Assert.Equal(.5, root.GetProperty("buckets")[2].GetProperty("observations").GetProperty("durationSeconds").GetDouble());
         Assert.Equal(1, root.GetProperty("buckets")[0].GetProperty("diskResponseBins")[0].GetProperty("count").GetInt64());
         Assert.Equal(1, root.GetProperty("buckets")[1].GetProperty("diskResponseBins")[0].GetProperty("count").GetInt64());
-        JsonElement process = Assert.Single(root.GetProperty("processes").EnumerateArray());
+        JsonElement process = root.GetProperty("processes").EnumerateArray().Single(p => p.GetProperty("processId").GetUInt32() == 42);
         Assert.Equal(42u, process.GetProperty("processId").GetUInt32());
         Assert.Equal(2, process.GetProperty("lifetimes").GetArrayLength());
         Assert.Equal(.5, process.GetProperty("lifetimes")[1].GetProperty("startSeconds").GetDouble());
@@ -44,6 +47,10 @@ public class TimelineReportTests
         Assert.Equal(0, process.GetProperty("samples")[0].GetInt32());
         Assert.Equal(1, process.GetProperty("samples")[1].GetDouble());
         Assert.Equal(1, process.GetProperty("samples")[4].GetInt32());
+        Assert.Equal(100, process.GetProperty("networkSamples")[1].GetDouble());
+        JsonElement networkOnly = root.GetProperty("processes").EnumerateArray().Single(p => p.GetProperty("processId").GetUInt32() == 99);
+        Assert.Equal(0, networkOnly.GetProperty("samples").GetArrayLength());
+        Assert.Equal(200, networkOnly.GetProperty("networkSamples")[2].GetDouble());
     }
 
     [Fact]
