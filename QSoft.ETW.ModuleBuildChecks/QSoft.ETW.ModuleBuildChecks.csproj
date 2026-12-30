@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+	<TargetFramework>net10.0-windows7.0</TargetFramework>
+	<ImplicitUsings>enable</ImplicitUsings>
+	<Nullable>enable</Nullable>
+	<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+	<EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+	<IoModule Condition="'$(IoModule)' == ''">Both</IoModule>
+	<MinimalSources Condition="'$(MinimalSources)' == ''">false</MinimalSources>
+	<PowerModule Condition="'$(PowerModule)' == '' And '$(MinimalSources)' == 'true'">false</PowerModule>
+	<PowerModule Condition="'$(PowerModule)' == ''">true</PowerModule>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MinimalSources)' != 'true'">
+	<Compile Include="..\QSoft.ETW\*.cs" />
+	<Compile Remove="..\QSoft.ETW\EtlFileReader.FileIo.cs" Condition="'$(IoModule)' == 'DiskIo' Or '$(IoModule)' == 'None'" />
+	<Compile Remove="..\QSoft.ETW\EtlFileReader.DiskIo.cs" Condition="'$(IoModule)' == 'FileIo' Or '$(IoModule)' == 'None'" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MinimalSources)' == 'true'">
+	<Compile Include="..\QSoft.ETW\EtlFileReader.cs" />
+	<Compile Include="..\QSoft.ETW\EtlFileReader.FileIo.cs" Condition="'$(IoModule)' == 'FileIo' Or '$(IoModule)' == 'Both'" />
+	<Compile Include="..\QSoft.ETW\EtlFileReader.DiskIo.cs" Condition="'$(IoModule)' == 'DiskIo' Or '$(IoModule)' == 'Both'" />
+	<Compile Include="..\QSoft.ETW\EtlFileReader.Power.cs" Condition="'$(PowerModule)' == 'true'" />
+  </ItemGroup>
+  <Import Project="AnalysisSources.props" Condition="'$(AnalysisSources)' == 'true' And '$(MinimalSources)' == 'true'" />
+  <Target Name="ValidateIoModule" BeforeTargets="CoreCompile">
+	<Error Condition="'$(IoModule)' != 'Both' And '$(IoModule)' != 'FileIo' And '$(IoModule)' != 'DiskIo' And '$(IoModule)' != 'None'" Text="IoModule must be Both, FileIo, DiskIo, or None." />
+	<Error Condition="'$(AnalysisSources)' == 'true' And '$(MinimalSources)' != 'true'" Text="AnalysisSources requires MinimalSources=true." />
+	<Error Condition="('$(GpuSources)' == 'true' Or '$(UsbSources)' == 'true' Or '$(InterruptSources)' == 'true') And '$(AnalysisSources)' != 'true'" Text="Optional aggregation sources require AnalysisSources=true." />
+	<Error Condition="'$(PowerModule)' != 'true' And '$(PowerModule)' != 'false'" Text="PowerModule must be true or false." />
+	<Error Condition="'$(PowerModule)' == 'false' And '$(MinimalSources)' != 'true'" Text="Omitting Power requires MinimalSources=true because aggregate plugins depend on Power." />
+  </Target>
+</Project>

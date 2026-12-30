@@ -9,6 +9,10 @@ using System.Text;
 using System.Xml.Linq;
 
 Console.OutputEncoding = Encoding.UTF8;
+if (args.Length >= 1 && args[0] == "gpu-self-test")
+{
+    return GpuSelfTests.Run(args.Length >= 2 ? args[1] : null);
+}
 if (args.Length >= 2 && args[0] == "gpu-validate")
 {
     return GpuValidation.Run(args[1], args.Length >= 3 ? args[2] : null);

@@ -4,37 +4,6 @@ using System.Runtime.InteropServices;
 
 namespace QSoft.ETW;
 
-/// <summary>處理常式位址的符號解析狀態。</summary>
-public enum HandlerSymbolResolutionStatus
-{
-    /// <summary>呼叫端未要求載入符號；Address、ModuleName 與 RVA 仍可使用。</summary>
-    NotRequested,
-
-    /// <summary>無法由 Image Load/Rundown 資料找到包含該位址的模組。</summary>
-    ModuleNotMapped,
-
-    /// <summary>找得到 ETL 內的模組紀錄，但本機找不到對應的映像檔。</summary>
-    ImageFileNotFound,
-
-    /// <summary>找到同名映像，但其 PE timestamp/checksum/size 與 ETL 記錄不符。</summary>
-    ImageIdentityMismatch,
-
-    /// <summary>映像存在，但無法讀取或驗證其 PE 標頭。</summary>
-    ImageReadFailed,
-
-    /// <summary>DbgHelp 無法載入映像或其符號。</summary>
-    ModuleLoadFailed,
-
-    /// <summary>DbgHelp 已載入模組，但找不到包含該位址的符號。</summary>
-    SymbolNotFound,
-
-    /// <summary>已成功解析符號。</summary>
-    Resolved,
-
-    /// <summary>ETL 提供了 PDB GUID/Age，但在指定的 symbol path 找不到相符的 PDB。</summary>
-    PdbFileNotFound,
-}
-
 public readonly record struct DbgHelpAddressSymbolRequest(ModuleInfo Module, ulong Address);
 
 public readonly record struct DbgHelpAddressSymbolResult(
@@ -68,19 +37,6 @@ public static class DbgHelpAddressSymbolResolver
         })];
     }
 }
-
-/// <summary>
-/// DPC/ISR 處理常式的單一可符號化 frame，語意對應 TraceProcessor 的 HandlerStackFrame。
-/// 這不是完整呼叫堆疊；Address 直接來自 PerfInfo DPC/ISR payload 的 Routine 欄位。
-/// </summary>
-public sealed record HandlerStackFrameInfo(
-    ulong Address,
-    string ModuleName,
-    ulong? RelativeVirtualAddress,
-    string? SymbolName,
-    ulong? SymbolDisplacement,
-    HandlerSymbolResolutionStatus SymbolResolutionStatus,
-    int? NativeErrorCode);
 
 /// <summary>DbgHelp 處理常式符號解析設定。只有將此設定傳入 UseInterruptHandlingData() 才會載入符號。</summary>
 public sealed record DbgHelpSymbolResolutionOptions

@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+	<OutputType>Exe</OutputType>
+	<TargetFramework>net10.0-windows7.0</TargetFramework>
+	<ImplicitUsings>enable</ImplicitUsings>
+	<Nullable>enable</Nullable>
+	<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+	<EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+	<IoModule Condition="'$(IoModule)' == ''">Both</IoModule>
+	<DefineConstants Condition="'$(IoModule)' == 'FileIo' Or '$(IoModule)' == 'Both'">$(DefineConstants);FILE_IO</DefineConstants>
+	<DefineConstants Condition="'$(IoModule)' == 'DiskIo' Or '$(IoModule)' == 'Both'">$(DefineConstants);DISK_IO</DefineConstants>
+	<DefineConstants Condition="'$(AnalysisSources)' == 'true'">$(DefineConstants);ANALYSIS</DefineConstants>
+	<DefineConstants Condition="'$(GpuSources)' == 'true'">$(DefineConstants);GPU_PLUGIN</DefineConstants>
+	<DefineConstants Condition="'$(UsbSources)' == 'true'">$(DefineConstants);USB_PLUGIN</DefineConstants>
+	<DefineConstants Condition="'$(InterruptSources)' == 'true'">$(DefineConstants);INTERRUPT_PLUGIN</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+	<Compile Include="Program.cs" />
+	<Compile Include="..\QSoft.ETW\EtlFileReader.cs" />
+	<Compile Include="..\QSoft.ETW\EtlFileReader.FileIo.cs" Condition="'$(IoModule)' == 'FileIo' Or '$(IoModule)' == 'Both'" />
+	<Compile Include="..\QSoft.ETW\EtlFileReader.DiskIo.cs" Condition="'$(IoModule)' == 'DiskIo' Or '$(IoModule)' == 'Both'" />
+	<Compile Include="..\QSoft.ETW\EtlFileReader.Power.cs" Condition="'$(PowerModule)' == 'true'" />
+  </ItemGroup>
+  <Import Project="..\QSoft.ETW.ModuleBuildChecks\AnalysisSources.props" Condition="'$(AnalysisSources)' == 'true'" />
+  <Target Name="ValidateIoModule" BeforeTargets="CoreCompile">
+	<Error Condition="'$(IoModule)' != 'Both' And '$(IoModule)' != 'FileIo' And '$(IoModule)' != 'DiskIo' And '$(IoModule)' != 'None'" Text="IoModule must be Both, FileIo, DiskIo, or None." />
+	<Error Condition="('$(GpuSources)' == 'true' Or '$(UsbSources)' == 'true' Or '$(InterruptSources)' == 'true') And '$(AnalysisSources)' != 'true'" Text="Optional aggregation sources require AnalysisSources=true." />
+  </Target>
+</Project>

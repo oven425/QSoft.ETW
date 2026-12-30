@@ -3,6 +3,87 @@
 本文盤點 `EtlFileReader.OnEventRecord` 直接建立或派發的事件酬載型別，不包含
 其他程式碼後續彙整出的物件。
 
+FileIO 與 DiskIO 的回呼、配對生命週期、派發與酬載解析分別位於
+`EtlFileReader.FileIo.cs` 與 `EtlFileReader.DiskIo.cs`。主檔以可省略的
+partial void hook 呼叫，在原本位置派發；FileIO 仍先呼叫通用事件、再呼叫
+強型別事件、最後呼叫配對操作。DiskIO 完成事件仍先呼叫完成回呼、再呼叫
+配對回呼與舊版操作回呼。
+
+### 可選 I/O 建置範圍
+
+`QSoft.ETW.ModuleBuildChecks` 提供來源編譯矩陣：以 `dotnet build
+QSoft.ETW.ModuleBuildChecks\QSoft.ETW.ModuleBuildChecks.csproj -p:IoModule=FileIo`
+建置僅啟用 FileIO；`IoModule=DiskIo` 僅啟用 DiskIO，`Both`（預設）啟用兩者，
+`None` 不啟用兩者。預設矩陣包含 **QSoft.ETW 目錄中其他所有 `.cs`**；
+加上 `-p:MinimalSources=true` 可改為僅編譯以下最小來源組合，並同樣使用
+`IoModule=None`、`FileIo`、`DiskIo` 或 `Both` 切換：
+
+- Core：`EtlFileReader.cs`。
+- Core + FileIO：上述核心加 `EtlFileReader.FileIo.cs`。
+- Core + DiskIO：上述核心加 `EtlFileReader.DiskIo.cs`。
+- Core + FileIO + DiskIO：上述兩個 I/O 檔案與核心。
+- Full：所有 `QSoft.ETW/*.cs`（預設矩陣的 `IoModule=Both`）。
+
+各 I/O 檔案包含自己的事件型別、配對器與 `EtlReadResult` partial 欄位；
+完整組合保留既有 public 型別與 API。不啟用某模組時，該模組的型別、回呼與
+`EtlReadResult` I/O 欄位也不提供。核心仍包含各 provider 的識別常數、有序分流判斷
+及可省略的 partial hook；不是完全與 provider 無關的核心。
+聚合 plugin 仍須其訂閱的模組。
+
+`QSoft.ETW.IoOrderChecks` 可接收同時包含 FileIO 和 DiskIO 的實際 ETL，驗證
+上述回呼順序及配對路徑；測試需要適用的 Windows 環境及追蹤檔。以
+`health-results\20261223_142611\capture.etl` 測得 FileIO 514,074 筆、強型別
+514,034 筆、配對 221,228 筆；DiskIO 完成及配對各 3,531 筆，與重構前一致。
+單一追蹤檔不能涵蓋所有事件版本或 payload。
+
+`QSoft.ETW.ModuleRuntimeChecks` 實際編譯並執行上述四種最小來源組合；例如先執行
+`dotnet build QSoft.ETW.ModuleRuntimeChecks\QSoft.ETW.ModuleRuntimeChecks.csproj -t:Rebuild -p:IoModule=DiskIo`，
+再用 `dotnet QSoft.ETW.ModuleRuntimeChecks\bin\Debug\net10.0-windows7.0\QSoft.ETW.ModuleRuntimeChecks.dll 路徑\capture.etl`
+檢查事件及配對回呼。切換 `IoModule` 時須重新建置；執行 I/O 組合需使用含對應事件的 ETL。
+
+其他 provider 的事件模型、回呼及解析位於各自的 `EtlFileReader.<module>.cs`。
+核心內的有序派發呼叫可省略的 partial hook，不再需要 `OtherProviders` 檔；
+未包含的 hook 不執行。順序保持 Correlation／Manifest、早期 provider、FileIO、
+KernelClassic、DiskIO 或其他 provider；PerfInfo 未處理 opcode 繼續向下分派。
+`ImageLoadRef` 與 `KernelPower` 既有未派發行為不變。
+
+### 其他 provider 最小來源及執行檢查
+
+以下每組都需要 `EtlFileReader.cs`，再加列出的檔案（專案需啟用 unsafe、implicit
+usings、nullable，並使用支援目前語法的 .NET SDK）：
+
+- **兩檔**：`EtlFileReader.<module>.cs`，module 為 `Network`、`StackWalk`、`Gpu`、
+  `Wmi`、`Process`、`Thread`、`PerfInfo`、`Memory`、`Image`、`Service`、`Power` 或 `SystemConfig`。
+- **Usb 或 ManifestKernel**：對應的 `EtlFileReader.Usb.cs` 或
+  `EtlFileReader.ManifestKernel.cs`，另加 `UsbDataModels.cs`；兩者共用 manifest
+  解碼器、schema cache 與欄位緩衝，不可各複製一份。
+- `Service` 的一般服務事件可單獨使用；要收到 `ServiceSnapshot` 還需同時包含
+  `SystemConfig`。聚合 plugin 另需其訂閱的所有 provider 及相關模型。
+
+`EtlReadResult` 的 Thread、PerfInfo 及 SystemConfig 專屬欄位隨模組提供。
+跨功能衍生模型位於 `EtlDerivedDataModels.cs`；`EtlAnalysisResult` 與
+`EtlReadResult.Analysis` 位於 `EtlReaderPlugins.cs`，不屬於原始事件解析核心。
+完整組合維持原本型別完整名稱及種類；未包含模組時不提供該模組的事件與專屬結果欄位。
+
+聚合分析 plugin 的精確來源見 `QSoft.ETW.ModuleBuildChecks\AnalysisSources.props`；例如以
+`-p:MinimalSources=true -p:IoModule=None -p:AnalysisSources=true` 編譯，
+必要時另以 `GpuSources`、`UsbSources`、`InterruptSources` 選入相關聚合來源。
+
+例如以 `dotnet build QSoft.ETW.ProviderBuildChecks\QSoft.ETW.ProviderBuildChecks.csproj
+-t:Rebuild -p:MinimalSources=true -p:Only=Network` 編譯精確來源；可將 `Only`
+改為上列任一 module。預設不指定 `MinimalSources` 時，`Only`／`Omit` 檢查的是
+含共用來源、排除聚合 plugin 的較大組合，不等於最小來源。
+
+要在 Windows 實際跑單一模組回呼，可用 `dotnet run --project
+QSoft.ETW.ProviderBuildChecks\QSoft.ETW.ProviderBuildChecks.csproj
+-p:MinimalSources=true -p:Only=Thread -p:SmokeTest=true -- 路徑\capture.etl
+--require-events`；不保證追蹤檔含所選事件時可省略最後一個參數。此檢查只訂閱
+該模組代表性回呼；StackWalk 另執行合成事件的派發與欄位斷言。這些檢查不等於
+所有事件版本與欄位都已驗證。
+
+`QSoft.ETW.ManifestUsbChecks` 以最小來源同時訂閱 USB provider 的 manifest 和 USB
+回呼，對照同一事件的派發順序、payload 與解碼欄位。執行時需提供含 USB 或相機事件的 ETL。
+
 解析流程如下：
 
 1. 檢查 `EVENT_RECORD.EventHeader`，依提供者、事件 ID 和／或 Opcode 分流。
@@ -42,8 +123,9 @@ ThreadId、TimeStamp 和 ActivityId。`UserData` 欄位的意義依提供者與�
 | SystemConfig 提供者；結構描述可用；已訂閱 `SystemConfigRecord` | `SystemConfigEventInfo` | Opcode、Version、Timestamp 和純量 `Properties`。符合條件的提供者記錄會先產生此型別，再進入下方專用的 SystemConfig 處理。 |
 | SystemConfig Opcode 10；結構描述含可用的 `MemSize` 和 `PageSize` | 不產生 event-info 型別；寫入 `EtlReadResult` 中繼資料 | 設定 `UsableMemorySizeBytes` 和 `MemoryPageSizeBytes`。這是副作用，不是另一種解析出的事件型別。 |
 | SystemConfig Opcode 15；已訂閱 `ServiceSnapshot` | `ServiceSnapshotEventInfo` | 酬載中的 ProcessId、服務狀態／名稱／顯示名稱、ProcessName 和 LoadOrderGroup。 |
-| SystemConfig Opcode 22；已訂閱 `SystemConfigPnP` | `SystemConfigPnPEventInfo` | DeviceId、描述／易記名稱、PDO 名稱和 ServiceName。定義於 `GpuDataModels.cs`；沒有指向服務或程序的物件參考。 |
+| SystemConfig Opcode 22；已訂閱 `SystemConfigPnP` | `SystemConfigPnPEventInfo` | DeviceId、描述／易記名稱、PDO 名稱和 ServiceName。定義於 `EtlFileReader.SystemConfig.cs`；沒有指向服務或程序的物件參考。 |
 | 提供者符合 `SystemPowerEvents.IsPowerProvider`；EventId 可由 `TryGetKind` 對應；已訂閱 `SystemPowerStateChange` | `SystemPowerEventInfo` | ProviderId、EventId、Kind、標頭 PID/TID 和純量屬性字典。此分支會直接返回，不再進入後續分流。 |
+| Kernel Processor Power 提供者；EventId 19；已訂閱 `ProcessorIdleAccounting` | `ProcessorIdleAccountingEventInfo` | Version 0–2 的 Group、Number、ResetCount、StartTime 與各狀態時間；僅解析這些統計欄位。無效或不支援的資料透過 `ProcessorIdleAccountingDecodeFailed` 通知。 |
 | Kernel Processor Power 提供者；EventId 111；已有訂閱者且結構描述可用 | `ProcessorDeliveredPerformanceEventInfo` | Timestamp、Group／Number、實際效能／頻率和區間長度。Group + Number 識別邏輯處理器位置，不是程序。 |
 | Kernel Memory 提供者；EventId 1、Version 1；已訂閱 `MemoryUtilization`；結構描述可用 | `MemoryUtilizationEventInfo` | Timestamp、頁面數量、各優先級陣列。不含 ProcessId／TID。 |
 | Kernel Memory 提供者；EventId 2；已訂閱 `MemoryWorkingSetSnapshot`；酬載驗證成功 | `MemoryWorkingSetSnapshotEventInfo` | Timestamp、Version，以及 `ProcessWorkingSetEntry` 陣列 `Processes`。 |
@@ -60,6 +142,7 @@ ThreadId、TimeStamp 和 ActivityId。`UserData` 欄位的意義依提供者與�
 | KernelTraceControl 工作提供者；Opcode 36；RSDS 酬載驗證成功 | `ImagePdbIdentityEventInfo` | ImageBase、PdbGuid、PdbAge、PdbFileName 和時間戳。 |
 | Image 提供者；Opcode 10、2、3 或 4；酬載驗證成功 | `ImageLoadEventInfo` | 酬載中的 ProcessId、標頭 ThreadId、ImageBase／ImageSize／FileName 和時間戳。Opcode 決定呼叫 Load／Unload／DCStart／DCStop 哪個回呼。 |
 | DxgKrnl 提供者；已訂閱 `DxgKrnl` | `DxgKrnlEventInfo` | 標頭 PID/TID、處理器、事件中繼資料和原始酬載範圍。這是提供者事件封裝，不是已解碼的介面卡／裝置物件圖。 |
+| DxgKrnl 提供者；已訂閱 `GpuEvent` | `IGpuEvent` | 依 event ID 解碼 collector 使用的欄位：Adapter、Device、Context、Process、Associate、DMA／Queue、Node、Segment、Residency、Usage、Performance；`Header` 保留版本及標頭。未知或截斷時回報 `GpuUnparsedEvent`；Device 可選尾端截斷時沿用零值。版本版面沿用既有實作，非所有版本均已驗證。原始 `DxgKrnl` 保持不變。 |
 | FileIO 提供者；已訂閱通用 `FileIO` 回呼；結構描述／屬性解碼成功 | `FileIOEventInfo` | 每筆可解碼記錄的通用 DTO；含標頭 PID/TID、`Fields`、可選 FileObject／Irp／FileKey／operation TID、offset／size／flags、create／directory／status 欄位。`ResolvedFileName` 由 reader 關聯後補入，可能為 null。 |
 | FileIO 提供者；已訂閱相符的強型別 FileIO 回呼；欄位解碼成功且 opcode 對應 | `FileIoNameEventInfo`、`FileIoCreateEventInfo`、`FileIoSimpleOpEventInfo`、`FileIoReadWriteEventInfo`、`FileIoInfoEventInfo`、`FileIoDirectoryEventInfo`、`FileIoOperationEndEventInfo` | `EtlFileReader` 從同筆通用 DTO 依 opcode 投影的回呼資料；對應 Microsoft FileIO MOF 欄位，不是額外的 ETW 記錄。各類型與成員見 FileIO 明細。 |
 | ALPC 提供者，或 PerfInfo Opcode 51／52；已訂閱 `KernelClassicEvent`；屬性解碼成功 | `KernelClassicEventInfo` | ProviderId、標頭 PID/TID、事件中繼資料和複製出的 Fields 字典。 |
@@ -123,6 +206,22 @@ Microsoft 文件核對的是 provider／driver stack 的角色與公開描述，
 上表也列出 `ManifestEventInfo`、`UsbEventInfo` 和 `DxgKrnlEventInfo`，雖然它們沒有
 固定的領域結構描述。前兩者提供由 manifest 解碼的欄位；DxgKrnl 則提供原始酬載範圍。
 請勿將它們當成 `ProcessRecord`、`UsbDevice` 或 GPU 物件執行個體。
+
+### GPU 強型別事件（專案實作）
+
+`GpuEvent` 同步回報 `IGpuEvent`；`Header` 包含原始事件版本、時間、PID/TID 等資訊。依 EventId 分型：
+
+| EventId | 型別 |
+|---|---|
+| 17、23、24、25、26、116、259 | `GpuAdapterPointerEvent` |
+| 27–29 | `GpuDeviceEvent` |
+| 30–32 | `GpuContextEvent` |
+| 78、110、250 | `GpuSegmentEvent`、`GpuAdapterEvent`、`GpuNodeEvent`（依序） |
+| 175、177、178 | `GpuDmaSubmitEvent`、`GpuDmaIsrEvent`、`GpuQueueSubmitEvent`（依序） |
+| 274、367、509 | `GpuResidencyEvent`、`GpuUsageEvent`、`GpuPerformanceEvent`（依序） |
+| 433、471、491 | `GpuAssociateEvent`（433）、`GpuProcessEvent`（471／491） |
+
+未知 ID 或必要欄位不足回報 `GpuUnparsedEvent`；Device 的可選尾端不足時，`DxgProcess` 沿用舊行為為 0。解碼僅涵蓋原 collector 使用的欄位，並沿用其版本和字串終止符處理，不保證所有 Windows 版本結構都適用。原始 `DxgKrnl` 仍可獨立訂閱，payload 仍只在回呼期間有效。`GpuEvent` 透過介面傳遞值型別會發生 boxing；每個訂閱各自解碼，以保留與原始回呼的訂閱順序與例外傳遞。
 
 ## 關聯結論的證據等級
 
@@ -1350,23 +1449,19 @@ Microsoft 的 `Process_V2` MOF 頁面列出 Start／End／DCStart／DCEnd，以�
 
 ### 儲存庫程式碼
 
-- [`EtlFileReader.cs`](./EtlFileReader.cs)：`OnEventRecord` 從第 3102 行開始；
-  程序分流在第 4937 行；DiskIo init／driver／completion 解析器分別從第 5702、5712、5725 行開始；
-  通用 FileIO DTO 定義在第 1648 行、FileIO 分支自第 3578 行處理、強型別分流在第 5667 行、payload 解析器在第 5695 行；
-  TCP/IP 解析器在第 5642 行；
-  CSwitch 解析器在第 5835 行；StackWalk 解析器在第 5925 行。
-- [`FileIoEvents.cs`](./FileIoEvents.cs)：FileIO 強型別回呼 DTO 與由通用事件轉換的 `TryCreate`。
-- [`DiskIoEvents.cs`](./DiskIoEvents.cs)：DiskIo opcode、旗標及 init／driver／redirected／matched 型別。
-- [`DiskIoCorrelation.cs`](./DiskIoCorrelation.cs)：reader 的 IRP／種類／時間配對規則；不是原始 ETW 事件型別。
-- [`FileIoCorrelation.cs`](./FileIoCorrelation.cs)：FileKey／FileObject 名稱補入與 FileIO IRP 配對；衍生操作不列入原始事件類別圖。
+- [`EtlFileReader.cs`](./EtlFileReader.cs)：核心讀取生命週期、共用模型及 `OnEventRecord` 分流。
+- [`EtlFileReader.FileIo.cs`](./EtlFileReader.FileIo.cs)：FileIO 事件、解析、`TryCreate`、名稱補入與 IRP 配對。
+- [`EtlFileReader.DiskIo.cs`](./EtlFileReader.DiskIo.cs)：DiskIO 事件、解析及 IRP／種類／時間配對。
 - [`ConsoleApp_SystemHealth/FileIoDiskCorrelator.cs`](../ConsoleApp_SystemHealth/FileIoDiskCorrelator.cs)：FileIO 與 disk 記錄的 consumer 後處理候選關聯，不是 EtlFileReader 原始型別。
 - [`ConsoleApp_SystemHealth/Analyzer.cs`](../ConsoleApp_SystemHealth/Analyzer.cs)、
   [`MarkdownReport.cs`](../ConsoleApp_SystemHealth/MarkdownReport.cs)：TTID 執行緒／程序歸屬與 FileIO/磁碟活動報表的後處理；不新增原始 ETW 型別。
 - [`UsbDataModels.cs`](./UsbDataModels.cs)：USB 提供者列舉、逐筆事件酬載、動態欄位模型和 TDH 解碼器。
 - [`EtlReaderPlugins_UsbDataSource.cs`](./EtlReaderPlugins_UsbDataSource.cs)：USB handle、URB、USBVideo 與 Frame Server 彙整。
 - [`TraceSession.cs`](./TraceSession.cs)：USB／相機提供者 GUID、FileIO 擷取旗標與監控設定。
-- [`GpuDataModels.cs`](./GpuDataModels.cs)：`SystemConfigPnPEventInfo` 和 `DxgKrnlEventInfo`。
-- [`ManifestEventModels.cs`](./ManifestEventModels.cs)：`ManifestEventInfo`。
+- [`EtlFileReader.Gpu.cs`](./EtlFileReader.Gpu.cs)：GPU 原始及強型別事件模型和解析。
+- [`EtlFileReader.SystemConfig.cs`](./EtlFileReader.SystemConfig.cs)：SystemConfig 和 PnP 事件模型及解析。
+- [`EtlFileReader.ManifestKernel.cs`](./EtlFileReader.ManifestKernel.cs)：`ManifestEventInfo` 與 manifest／KernelClassic 回呼。
+- [`GpuDataModels.cs`](./GpuDataModels.cs)：GPU 彙整模型。
 - [`ReplayTrace.cs`](../ConsoleApp_TaskManagerReplay/ReplayTrace.cs)、
   [`ReplayBuilder.cs`](../ConsoleApp_TaskManagerReplay/ReplayBuilder.cs)：
   只作為原始事件欄位與時間 join 方法的參考；其衍生模型未納入本文件類別圖。

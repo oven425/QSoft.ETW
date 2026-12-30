@@ -1672,12 +1672,27 @@ internal static class SelfTests
             payload[442] = 7;
             if (version >= 1) BinaryPrimitives.WriteUInt64LittleEndian(payload.AsSpan(443), 4567);
             if (version == 2) BinaryPrimitives.WriteUInt32LittleEndian(payload.AsSpan(451), 0);
-            if (!ProcessorIdleAccountingParser.TryParse(version, payload, Ms(0), out ProcessorIdleSnapshot? parsed) ||
-                parsed is null || parsed.Group != 2 || parsed.Number != 7 || parsed.StateTimes is not [4567])
+            if (!ProcessorIdleAccountingEventInfo.TryParse(new DateTime(Ms(0)), version, payload, out var parsed) ||
+                parsed.Group != 2 || parsed.Number != 7 || parsed.ResetCount != 3 || parsed.StartTime != 1234 ||
+                parsed.Version != version || parsed.StateTimes is not [4567])
                 throw new Exception($"event 19 v{version} idle accounting payload was not decoded");
         }
-        if (ProcessorIdleAccountingParser.TryParse(2, payload.AsSpan(0, payload.Length - 1), Ms(0), out _))
-            throw new Exception("truncated event 19 payload was accepted");
+        if (ProcessorIdleAccountingEventInfo.TryParse(new DateTime(Ms(0)), 2, payload.AsSpan(0, payload.Length - 1), out _) ||
+            ProcessorIdleAccountingEventInfo.TryParse(new DateTime(Ms(0)), 3, payload, out _))
+            throw new Exception("truncated or unsupported event 19 payload was accepted");
+
+        byte[] withSelection = new byte[payload.Length + 80];
+        payload.CopyTo(withSelection, 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(withSelection.AsSpan(451), 1);
+        if (!ProcessorIdleAccountingEventInfo.TryParse(new DateTime(Ms(0)), 2, withSelection, out var selected) ||
+            selected.StateTimes is not [4567])
+            throw new Exception("event 19 v2 selection accounting was not decoded");
+        BinaryPrimitives.WriteUInt32LittleEndian(withSelection.AsSpan(451), 1025);
+        if (ProcessorIdleAccountingEventInfo.TryParse(new DateTime(Ms(0)), 2, withSelection, out _))
+            throw new Exception("event 19 invalid selection count was accepted");
+        BinaryPrimitives.WriteUInt32LittleEndian(payload, 0);
+        if (ProcessorIdleAccountingEventInfo.TryParse(new DateTime(Ms(0)), 2, payload, out _))
+            throw new Exception("event 19 zero state count was accepted");
 
         ProcessorIdleSnapshot[] snapshots =
         [

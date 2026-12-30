@@ -1,14 +1,7 @@
-﻿using System.Diagnostics.CodeAnalysis;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 
 namespace QSoft.ETW;
-
-public interface IEtlReaderPlugin
-{
-    void Attach(EtlFileReader reader);
-    void Complete(EtlReadResult result);
-    void Detach(EtlFileReader reader);
-}
 
 public interface IPendingResult<out T>
 {
@@ -50,6 +43,139 @@ public interface IInterruptHandlingDataSource
 public interface IMemoryUtilizationDataSource
 {
     IReadOnlyList<MemoryUtilizationEventInfo> Snapshots { get; }
+}
+
+public sealed partial class EtlReadResult
+{
+    public EtlAnalysisResult? Analysis { get; set; }
+}
+
+public sealed class EtlAnalysisResult
+{
+    public List<string> DataQualityWarnings { get; } = [];
+    public List<EtlProcessCpuSummary> ProcessCpuSummaries { get; } = [];
+    public List<EtlProcessIoSummary> ProcessIoSummaries { get; } = [];
+    public List<EtlProcessEnergySummary> ProcessEnergySummaries { get; } = [];
+    public List<PowerMeterMetricSummary> PowerMeterMetricSummaries { get; } = [];
+    public List<AddressSampleSummary> ProfileHotspots { get; } = [];
+    public List<RoutineEventSummary> DpcHotspots { get; } = [];
+    public List<RoutineEventSummary> InterruptHotspots { get; } = [];
+    public int UnmatchedCpuIntervals { get; set; }
+    public int UnmatchedDiskIoEvents { get; set; }
+    public int UnattributedEnergyEventCount { get; set; }
+    public int EnergyEventsWithoutRecognizedMetrics { get; set; }
+    public int PowerMeterEventsWithoutRecognizedMetrics { get; set; }
+}
+
+/// <summary>單一數值樣本（時間點 + 數值），供圖表繪製使用。命名加上 Etl 前綴以避免與 WpfApp1.Models 的同名 UI 用型別混淆。</summary>
+public readonly record struct EtlTimedSample(DateTime Timestamp, double Value);
+
+public sealed class EtlProcessCpuSummary
+{
+    public required uint ProcessId { get; init; }
+    public string ImageFileName { get; init; } = "<未關聯程序>";
+    public TimeSpan EstimatedExecutionTime { get; set; }
+    public int ScheduledCount { get; set; }
+    public int DescheduledCount { get; set; }
+    public Dictionary<byte, TimeSpan> ExecutionTimeByProcessor { get; } = [];
+    public Dictionary<int, int> WaitReasonCounts { get; } = [];
+    /// <summary>每個 CPU 執行區間的時間戳與耗時（毫秒），供時間序列圖表使用。</summary>
+    public List<EtlTimedSample> Samples { get; } = [];
+}
+
+public sealed class EtlProcessIoSummary
+{
+    public required uint ProcessId { get; init; }
+    public string ImageFileName { get; init; } = "<未關聯程序>";
+    public int OperationCount { get; set; }
+    public long? TotalBytes { get; set; }
+    /// <summary>依 Opcode 判定為讀取的位元組數（Opcode 10）。</summary>
+    public long? TotalReadBytes { get; set; }
+    /// <summary>依 Opcode 判定為寫入的位元組數（Opcode 11）。</summary>
+    public long? TotalWriteBytes { get; set; }
+    public List<TimeSpan> Latencies { get; } = [];
+    public Dictionary<string, int> OperationCounts { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public int SlowOperationCount { get; set; }
+    public int UnmatchedOperationCount { get; set; }
+}
+
+public enum PowerMetricKind
+{
+    Energy,
+    Power,
+    Charge,
+    Rate,
+    Capacity,
+    Voltage,
+    Current,
+    Other,
+}
+
+public sealed class NumericMetricSummary
+{
+    public required string FieldName { get; init; }
+    public required PowerMetricKind Kind { get; init; }
+    public int SampleCount { get; private set; }
+    public double Minimum { get; private set; } = double.PositiveInfinity;
+    public double Maximum { get; private set; } = double.NegativeInfinity;
+    public double Sum { get; private set; }
+    public double FirstValue { get; private set; }
+    public double LastValue { get; private set; }
+    public DateTime FirstTimestamp { get; private set; }
+    public DateTime LastTimestamp { get; private set; }
+
+    public double Average => SampleCount == 0 ? 0 : Sum / SampleCount;
+
+    public void Add(double value, DateTime timestamp)
+    {
+        if (SampleCount == 0)
+        {
+            FirstValue = value;
+            FirstTimestamp = timestamp;
+        }
+
+        SampleCount++;
+        Minimum = Math.Min(Minimum, value);
+        Maximum = Math.Max(Maximum, value);
+        Sum += value;
+        LastValue = value;
+        LastTimestamp = timestamp;
+    }
+}
+
+public sealed class EtlProcessEnergySummary
+{
+    public uint? ProcessId { get; init; }
+    public string ImageFileName { get; init; } = "<系統或未關聯>";
+    public int EventCount { get; set; }
+    public Dictionary<string, NumericMetricSummary> Metrics { get; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed class PowerMeterMetricSummary
+{
+    public required ushort EventId { get; init; }
+    public required byte Version { get; init; }
+    public required byte Opcode { get; init; }
+    public required NumericMetricSummary Metric { get; init; }
+}
+
+public sealed class AddressSampleSummary
+{
+    public required ulong Address { get; init; }
+    public int SampleCount { get; set; }
+    public Dictionary<byte, int> SamplesByProcessor { get; } = [];
+    public string ModuleName { get; set; } = "<未映射>";
+    public ulong? ModuleRelativeAddress { get; set; }
+}
+
+public sealed class RoutineEventSummary
+{
+    public required ulong? Routine { get; init; }
+    public int EventCount { get; set; }
+    public Dictionary<byte, int> EventsByProcessor { get; } = [];
+    public string ModuleName { get; set; } = "<未映射>";
+    public ulong? ModuleRelativeAddress { get; set; }
+    public List<EtlTimedSample> Samples { get; } = [];
 }
 
 public sealed class EtlAnalysisPlugin : IEtlReaderPlugin

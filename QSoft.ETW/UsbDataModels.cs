@@ -634,3 +634,12 @@ internal sealed class UsbEventSchema
 
     private static string NormalizeManifestText(string text) => text.TrimEnd(' ', '\0');
 }
+
+public sealed partial class EtlFileReader
+{
+    private readonly Dictionary<SchemaKey, UsbEventSchema?> _usbSchemaCache = [];
+    private readonly UsbEventFields _usbFields = new();
+
+    partial void ResetManifestSchemaCache() => _usbSchemaCache.Clear();
+    partial void ClearManifestFields() => _usbFields.Clear();
+}

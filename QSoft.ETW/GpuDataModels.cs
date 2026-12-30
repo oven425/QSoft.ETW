@@ -1,52 +1,5 @@
 namespace QSoft.ETW;
 
-/// <summary>
-/// Microsoft-Windows-DxgKrnl(GPU / WDDM)的單筆原始事件，由 <see cref="EtlFileReader.DxgKrnl"/> 提供。
-/// <see cref="Payload"/> 直接指向 ETW 緩衝區，只在回呼期間有效，需要的欄位請在回呼內複製出來。
-/// 欄位版面請見 provider manifest（Windows SDK 內 GPUView\LDDMCore.man）。
-/// </summary>
-public readonly ref struct DxgKrnlEventInfo
-{
-    public required DateTime Timestamp { get; init; }
-
-    /// <summary>ETL 的原始時間戳（QPC 為計數值）。同一份 ETL 內可用來做精確排序，不受 DateTime 換算影響。</summary>
-    public required long RawTimestamp { get; init; }
-
-    public required uint ProcessId { get; init; }
-    public required uint ThreadId { get; init; }
-    public required byte ProcessorNumber { get; init; }
-    public required ushort EventId { get; init; }
-    public required byte Version { get; init; }
-    public required byte Opcode { get; init; }
-    public required byte Level { get; init; }
-    public required ushort Task { get; init; }
-    public required ulong Keyword { get; init; }
-
-    /// <summary>事件內 Pointer 欄位的大小（位元組，4 或 8）。</summary>
-    public required int PointerSize { get; init; }
-
-    public required ReadOnlySpan<byte> Payload { get; init; }
-}
-
-/// <summary>Kernel SystemConfig 的 PnP 事件（opcode 22）：一個已安裝的裝置。</summary>
-public readonly record struct SystemConfigPnPEventInfo
-{
-    public required DateTime Timestamp { get; init; }
-    public required byte Version { get; init; }
-
-    /// <summary>裝置 Instance Id，例如 <c>PCI\VEN_8086&amp;DEV_9A49&amp;SUBSYS_880D103C&amp;REV_01\3&amp;11583659&amp;0&amp;10</c>。</summary>
-    public required string DeviceId { get; init; }
-
-    public required string DeviceDescription { get; init; }
-    public required string FriendlyName { get; init; }
-
-    /// <summary>Version 4 以上才有；較舊版本為空字串。</summary>
-    public required string PdoName { get; init; }
-
-    /// <summary>Version 4 以上才有；較舊版本為空字串。</summary>
-    public required string ServiceName { get; init; }
-}
-
 /// <summary>DXGK_ENGINE_TYPE：GPU Node(Engine) 的種類。</summary>
 public enum GpuEngineType : uint
 {

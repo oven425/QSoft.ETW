@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Globalization;
 using System.Numerics;
 
@@ -55,31 +54,12 @@ public static class EtlFileReaderGpuExtensions
 
 internal sealed class GpuDataSourceCollector : IEtlReaderPlugin, IGpuDataSource, IPendingResult<IGpuDataSource>
 {
-    private const ushort EventVSyncDpc = 17;
-    private const ushort EventSelectContext = 23;
     private const ushort EventCreateAdapter = 24;
     private const ushort EventDestroyAdapter = 25;
     private const ushort EventReportAdapter = 26;
-    private const ushort EventCreateDevice = 27;
     private const ushort EventDestroyDevice = 28;
     private const ushort EventReportDevice = 29;
-    private const ushort EventCreateContext = 30;
     private const ushort EventDestroyContext = 31;
-    private const ushort EventReportContext = 32;
-    private const ushort EventReportSegment = 78;
-    private const ushort EventDpiReportAdapter = 110;
-    private const ushort EventMmioFlip = 116;
-    private const ushort EventDmaSubmit = 175;
-    private const ushort EventDmaIsrComplete = 177;
-    private const ushort EventQueueSubmit = 178;
-    private const ushort EventNodeMetadata = 250;
-    private const ushort EventMmioFlipMultiPlaneOverlay = 259;
-    private const ushort EventTotalBytesResidentInSegment = 274;
-    private const ushort EventVidMmProcessUsageChange = 367;
-    private const ushort EventAssociateContext = 433;
-    private const ushort EventCreateDxgProcess = 471;
-    private const ushort EventReportDxgProcess = 491;
-    private const ushort EventGpuPerfTracing = 509;
 
     private const uint DmaPacketClientRender = 0;
     private const uint DmaPacketClientPaging = 1;
@@ -200,13 +180,13 @@ internal sealed class GpuDataSourceCollector : IEtlReaderPlugin, IGpuDataSource,
     public void Attach(EtlFileReader reader)
     {
         Reset();
-        reader.DxgKrnl += OnDxgKrnl;
+        reader.GpuEvent += OnGpuEvent;
         reader.SystemConfigPnP += OnSystemConfigPnP;
     }
 
     public void Detach(EtlFileReader reader)
     {
-        reader.DxgKrnl -= OnDxgKrnl;
+        reader.GpuEvent -= OnGpuEvent;
         reader.SystemConfigPnP -= OnSystemConfigPnP;
     }
 
@@ -259,75 +239,68 @@ internal sealed class GpuDataSourceCollector : IEtlReaderPlugin, IGpuDataSource,
         }
     }
 
-    private void OnDxgKrnl(in DxgKrnlEventInfo e)
+    private void OnGpuEvent(IGpuEvent e)
     {
-        if (e.Timestamp > _lastTime)
+        GpuEventHeader h = e.Header;
+        if (h.Timestamp > _lastTime)
         {
-            _lastTime = e.Timestamp;
+            _lastTime = h.Timestamp;
         }
 
-        switch (e.EventId)
+        switch (e)
         {
-            case EventDmaSubmit:
-                DecodeDmaSubmit(in e);
+            case GpuAdapterPointerEvent x when x.Adapter != 0:
+                RegisterAdapter(x.Adapter);
+                if (h.EventId is EventCreateAdapter or EventReportAdapter or EventDestroyAdapter)
+                    _lastAdapterReport[x.Adapter] = _adapterSequence;
+                if (h.EventId == EventDestroyAdapter) _liveAdapters.Remove(x.Adapter);
                 break;
-            case EventDmaIsrComplete:
-                DecodeDmaIsrComplete(in e);
+            case GpuDmaSubmitEvent x:
+                _submits.Add(new DmaSubmit(h.RawTimestamp, _sequence++, h.Timestamp, x.Context, x.PacketType, x.SubmissionId, x.QueueSequence));
                 break;
-            case EventQueueSubmit:
-                DecodeQueueSubmit(in e);
+            case GpuDmaIsrEvent x:
+                _isrs.Add(new DmaIsr(h.RawTimestamp, _sequence++, h.Timestamp, x.Context, x.CompletionId, x.InterruptType));
                 break;
-            case EventCreateDevice:
-            case EventReportDevice:
-                DecodeDevice(in e, LifetimeKind.DeviceCreate);
+            case GpuQueueSubmitEvent x:
+                _queues.Add(new QueueSubmit(h.RawTimestamp, _sequence++, h.Timestamp, x.Context, x.PacketType, x.SubmitSequence, x.Present, h.ProcessId, h.ThreadId));
                 break;
-            case EventDestroyDevice:
-                DecodeDevice(in e, LifetimeKind.DeviceDestroy);
+            case GpuDeviceEvent x:
+                CollectDevice(x);
                 break;
-            case EventCreateContext:
-            case EventReportContext:
-                DecodeContext(in e, LifetimeKind.ContextCreate);
+            case GpuContextEvent x:
+                _lifetimes.Add(new Lifetime(h.RawTimestamp, _sequence++, h.EventId == EventDestroyContext ? LifetimeKind.ContextDestroy : LifetimeKind.ContextCreate,
+                    x.Device, x.Context, x.ContextHandle, 0, x.NodeOrdinal, x.EngineAffinity));
                 break;
-            case EventDestroyContext:
-                DecodeContext(in e, LifetimeKind.ContextDestroy);
+            case GpuAssociateEvent x:
+                _lifetimes.Add(new Lifetime(h.RawTimestamp, _sequence++, LifetimeKind.Associate, x.DxgObject, x.SchedulerObject, x.KmdHandle, x.OsHandle, 0, 0));
                 break;
-            case EventAssociateContext:
-                DecodeAssociate(in e);
+            case GpuProcessEvent x:
+                _lifetimes.Add(new Lifetime(h.RawTimestamp, _sequence++, LifetimeKind.DxgProcess, x.DxgProcess, x.ProcessId, 0, 0, 0, 0));
                 break;
-            case EventCreateDxgProcess:
-            case EventReportDxgProcess:
-                DecodeDxgProcess(in e);
+            case GpuAdapterEvent x when x.Adapter != 0:
+                RegisterAdapter(x.Adapter);
+                _adapterLinks.TryAdd(x.Adapter, x.NumberOfLinksInChain);
+                _adapterRaws.TryAdd(x.Adapter, new AdapterRaw(x.Adapter, x.Luid, x.VendorId, x.DeviceId, x.SubVendorId, x.SubSystemId, x.RevisionId, x.BusType));
                 break;
-            case EventDpiReportAdapter:
-                DecodeAdapter(in e);
+            case GpuNodeEvent x when x.Adapter != 0:
+                NoteUnregisteredAdapter(x.Adapter);
+                if (_nodeRaws.TryAdd((x.Adapter, x.NodeOrdinal), new NodeRaw(x.EngineType, x.FriendlyName)))
+                    _nodeOrder.Add((x.Adapter, x.NodeOrdinal));
                 break;
-            case EventVSyncDpc:
-            case EventSelectContext:
-            case EventMmioFlip:
-            case EventMmioFlipMultiPlaneOverlay:
-                DecodeAdapterPointer(in e, 0, reported: false, destroyed: false);
+            case GpuSegmentEvent x when x.Adapter != 0:
+                NoteUnregisteredAdapter(x.Adapter);
+                if (_segmentRaws.TryAdd((x.Adapter, x.SegmentId), new SegmentRaw(x.BaseAddress, x.CpuTranslatedAddress, x.Size, x.NumberOfBanks, x.Flags, x.CommitLimit, x.SystemMemoryEndAddress, x.Group)))
+                    _segmentOrder.Add((x.Adapter, x.SegmentId));
                 break;
-            case EventCreateAdapter:
-            case EventReportAdapter:
-                DecodeAdapterPointer(in e, 1, reported: true, destroyed: false);
+            case GpuResidencyEvent x:
+                _residencies.Add(new ResidencyRaw(h.RawTimestamp, _sequence++, h.Timestamp, x.Adapter, x.SegmentId, x.Bytes));
                 break;
-            case EventDestroyAdapter:
-                DecodeAdapterPointer(in e, 1, reported: true, destroyed: true);
+            case GpuUsageEvent x:
+                _usages.Add(new UsageRaw(h.RawTimestamp, _sequence++, h.Timestamp, x.Adapter, x.ProcessId, x.PhysicalAdapterIndex, x.Group, x.NewUsage, x.OldUsage));
                 break;
-            case EventNodeMetadata:
-                DecodeNode(in e);
-                break;
-            case EventReportSegment:
-                DecodeSegment(in e);
-                break;
-            case EventTotalBytesResidentInSegment:
-                DecodeResidency(in e);
-                break;
-            case EventVidMmProcessUsageChange:
-                DecodeUsage(in e);
-                break;
-            case EventGpuPerfTracing:
-                DecodePerf(in e);
+            case GpuPerformanceEvent x:
+                _perfs.Add(new PerfRaw(h.RawTimestamp, _sequence++, h.Timestamp, x.Luid, x.PhysicalAdapterIndex, x.MemoryFrequency, x.Power,
+                    x.Temperature, x.FanRpm, x.EngineOrdinal, x.EngineFrequency, x.EngineVoltage, x.EngineLatency, x.DdiElapsed));
                 break;
         }
     }
@@ -353,306 +326,25 @@ internal sealed class GpuDataSourceCollector : IEtlReaderPlugin, IGpuDataSource,
         }
     }
 
-    /// <summary>
-    /// VSyncDPC / SelectContext / MMIOFlip 的 Adapter 在第 0 個指標；CreateAdapter / DestroyAdapter / ReportAdapter 在第 1 個指標（第 0 個是 pDeviceObject）。
-    /// Create / Destroy / Report 事件代表 Adapter 的資訊已回報（Destroy 同時結束該 Adapter 物件的生命週期）。
-    /// </summary>
-    private void DecodeAdapterPointer(in DxgKrnlEventInfo e, int pointersToSkip, bool reported, bool destroyed)
+    private void CollectDevice(GpuDeviceEvent e)
     {
-        var r = new PayloadReader(e.Payload, e.PointerSize);
-        for (int i = 0; i < pointersToSkip; i++)
-        {
-            r.ReadPointer();
-        }
-
-        ulong adapter = r.ReadPointer();
-        if (r.Overrun || adapter == 0)
-        {
-            return;
-        }
-
-        RegisterAdapter(adapter);
-        if (reported)
-        {
-            _lastAdapterReport[adapter] = _adapterSequence;
-        }
-
-        if (destroyed)
-        {
-            _liveAdapters.Remove(adapter);
-        }
-    }
-
-    private void DecodeDmaSubmit(in DxgKrnlEventInfo e)
-    {
-        var r = new PayloadReader(e.Payload, e.PointerSize);
-        ulong hContext = r.ReadPointer();
-        r.ReadPointer();
-        uint packetType = r.ReadUInt32();
-        ulong submissionId = r.ReadUInt64();
-        uint queueSequence = r.ReadUInt32();
-        if (r.Overrun)
-        {
-            return;
-        }
-
-        _submits.Add(new DmaSubmit(e.RawTimestamp, _sequence++, e.Timestamp, hContext, packetType, submissionId, queueSequence));
-    }
-
-    private void DecodeDmaIsrComplete(in DxgKrnlEventInfo e)
-    {
-        var r = new PayloadReader(e.Payload, e.PointerSize);
-        ulong hContext = r.ReadPointer();
-        r.ReadUInt32();
-        ulong completionId = r.ReadUInt64();
-        r.ReadUInt32();
-        uint interruptType = r.ReadUInt32();
-        if (r.Overrun)
-        {
-            return;
-        }
-
-        _isrs.Add(new DmaIsr(e.RawTimestamp, _sequence++, e.Timestamp, hContext, completionId, interruptType));
-    }
-
-    private void DecodeQueueSubmit(in DxgKrnlEventInfo e)
-    {
-        var r = new PayloadReader(e.Payload, e.PointerSize);
-        ulong hContext = r.ReadPointer();
-        uint packetType = r.ReadUInt32();
-        uint submitSequence = r.ReadUInt32();
-        r.ReadUInt64();
-        r.ReadUInt32();
-        r.ReadUInt32();
-        bool present = r.ReadUInt32() != 0;
-        if (r.Overrun)
-        {
-            return;
-        }
-
-        _queues.Add(new QueueSubmit(
-            e.RawTimestamp, _sequence++, e.Timestamp, hContext, packetType, submitSequence, present, e.ProcessId, e.ThreadId));
-    }
-
-    private void DecodeDevice(in DxgKrnlEventInfo e, LifetimeKind kind)
-    {
-        var r = new PayloadReader(e.Payload, e.PointerSize);
-        ulong hProcessId = r.ReadPointer();
-        ulong adapter = r.ReadPointer();
-        r.ReadUInt32();
-        ulong hDevice = r.ReadPointer();
-        if (r.Overrun)
-        {
-            return;
-        }
-
-        // ReportDevice(29) 只有在 Device 是第一次出現時才會註冊 Adapter；已知的 Device 不註冊，改用事件指標目前仍存活的 Adapter 物件（沒有就維持原本的）。
-        // CreateDevice(27) / DestroyDevice(28) 一律註冊。
+        GpuEventHeader h = e.Header;
+        LifetimeKind kind = h.EventId == EventDestroyDevice ? LifetimeKind.DeviceDestroy : LifetimeKind.DeviceCreate;
+        // ReportDevice only registers an adapter the first time this device is seen.
         AdapterObject adapterObject;
-        if (e.EventId == EventReportDevice && _deviceAdapters.TryGetValue(hDevice, out AdapterObject? known))
+        if (h.EventId == EventReportDevice && _deviceAdapters.TryGetValue(e.Device, out AdapterObject? known))
         {
-            adapterObject = _liveAdapters.GetValueOrDefault(adapter) ?? known;
-            _deviceAdapters[hDevice] = adapterObject;
+            adapterObject = _liveAdapters.GetValueOrDefault(e.Adapter) ?? known;
+            _deviceAdapters[e.Device] = adapterObject;
         }
         else
         {
-            adapterObject = adapter != 0 ? RegisterAdapter(adapter) : NoAdapter;
-            if (kind == LifetimeKind.DeviceCreate)
-            {
-                _deviceAdapters[hDevice] = adapterObject;
-            }
-            else
-            {
-                _deviceAdapters.Remove(hDevice);
-            }
+            adapterObject = e.Adapter != 0 ? RegisterAdapter(e.Adapter) : NoAdapter;
+            if (kind == LifetimeKind.DeviceCreate) _deviceAdapters[e.Device] = adapterObject;
+            else _deviceAdapters.Remove(e.Device);
         }
-
-        r.ReadUInt32();
-        r.ReadUInt32();
-        r.ReadUInt32();
-        ulong dxgProcess = r.ReadPointer();
-        if (r.Overrun)
-        {
-            dxgProcess = 0;
-        }
-
-        _lifetimes.Add(new Lifetime(
-            e.RawTimestamp, _sequence++, kind, hDevice, adapter, hProcessId, dxgProcess, 0, 0, adapterObject.Id, adapterObject.Sequence));
-    }
-
-    private void DecodeContext(in DxgKrnlEventInfo e, LifetimeKind kind)
-    {
-        var r = new PayloadReader(e.Payload, e.PointerSize);
-        ulong hDevice = r.ReadPointer();
-        uint nodeOrdinal = r.ReadUInt32();
-        uint engineAffinity = r.ReadUInt32();
-        for (int i = 0; i < 6; i++)
-        {
-            r.ReadUInt32();
-        }
-
-        ulong hContext = r.ReadPointer();
-        ulong contextHandle = r.ReadPointer();
-        if (r.Overrun)
-        {
-            return;
-        }
-
-        _lifetimes.Add(new Lifetime(e.RawTimestamp, _sequence++, kind, hDevice, hContext, contextHandle, 0, nodeOrdinal, engineAffinity));
-    }
-
-    private void DecodeAssociate(in DxgKrnlEventInfo e)
-    {
-        var r = new PayloadReader(e.Payload, e.PointerSize);
-        ulong dxgObject = r.ReadPointer();
-        ulong schedulerObject = r.ReadPointer();
-        ulong kmdHandle = r.ReadPointer();
-        ulong osHandle = r.ReadPointer();
-        if (r.Overrun)
-        {
-            return;
-        }
-
-        _lifetimes.Add(new Lifetime(e.RawTimestamp, _sequence++, LifetimeKind.Associate, dxgObject, schedulerObject, kmdHandle, osHandle, 0, 0));
-    }
-
-    private void DecodeDxgProcess(in DxgKrnlEventInfo e)
-    {
-        var r = new PayloadReader(e.Payload, e.PointerSize);
-        ulong dxgProcess = r.ReadPointer();
-        ulong processId = r.ReadPointer();
-        if (r.Overrun)
-        {
-            return;
-        }
-
-        _lifetimes.Add(new Lifetime(e.RawTimestamp, _sequence++, LifetimeKind.DxgProcess, dxgProcess, processId, 0, 0, 0, 0));
-    }
-
-    private void DecodeAdapter(in DxgKrnlEventInfo e)
-    {
-        var r = new PayloadReader(e.Payload, e.PointerSize);
-        ulong address = r.ReadPointer();
-        uint configSpaceSize = r.ReadUInt32();
-        r.Skip(configSpaceSize);
-        r.ReadUInt32();
-        uint numberOfLinksInChain = r.ReadUInt32();
-        r.ReadUInt32();
-        uint busType = r.ReadUInt32();
-        uint vendorId = r.ReadUInt32();
-        uint deviceId = r.ReadUInt32();
-        uint subVendorId = r.ReadUInt32();
-        uint subSystemId = r.ReadUInt32();
-        uint revisionId = r.ReadUInt32();
-        long luid = (long)r.ReadUInt64();
-        if (r.Overrun || address == 0)
-        {
-            return;
-        }
-
-        RegisterAdapter(address);
-        _adapterLinks.TryAdd(address, numberOfLinksInChain);
-        _adapterRaws.TryAdd(address, new AdapterRaw(address, luid, vendorId, deviceId, subVendorId, subSystemId, revisionId, busType));
-    }
-
-    private void DecodeNode(in DxgKrnlEventInfo e)
-    {
-        var r = new PayloadReader(e.Payload, e.PointerSize);
-        ulong adapter = r.ReadPointer();
-        uint nodeOrdinal = r.ReadUInt32();
-        uint engineType = r.ReadUInt32();
-        string name = r.ReadUnicodeString();
-        if (r.Overrun || adapter == 0)
-        {
-            return;
-        }
-
-        NoteUnregisteredAdapter(adapter);
-        if (_nodeRaws.TryAdd((adapter, nodeOrdinal), new NodeRaw(engineType, name)))
-        {
-            _nodeOrder.Add((adapter, nodeOrdinal));
-        }
-    }
-
-    private void DecodeSegment(in DxgKrnlEventInfo e)
-    {
-        var r = new PayloadReader(e.Payload, e.PointerSize);
-        uint segmentId = r.ReadUInt32();
-        ulong adapter = r.ReadPointer();
-        ulong baseAddress = r.ReadUInt64();
-        ulong cpuTranslatedAddress = r.ReadUInt64();
-        ulong size = r.ReadUInt64();
-        uint banks = r.ReadUInt32();
-        uint flags = r.ReadUInt32();
-        ulong commitLimit = r.ReadUInt64();
-        ulong systemMemoryEnd = r.ReadPointer();
-        byte group = r.ReadByte();
-        if (r.Overrun || adapter == 0)
-        {
-            return;
-        }
-
-        NoteUnregisteredAdapter(adapter);
-        if (_segmentRaws.TryAdd((adapter, segmentId),
-                new SegmentRaw(baseAddress, cpuTranslatedAddress, size, banks, flags, commitLimit, systemMemoryEnd, group)))
-        {
-            _segmentOrder.Add((adapter, segmentId));
-        }
-    }
-
-    private void DecodeResidency(in DxgKrnlEventInfo e)
-    {
-        var r = new PayloadReader(e.Payload, e.PointerSize);
-        ulong adapter = r.ReadPointer();
-        uint segmentId = r.ReadUInt32();
-        ulong bytes = r.ReadUInt64();
-        if (r.Overrun)
-        {
-            return;
-        }
-
-        _residencies.Add(new ResidencyRaw(e.RawTimestamp, _sequence++, e.Timestamp, adapter, segmentId, bytes));
-    }
-
-    private void DecodeUsage(in DxgKrnlEventInfo e)
-    {
-        var r = new PayloadReader(e.Payload, e.PointerSize);
-        ulong newUsage = r.ReadUInt64();
-        ulong oldUsage = r.ReadUInt64();
-        ulong adapter = r.ReadPointer();
-        uint processId = r.ReadUInt32();
-        ushort physicalAdapterIndex = r.ReadUInt16();
-        byte group = r.ReadByte();
-        if (r.Overrun)
-        {
-            return;
-        }
-
-        _usages.Add(new UsageRaw(e.RawTimestamp, _sequence++, e.Timestamp, adapter, processId, physicalAdapterIndex, group, newUsage, oldUsage));
-    }
-
-    private void DecodePerf(in DxgKrnlEventInfo e)
-    {
-        var r = new PayloadReader(e.Payload, e.PointerSize);
-        long luid = (long)r.ReadUInt64();
-        uint physicalAdapterIndex = r.ReadUInt32();
-        ulong memoryFrequency = r.ReadUInt64();
-        ulong power = r.ReadUInt64();
-        ulong temperature = r.ReadUInt64();
-        ulong fanRpm = r.ReadUInt64();
-        uint engineOrdinal = r.ReadUInt32();
-        ulong engineFrequency = r.ReadUInt64();
-        uint engineVoltage = r.ReadUInt32();
-        ulong engineLatency = r.ReadUInt64();
-        ulong ddiElapsed = r.ReadUInt64();
-        if (r.Overrun)
-        {
-            return;
-        }
-
-        _perfs.Add(new PerfRaw(
-            e.RawTimestamp, _sequence++, e.Timestamp, luid, physicalAdapterIndex, memoryFrequency, power, temperature,
-            fanRpm, engineOrdinal, engineFrequency, engineVoltage, engineLatency, ddiElapsed));
+        _lifetimes.Add(new Lifetime(h.RawTimestamp, _sequence++, kind, e.Device, e.Adapter, e.Process, e.DxgProcess,
+            0, 0, adapterObject.Id, adapterObject.Sequence));
     }
 
     public void Complete(EtlReadResult result)
@@ -1310,98 +1002,4 @@ internal sealed class GpuDataSourceCollector : IEtlReaderPlugin, IGpuDataSource,
         return TimeSpan.FromTicks(ticks);
     }
 
-    private ref struct PayloadReader(ReadOnlySpan<byte> data, int pointerSize)
-    {
-        private readonly ReadOnlySpan<byte> _data = data;
-        private readonly int _pointerSize = pointerSize;
-        private int _position;
-
-        public bool Overrun { get; private set; }
-
-        private bool Ensure(long count)
-        {
-            if (Overrun || count < 0 || _position + count > _data.Length)
-            {
-                Overrun = true;
-                return false;
-            }
-
-            return true;
-        }
-
-        public byte ReadByte()
-        {
-            if (!Ensure(1))
-            {
-                return 0;
-            }
-
-            return _data[_position++];
-        }
-
-        public ushort ReadUInt16()
-        {
-            if (!Ensure(2))
-            {
-                return 0;
-            }
-
-            ushort value = BinaryPrimitives.ReadUInt16LittleEndian(_data[_position..]);
-            _position += 2;
-            return value;
-        }
-
-        public uint ReadUInt32()
-        {
-            if (!Ensure(4))
-            {
-                return 0;
-            }
-
-            uint value = BinaryPrimitives.ReadUInt32LittleEndian(_data[_position..]);
-            _position += 4;
-            return value;
-        }
-
-        public ulong ReadUInt64()
-        {
-            if (!Ensure(8))
-            {
-                return 0;
-            }
-
-            ulong value = BinaryPrimitives.ReadUInt64LittleEndian(_data[_position..]);
-            _position += 8;
-            return value;
-        }
-
-        public ulong ReadPointer() => _pointerSize == 4 ? ReadUInt32() : ReadUInt64();
-
-        public void Skip(long count)
-        {
-            if (Ensure(count))
-            {
-                _position += (int)count;
-            }
-        }
-
-        public string ReadUnicodeString()
-        {
-            if (Overrun)
-            {
-                return string.Empty;
-            }
-
-            ReadOnlySpan<byte> rest = _data[_position..];
-            int length = 0;
-            while (length + 1 < rest.Length && (rest[length] != 0 || rest[length + 1] != 0))
-            {
-                length += 2;
-            }
-
-            string text = System.Text.Encoding.Unicode.GetString(rest[..length]);
-            _position += Math.Min(length + 2, rest.Length);
-            return text;
-        }
-    }
 }

@@ -877,21 +877,21 @@ namespace QSoft.ETW
     public class TraceSessionBuilder
     {
         public static readonly Guid KernelProcessProviderGuid = new("22fb2cd6-0e7b-422b-a0c7-2fad1fd0e716");
-        public static readonly Guid WmiActivityProviderGuid = new("1418ef04-b0b4-4623-bf7e-d74ab47bbdaa");
-        public static readonly Guid EnergyEstimationEngineProviderGuid = new("ddcc3826-a68a-4e0d-bcfd-9c06c27c6948");
-        public static readonly Guid KernelAcpiProviderGuid = new("c514638f-7723-485b-bcfc-96565d735d4a");
-        public static readonly Guid KernelPowerProviderGuid = new("331c3b3a-2005-44c2-ac5e-77220c37d6b4");
-        public static readonly Guid PowerMeterPollingProviderGuid = new("306c4e0b-e148-543d-315b-c618eb93157c");
+        public static readonly Guid WmiActivityProviderGuid = ReaderProviderIds.WmiActivity;
+        public static readonly Guid EnergyEstimationEngineProviderGuid = ReaderProviderIds.EnergyEstimationEngine;
+        public static readonly Guid KernelAcpiProviderGuid = PowerProviderIds.KernelAcpi;
+        public static readonly Guid KernelPowerProviderGuid = PowerProviderIds.KernelPower;
+        public static readonly Guid PowerMeterPollingProviderGuid = ReaderProviderIds.PowerMeterPolling;
         public static readonly Guid SystemMemoryProviderGuid = new("82958ca9-b6cd-47f8-a3a8-03ae85a4bc24");
-        public static readonly Guid DxgKrnlProviderGuid = new("802ec45a-1e99-4b83-9920-87c98277ba9d");
+        public static readonly Guid DxgKrnlProviderGuid = ReaderProviderIds.DxgKrnl;
         /// <summary>Microsoft-Windows-Dwm-Core:composition and frame pacing events.</summary>
         public static readonly Guid DwmCoreProviderGuid = new("9e9bba3c-2e38-40cb-99f4-9e8281425164");
         /// <summary>DWM Core:Composition, DetailedFrameInformation, FrameDrawInconsistencyInformation and DwmFrameRate.</summary>
         public const ulong DwmCoreDisplayMonitoringKeywords = 0x000000000000000F;
         /// <summary>Microsoft-Windows-Kernel-Processor-Power(PPM:交付頻率 111、韌體限頻 7/8/37/38、效能狀態降級 136)。</summary>
-        public static readonly Guid KernelProcessorPowerProviderGuid = new("0f67e49f-fe51-4e9f-b490-6f2948cc6027");
+        public static readonly Guid KernelProcessorPowerProviderGuid = PowerProviderIds.KernelProcessorPower;
         /// <summary>Microsoft-Windows-UserModePowerService(UMPO:電源計畫 12、電源模式 overlay 51、重新套用設定 22)。</summary>
-        public static readonly Guid UserModePowerServiceProviderGuid = new("ce8dee0b-d539-4000-b0f8-77bed049c590");
+        public static readonly Guid UserModePowerServiceProviderGuid = PowerProviderIds.UserModePowerService;
 
         // 下列 channel keyword 取自本機 manifest(Get-WinEvent -ListProvider 的 Events[].Keywords)。
         // 這些事件只帶 channel 位元,沒有一般 keyword,因此以 channel 位元選取。
@@ -960,12 +960,12 @@ namespace QSoft.ETW
         /// opcode=101 StatusChange)含 ServiceName/ImageName/PID/CurrentState/StartType 欄位,
         /// 是 TraceProcessor IServiceDataSource 背後對應的資料來源之一(已用 Get-WinEvent -ListProvider 查證 template)。
         /// </summary>
-        public static readonly Guid ServicesProviderGuid = new("0063715b-eeda-4007-9429-ad526f62696e");
+        public static readonly Guid ServicesProviderGuid = ReaderProviderIds.Services;
         /// <summary>
         /// Microsoft-Windows-Services-Svchost。EventId 101/102 分別標記 ServiceMain 呼叫開始/結束，
         /// 用於建立 TraceProcessor IServiceTransition.ServiceMainCallTimeRange 對等資料。
         /// </summary>
-        public static readonly Guid ServicesSvchostProviderGuid = new("06184c97-5201-480e-92af-3a3626c5b140");
+        public static readonly Guid ServicesSvchostProviderGuid = ReaderProviderIds.ServicesSvchost;
         public const ulong PowerMeterPollingFiveSecondKeyword = 0x0000000000000004;
         public const ulong SystemMemoryMemoryInfoKeyword = 0x0000000000000010;
         public const ulong SystemMemoryWorkingSetKeyword = 0x0000000000000100;
@@ -979,19 +979,19 @@ namespace QSoft.ETW
 
         // USB 3.0 堆疊(USBXHCI/UCX/USBHUB3)三個 provider 的 keyword 定義相同,已用 logman query providers 查證。
         /// <summary>Microsoft-Windows-USB-USBXHCI(xHCI 控制器屬性、命令與完成碼)。</summary>
-        public static readonly Guid UsbXhciProviderGuid = new("30e1d284-5d88-459c-83fd-6345b39b19ec");
+        public static readonly Guid UsbXhciProviderGuid = ReaderProviderIds.UsbXhci;
         /// <summary>Microsoft-Windows-USB-UCX(用戶端驅動程式 I/O、端點與串流開關)。</summary>
-        public static readonly Guid UsbUcxProviderGuid = new("36da592d-e43a-4e28-af6f-4bc57c5a11e8");
+        public static readonly Guid UsbUcxProviderGuid = ReaderProviderIds.UsbUcx;
         /// <summary>Microsoft-Windows-USB-USBHUB3(Hub/裝置加入移除、連接埠狀態、列舉階段、裝置電源狀態)。</summary>
-        public static readonly Guid UsbHub3ProviderGuid = new("ac52ad17-cc01-4f85-8df5-4dce4333c99b");
+        public static readonly Guid UsbHub3ProviderGuid = ReaderProviderIds.UsbHub3;
         /// <summary>Microsoft-Windows-USB-USBPORT(USB 2.0 EHCI/OHCI/UHCI 堆疊;只有 xHCI 的系統不會產生事件)。</summary>
-        public static readonly Guid UsbPortProviderGuid = new("c88a4ef5-d048-4013-9408-e04b7db2814a");
+        public static readonly Guid UsbPortProviderGuid = ReaderProviderIds.UsbPort;
         /// <summary>Microsoft-Windows-USB-USBHUB(USB 2.0 Hub 驅動程式;只有 xHCI 的系統不會產生事件)。</summary>
-        public static readonly Guid UsbHubProviderGuid = new("7426a56b-e2d5-4b30-bdef-b31815c1a74a");
+        public static readonly Guid UsbHubProviderGuid = ReaderProviderIds.UsbHub;
         /// <summary>Microsoft-Windows-USBVideo(usbvideo.sys,UVC 攝影機類別驅動程式)。</summary>
-        public static readonly Guid UsbVideoProviderGuid = new("da1d1dbd-3186-4fa2-bc2d-075efd9e43e2");
+        public static readonly Guid UsbVideoProviderGuid = ReaderProviderIds.UsbVideo;
         /// <summary>Microsoft-Windows-MF-FrameServer(Windows Camera Frame Server,攝影機分享與串流)。</summary>
-        public static readonly Guid CameraFrameServerProviderGuid = new("9e22a3ed-7b32-4b99-b6c2-21dd6ace01e1");
+        public static readonly Guid CameraFrameServerProviderGuid = ReaderProviderIds.CameraFrameServer;
 
         public const ulong UsbDefaultKeyword = 0x0000000000000001;
         public const ulong UsbErrorKeyword = 0x0000000000000002;

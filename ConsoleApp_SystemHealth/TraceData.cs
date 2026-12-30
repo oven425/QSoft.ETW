@@ -1,5 +1,4 @@
 using QSoft.ETW;
-using System.Buffers.Binary;
 using System.Text.Json;
 
 namespace ConsoleApp_SystemHealth;
@@ -59,50 +58,6 @@ internal sealed record DeviceEventRec(long Time, DeviceSource Source, ushort Eve
 }
 internal sealed record ProcessorIdleSnapshot(long Time, byte Version, ushort Group, byte Number, uint ResetCount,
     ulong StartTime, ulong[] StateTimes);
-
-internal static class ProcessorIdleAccountingParser
-{
-    // Event 19 v0-v2 manifest layout: 24-byte header and 416-byte State entries.
-    private const int HeaderSize = 24;
-    private const int StateSize = 416;
-    private const int SelectionAccountingSize = 80;
-
-    public static bool TryParse(byte version, ReadOnlySpan<byte> payload, long time, out ProcessorIdleSnapshot? snapshot)
-    {
-        snapshot = null;
-        if (version > 2 || payload.Length < HeaderSize) return false;
-
-        uint stateCountValue = BinaryPrimitives.ReadUInt32LittleEndian(payload);
-        if (stateCountValue is 0 or > 256) return false;
-        int stateCount = (int)stateCountValue;
-        int offset;
-        try { offset = checked(HeaderSize + stateCount * StateSize); }
-        catch (OverflowException) { return false; }
-
-        int tailSize = version == 0 ? 3 : version == 1 ? 11 : 15;
-        if (payload.Length < offset + tailSize) return false;
-        uint selectionCount = 0;
-        if (version == 2)
-        {
-            selectionCount = BinaryPrimitives.ReadUInt32LittleEndian(payload[(offset + 11)..]);
-            if (selectionCount > 1024) return false;
-            try { tailSize = checked(tailSize + (int)selectionCount * SelectionAccountingSize); }
-            catch (OverflowException) { return false; }
-        }
-        if (payload.Length != offset + tailSize) return false;
-
-        ulong[] stateTimes = new ulong[stateCount];
-        for (int i = 0; i < stateCount; i++)
-            stateTimes[i] = BinaryPrimitives.ReadUInt64LittleEndian(payload[(HeaderSize + i * StateSize)..]);
-
-        ushort group = BinaryPrimitives.ReadUInt16LittleEndian(payload[offset..]);
-        byte number = payload[offset + 2];
-        uint resetCount = BinaryPrimitives.ReadUInt32LittleEndian(payload[8..]);
-        ulong startTime = BinaryPrimitives.ReadUInt64LittleEndian(payload[16..]);
-        snapshot = new(time, version, group, number, resetCount, startTime, stateTimes);
-        return true;
-    }
-}
 
 internal sealed class TraceData
 {
@@ -240,16 +195,11 @@ internal sealed class TraceData
             ErrorProviders.TcpConnectCancelled, ErrorProviders.TcpSynRetransmit, .. ErrorProviders.TcpConnectFailureIds]);
         reader.SubscribeManifestEvents(TraceSessionBuilder.WinsockAfdProviderGuid);
         reader.SubscribeManifestEvents(TraceSessionBuilder.DotNetRuntimeProviderGuid);
+        reader.ProcessorIdleAccounting += x => processorIdleSnapshots.Add(new(
+            x.Timestamp.Ticks, x.Version, x.Group, x.Number, x.ResetCount, x.StartTime, x.StateTimes));
+        reader.ProcessorIdleAccountingDecodeFailed += (in ProcessorIdleAccountingDecodeFailure _) => processorIdleAccountingDecodeFailures++;
         reader.ManifestEvent += (in ManifestEventInfo x) =>
         {
-            if (x.ProviderId == TraceSessionBuilder.KernelProcessorPowerProviderGuid && x.EventId == 19)
-            {
-                if (ProcessorIdleAccountingParser.TryParse(x.Version, x.Payload, x.Timestamp.Ticks, out ProcessorIdleSnapshot? snapshot) &&
-                    snapshot is not null)
-                    processorIdleSnapshots.Add(snapshot);
-                else
-                    processorIdleAccountingDecodeFailures++;
-            }
             DeviceSource source = x.ProviderId == TraceSessionBuilder.KernelPnPProviderGuid ? DeviceSource.PnP
                 : x.ProviderId == TraceSessionBuilder.WlanAutoConfigProviderGuid ? DeviceSource.Wlan
                 : x.ProviderId == TraceSessionBuilder.AudioProviderGuid ? DeviceSource.Audio
