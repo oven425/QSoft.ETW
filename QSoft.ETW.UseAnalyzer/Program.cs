@@ -33,6 +33,7 @@ try
     var interruptPending = reader.UseInterruptHandlingData();
     var usbPending = reader.UseUsbData();
     var meterPending = reader.UseEnergyMeterData();
+    var processPending = reader.UseProcesses();
     reader.ProcessFile(path);
     ICpuSchedulingDataSource cpu = cpuPending.Result;
     IMemoryUtilizationDataSource memory = memoryPending.Result;
@@ -54,6 +55,7 @@ try
     var meterSeries = meter.GetEnergyMeterSeries(cpu.Grid);
     MemoryUtilizationSeries memorySeries = memory.GetMemorySeries(cpu.Grid, (uint)MemoryUtilizationEventInfo.PageSizeBytes);
     WindowObservations observations = new WindowAnalyzer(cpu, disk, network, faults, memorySeries).Analyze(0, cpu.Grid.Count);
+    var processRanking = new ProcessCpuRanking(cpu, processPending.Result).Rank(0, cpu.Grid.Count);
     Console.WriteLine($"追蹤：{cpu.Grid.Start:O} 至 {cpu.Grid.End:O}；格線數 {cpu.Grid.Count}");
     Console.WriteLine($"CSwitch={cpu.SwitchEvents:N0}，ReadyThread={cpu.ReadyEvents:N0}，記憶體快照={memory.Snapshots.Count:N0}");
     Console.WriteLine($"核心={cpu.Processors.Count}，已歸屬 PID={cpu.Processes.Count}，未歸屬執行秒數={cpu.UnattributedRunningSeconds.Sum():F3}");
@@ -79,6 +81,7 @@ try
     Console.WriteLine($"全程已觀察非 Idle 佔比={cpuPercent}（非完整 CPU 使用率）；磁碟完成事件延遲 p95={responseP95}，樣本={observations.DiskResponseSamples:N0}。");
     string available = observations.MinimumAvailableMiB is double mib ? $"{mib:F1} MiB" : "無快照";
     Console.WriteLine($"可用記憶體快照最低值={available}，快照={observations.MemorySamples:N0}；網路與 hard fault 統計僅反映已觀察事件。");
+    Console.WriteLine($"已觀察排程 PID={processRanking.Count:N0}，同視窗生命週期不唯一={processRanking.Count(x => x.AmbiguousLifetime):N0}；排名不是問題成因。");
     return 0;
 }
 catch (Exception ex)
