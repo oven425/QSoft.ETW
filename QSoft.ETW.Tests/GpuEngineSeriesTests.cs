@@ -20,6 +20,30 @@ public class GpuEngineSeriesTests
         Assert.Equal(2, engine.BusySeconds.Coarsen(3).Sum(0));
     }
 
+    [Fact]
+    public void ProcessIntervalsMergePerNodeAndExcludeUnknownOrUnfinished()
+    {
+        var start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var grid = new TimeGrid(start, start.AddSeconds(2.5), TimeSpan.FromSeconds(1));
+        GpuEngineExecution Make(uint? pid, uint node, double begin, double? end) => new()
+        {
+            AdapterId = 1, NodeOrdinal = node, EngineAffinity = 0, ContextHandle = 1,
+            ProcessId = pid, PacketType = default, SubmissionId = 1,
+            SubmitTime = start.AddSeconds(begin), CompleteTime = end is double value ? start.AddSeconds(value) : null
+        };
+        var source = new FakeGpuSource(start)
+        {
+            Executions = [Make(7, 0, .5, 1.5), Make(7, 0, 1, 2), Make(7, 1, 1, 1.5),
+                Make(8, 0, 2, 3), Make(null, 0, 0, 1), Make(7, 0, 0, null), Make(7, 0, 2, 1)]
+        };
+        var result = source.GetGpuProcessExecutionSeries(grid);
+        Assert.Equal([.5, 1.5, 0], result.EngineSeconds[7]);
+        Assert.Equal([0, 0, .5], result.EngineSeconds[8]);
+        Assert.Equal(1, result.MissingProcessCount);
+        Assert.Equal(1, result.IncompleteCount);
+        Assert.Equal(1, result.InvalidIntervalCount);
+    }
+
     private sealed class FakeGpuSource(DateTime traceStart) : IGpuDataSource
     {
         public DateTime LastWindowEnd { get; private set; }
@@ -27,7 +51,8 @@ public class GpuEngineSeriesTests
         public IReadOnlyList<GpuNodeRecord> Nodes => [];
         public IReadOnlyList<GpuSegmentRecord> Segments => [];
         public IReadOnlyList<GpuDmaPacket> DmaPackets => [];
-        public IReadOnlyList<GpuEngineExecution> EngineExecutions => [];
+        public IReadOnlyList<GpuEngineExecution> Executions { get; init; } = [];
+        public IReadOnlyList<GpuEngineExecution> EngineExecutions => Executions;
         public IReadOnlyList<GpuSegmentResidencySample> SegmentResidencySamples => [];
         public IReadOnlyList<GpuProcessMemoryUsageChange> ProcessMemoryUsageChanges => [];
         public IReadOnlyList<GpuPerformanceSample> PerformanceSamples => [];
