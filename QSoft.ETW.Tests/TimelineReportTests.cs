@@ -61,7 +61,8 @@ public class TimelineReportTests
 
     private static TimelineEvents EmptyEvents(TimeGrid grid) =>
         TimelineEvents.Create(grid, new AudioAccumulator(grid), new GpuTdrAccumulator(grid),
-            new WheaAccumulator(grid), new UsbCameraSeries(grid));
+            new WheaAccumulator(grid), new UsbCameraSeries(grid), new TcpipDiagnosticAccumulator(grid),
+            new StorageHealthAccumulator(grid), new MmcssAccumulator(grid));
 
     private sealed record FakeProcesses(IReadOnlyList<ProcessRecord> Processes) : IProcessDataSource;
 }

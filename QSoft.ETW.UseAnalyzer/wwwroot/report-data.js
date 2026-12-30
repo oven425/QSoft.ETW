@@ -108,7 +108,8 @@ const ReportData = (() => {
         if (data.events !== undefined) {
             const events = data.events;
             if (!events || !events.quality) throw new Error('事件資料不完整。');
-            for (const key of ['audioGlitchRelated', 'gpuTdrRelated', 'whea']) {
+            for (const key of ['audioGlitchRelated', 'gpuTdrRelated', 'whea', 'networkDiagnostics', 'storageDiagnostics', 'mmcssRelated']) {
+                if (events[key] === undefined && ['networkDiagnostics', 'storageDiagnostics', 'mmcssRelated'].includes(key)) continue;
                 if (!Array.isArray(events[key])) throw new Error(`事件類別 ${key} 無效。`);
                 for (const item of events[key]) {
                     if (typeof item.kind !== 'string' || !Array.isArray(item.counts) ||
@@ -126,6 +127,14 @@ const ReportData = (() => {
                 'gpuTdrDecodeIncomplete', 'wheaEvents', 'wheaDecodeIncomplete'])
                 if (!Number.isSafeInteger(events.quality[key]) || events.quality[key] < 0)
                     throw new Error(`事件資料品質 ${key} 無效。`);
+            for (const [series, count, incomplete] of [
+                ['networkDiagnostics', 'networkEvents', 'networkDecodeIncomplete'],
+                ['storageDiagnostics', 'storageEvents', 'storageDecodeIncomplete'],
+                ['mmcssRelated', 'mmcssEvents', 'mmcssDecodeIncomplete']
+            ]) if (events[series] !== undefined)
+                for (const key of [count, incomplete])
+                    if (!Number.isSafeInteger(events.quality[key]) || events.quality[key] < 0)
+                        throw new Error(`事件資料品質 ${key} 無效。`);
         }
         const { processes: _, ...report } = data;
         return { data: report, durations, processes };
@@ -208,6 +217,9 @@ const ReportData = (() => {
             audioGlitchRelated: data.events.audioGlitchRelated.map(item => ({ kind: item.kind, count: sum(item.counts) })),
             gpuTdrRelated: data.events.gpuTdrRelated.map(item => ({ kind: item.kind, count: sum(item.counts) })),
             whea: data.events.whea.map(item => ({ kind: item.kind, count: sum(item.counts) })),
+            networkDiagnostics: data.events.networkDiagnostics?.map(item => ({ kind: item.kind, count: sum(item.counts) })) ?? null,
+            storageDiagnostics: data.events.storageDiagnostics?.map(item => ({ kind: item.kind, count: sum(item.counts) })) ?? null,
+            mmcssRelated: data.events.mmcssRelated?.map(item => ({ kind: item.kind, count: sum(item.counts) })) ?? null,
             usbVideoFrames: sum(data.events.usbVideoFrames), usbErrors: sum(data.events.usbErrors)
         } : null;
         return { start, end, duration, observedCoreSeconds: observed,

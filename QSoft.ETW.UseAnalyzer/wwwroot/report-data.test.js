@@ -85,14 +85,22 @@ test('aggregates event categories without interpreting them as incident counts',
         audioGlitchRelated: [{ kind: 'EngineGlitch', counts: [1, 2] }],
         gpuTdrRelated: [{ kind: '540', counts: [0, 1] }, { kind: '548', counts: [0, 1] }],
         whea: [{ kind: 'Corrected', counts: [1, 0] }], usbVideoFrames: [20, 10], usbErrors: [0, 1],
+        networkDiagnostics: [{ kind: 'Drop', counts: [2, 1] }],
+        storageDiagnostics: [{ kind: 'Reset', counts: [0, 1] }],
+        mmcssRelated: [{ kind: 'DeadlineExpired', counts: [1, 0] }],
         quality: { audioEvents: 3, audioDecodeIncomplete: 0, gpuTdrEvents: 2,
-            gpuTdrDecodeIncomplete: 1, wheaEvents: 1, wheaDecodeIncomplete: 0 }
+            gpuTdrDecodeIncomplete: 1, wheaEvents: 1, wheaDecodeIncomplete: 0,
+            networkEvents: 3, networkDecodeIncomplete: 1, storageEvents: 1, storageDecodeIncomplete: 0,
+            mmcssEvents: 1, mmcssDecodeIncomplete: 0 }
     };
     const result = analyze(prepare(data), 1, 2);
     assert.deepEqual(result.events.gpuTdrRelated.map(x => x.count), [1, 1]);
     assert.equal(result.events.audioGlitchRelated[0].count, 2);
     assert.equal(result.events.usbVideoFrames, 10);
     assert.equal(result.events.usbErrors, 1);
+    assert.equal(result.events.networkDiagnostics[0].count, 1);
+    assert.equal(result.events.storageDiagnostics[0].kind, 'Reset');
+    assert.equal(result.events.mmcssRelated[0].count, 0);
     data.events.usbErrors = [0];
     assert.throws(() => prepare(data), /格線無效/);
 });

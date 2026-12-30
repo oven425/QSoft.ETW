@@ -71,10 +71,16 @@
             .slice(0, 4).map(g => `Adapter ${g.adapterId} / Node ${g.nodeOrdinal} ${g.name}：${format(g.observedBusyPercent)}${g.observedBusyPercent === null ? '' : '%'}`);
         if (!gpuRows.length) gpuRows.push('無 Node 資料；不代表閒置。');
         const eventTotal = series => series.reduce((sum, item) => sum + item.count, 0);
+        const eventDetails = (title, series) => {
+            if (series === null) return `${title}：此報告未提供`;
+            const active = series.filter(item => item.count > 0).map(item => `${item.kind} ${item.count}`).join('、');
+            return `${title}：${active || '0 個已觀察事件'}`;
+        };
         const mediaRows = result.events ? [
             `Audio Glitch 相關：${eventTotal(result.events.audioGlitchRelated)} 個已觀察事件（不是故障次數）`,
             `USBVideo 畫面：${result.events.usbVideoFrames} 個已觀察事件`,
-            `USB 錯誤：${result.events.usbErrors} 個事件（所有裝置）`
+            `USB 錯誤：${result.events.usbErrors} 個事件（所有裝置）`,
+            eventDetails('MMCSS 相關', result.events.mmcssRelated)
         ] : ['此報告沒有音訊／相機事件資料。'];
         if (result.events)
             gpuRows.push(`TDR 相關：${eventTotal(result.events.gpuTdrRelated)} 個已觀察事件（不是 TDR 次數）`);
@@ -84,9 +90,11 @@
             metric('記憶體', [`可用快照最低：${format(result.minimumAvailableMiB)}${result.minimumAvailableMiB === null ? '' : ' MiB'}`,
                 `快照：${result.memorySamples}；HardFault：${result.hardFaults} 個已觀察事件`]),
             metric('網路', [`傳送：${mbps(result.networkSendBytes)} MiB/s`, `接收：${mbps(result.networkReceiveBytes)} MiB/s`,
-                `TCP 重傳：${result.tcpRetransmitEvents} 個已觀察事件`]),
+                `TCP 重傳：${result.tcpRetransmitEvents} 個已觀察事件`,
+                result.events ? `${eventDetails('TCPIP 診斷', result.events.networkDiagnostics)}（事件不等於封包）` : '未提供 TCPIP 診斷']),
             metric('磁碟', [`讀取：${mbps(result.diskReadBytes)} MiB/s；寫入：${mbps(result.diskWriteBytes)} MiB/s`,
-                `完成事件延遲 p95：${p95}（${result.diskResponseSamples} 樣本）`]),
+                `完成事件延遲 p95：${p95}（${result.diskResponseSamples} 樣本）`,
+                result.events ? `${eventDetails('儲存診斷', result.events.storageDiagnostics)}（Reset/Retry 不必然失敗）` : '未提供儲存診斷']),
             metric('GPU Node', gpuRows),
             metric('音訊／相機', mediaRows),
             metric('硬體事件', result.events ? [`WHEA：${eventTotal(result.events.whea)} 個已觀察事件`] : ['此報告沒有 WHEA 事件資料。']));
@@ -166,6 +174,9 @@
             if (model.data.events) {
                 const q = model.data.events.quality;
                 quality.push(`整段追蹤解碼不完整：Audio ${q.audioDecodeIncomplete}、TDR ${q.gpuTdrDecodeIncomplete}、WHEA ${q.wheaDecodeIncomplete}`);
+                if (model.data.events.networkDiagnostics !== undefined) quality.push(`TCPIP 解碼不完整 ${q.networkDecodeIncomplete}`);
+                if (model.data.events.storageDiagnostics !== undefined) quality.push(`儲存解碼不完整 ${q.storageDecodeIncomplete}`);
+                if (model.data.events.mmcssRelated !== undefined) quality.push(`MMCSS 解碼不完整 ${q.mmcssDecodeIncomplete}`);
             }
             el('quality').textContent = quality.join('；');
             render();
