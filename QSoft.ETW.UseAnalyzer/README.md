@@ -1,6 +1,6 @@
 # USE Analyzer
 
-目前可檢查 ETL 的 CPU 排程、中斷、DiskIo、儲存裝置、WHEA、網路、記憶體、GPU、USBVideo、Audio 與 MMCSS 資料；尚未實作評分或 HTML 報表。
+目前可檢查 ETL 的 CPU 排程、中斷、DiskIo、儲存裝置、WHEA、網路、記憶體、GPU、USBVideo、Audio、MMCSS 與能源計量資料；尚未實作評分或 HTML 報表。
 
 ```powershell
 dotnet test QSoft.ETW.Tests\QSoft.ETW.Tests.csproj
@@ -41,3 +41,5 @@ ISR/DPC 時間為已觀察區間的總和；區間可能巢狀或重疊，不可
 目前處理器編號也未區分 processor group。長 DPC 以完成時間統計超過 100 微秒的事件。
 USBVideo 畫面來源未區分相機或串流，因此只彙總完成數，不以相鄰事件推論掉幀；
 USB 錯誤事件包含所有裝置，不能直接視為相機錯誤。
+能源計量以區間內功率均勻為假設，依重疊時間分配至格線；不同通道不可任意相加。
+既有來源會把計量器讀數倒退轉成零耗能，因而無法在此區分重置與真正的零耗能。

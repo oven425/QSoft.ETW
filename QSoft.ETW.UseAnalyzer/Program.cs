@@ -31,6 +31,7 @@ try
     var gpuPending = reader.UseGpuData();
     var interruptPending = reader.UseInterruptHandlingData();
     var usbPending = reader.UseUsbData();
+    var meterPending = reader.UseEnergyMeterData();
     reader.ProcessFile(path);
     ICpuSchedulingDataSource cpu = cpuPending.Result;
     IMemoryUtilizationDataSource memory = memoryPending.Result;
@@ -48,6 +49,8 @@ try
     var interruptSeries = interrupts.GetInterruptSeries(cpu.Grid);
     IUsbDataSource usb = usbPending.Result;
     var usbSeries = usb.GetUsbCameraSeries(cpu.Grid);
+    IEnergyMeterDataSource meter = meterPending.Result;
+    var meterSeries = meter.GetEnergyMeterSeries(cpu.Grid);
     Console.WriteLine($"追蹤：{cpu.Grid.Start:O} 至 {cpu.Grid.End:O}；格線數 {cpu.Grid.Count}");
     Console.WriteLine($"CSwitch={cpu.SwitchEvents:N0}，ReadyThread={cpu.ReadyEvents:N0}，記憶體快照={memory.Snapshots.Count:N0}");
     Console.WriteLine($"核心={cpu.Processors.Count}，已歸屬 PID={cpu.Processes.Count}，未歸屬執行秒數={cpu.UnattributedRunningSeconds.Sum():F3}");
@@ -66,6 +69,7 @@ try
     Console.WriteLine($"GPU Node={gpuSeries.Count:N0}，執行區間={gpu.EngineExecutions.Count:N0}，無法關聯 DMA Submit={gpu.UnresolvedDmaSubmitCount:N0}；未觀察到事件不代表 GPU 閒置。");
     Console.WriteLine($"ISR={interrupts.InterruptServiceRoutines.Count:N0}，DPC={interrupts.DeferredProcedureCalls.Count:N0}，長 DPC 完成={interruptSeries.Values.Sum(x => x.LongDpcCompletions.Sum()):N0}；缺少事件不代表沒有中斷。");
     Console.WriteLine($"USBVideo 畫面={usbSeries.VideoFrames.Sum():N0}，USB 錯誤事件={usbSeries.UsbErrors.Sum():N0}；USB 錯誤不一定與相機有關。");
+    Console.WriteLine($"能源計量通道={meterSeries.Count:N0}，計量區間={meter.Intervals.Count:N0}；不同通道不可任意相加。");
     return 0;
 }
 catch (Exception ex)
