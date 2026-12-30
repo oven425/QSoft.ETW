@@ -24,6 +24,8 @@ try
     var faultsPending = reader.UseHardFaultData();
     var networkPending = reader.UseNetworkData();
     var tcpipPending = reader.UseTcpipDiagnosticData();
+    var storagePending = reader.UseStorageHealthData();
+    var wheaPending = reader.UseWheaData();
     reader.ProcessFile(path);
     ICpuSchedulingDataSource cpu = cpuPending.Result;
     IMemoryUtilizationDataSource memory = memoryPending.Result;
@@ -31,6 +33,8 @@ try
     IHardFaultDataSource faults = faultsPending.Result;
     INetworkDataSource network = networkPending.Result;
     ITcpipDiagnosticDataSource tcpip = tcpipPending.Result;
+    IStorageHealthDataSource storage = storagePending.Result;
+    IWheaDataSource whea = wheaPending.Result;
     Console.WriteLine($"追蹤：{cpu.Grid.Start:O} 至 {cpu.Grid.End:O}；格線數 {cpu.Grid.Count}");
     Console.WriteLine($"CSwitch={cpu.SwitchEvents:N0}，ReadyThread={cpu.ReadyEvents:N0}，記憶體快照={memory.Snapshots.Count:N0}");
     Console.WriteLine($"核心={cpu.Processors.Count}，已歸屬 PID={cpu.Processes.Count}，未歸屬執行秒數={cpu.UnattributedRunningSeconds.Sum():F3}");
@@ -44,6 +48,7 @@ try
     Console.WriteLine($"HardFault={faults.EventCount:N0}，位元組={faults.Bytes.Sum():N0}，缺少延遲={faults.MissingLatencyCount:N0}；未觀察到事件不代表 provider 已啟用。");
     Console.WriteLine($"網路傳輸事件={network.TransferEvents:N0}，傳送位元組={network.System.SendBytes.Sum():N0}，接收位元組={network.System.ReceiveBytes.Sum():N0}（含 loopback）");
     Console.WriteLine($"TCP 重傳事件={network.TcpRetransmitEvents.Sum():N0}，TCPIP 診斷事件={tcpip.EventCount:N0}，保留重要事件={tcpip.Events.Count:N0}，解碼不完整={tcpip.DecodeIncompleteCount:N0}；事件數不等於封包數。");
+    Console.WriteLine($"儲存裝置診斷事件={storage.EventCount:N0}，保留健康相關事件={storage.Events.Count:N0}，解碼不完整={storage.DecodeIncompleteCount:N0}；WHEA 事件={whea.Events.Count:N0}，解碼不完整={whea.DecodeIncompleteCount:N0}。");
     return 0;
 }
 catch (Exception ex)

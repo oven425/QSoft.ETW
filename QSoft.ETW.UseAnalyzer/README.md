@@ -1,6 +1,6 @@
 # USE Analyzer
 
-目前可檢查 ETL 的 CPU 排程、DiskIo、網路與記憶體資料；尚未實作評分或 HTML 報表。
+目前可檢查 ETL 的 CPU 排程、DiskIo、儲存裝置、WHEA、網路與記憶體資料；尚未實作評分或 HTML 報表。
 
 ```powershell
 dotnet test QSoft.ETW.Tests\QSoft.ETW.Tests.csproj
@@ -31,3 +31,5 @@ DiskIo 完成事件的回應時間與 Init/Complete 配對時間分開保存；�
 當成封包重傳率。TCPIP 診斷事件的 header PID 不一定是受影響程序，Drop 事件數也不一定
 等於丟失封包數；來源為回呼期間有效的欄位只複製需要的數值。
 診斷事件保留 Drop、逾時及連線相關失敗的詳細紀錄，其餘種類僅保留每格事件數。
+儲存裝置的 reset/retry 不必然是錯誤，錯誤摘要也可能是累計值；WHEA 只包含追蹤期間
+的事件，不代表既有 Windows 事件記錄檔沒有錯誤。
