@@ -4,6 +4,24 @@ namespace QSoft.ETW.Tests;
 
 public class TimeSeriesTests
 {
+    [Fact]
+    public void HistogramRangeCombinesSamplesInsteadOfAveragingPercentiles()
+    {
+        var start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var grid = new TimeGrid(start, start.AddSeconds(3), TimeSpan.FromSeconds(1));
+        var series = new HistogramSeries(grid);
+        for (int i = 0; i < 99; i++)
+            series.Add(0, 10);
+        series.Add(1, 1000);
+
+        LogHistogram merged = series.MergeRange(0, 2);
+
+        Assert.Equal(100, merged.Count);
+        Assert.Equal(series.Percentile(0, .95), merged.Percentile(.95));
+        Assert.Null(series.MergeRange(2, 3).Percentile(.95));
+        Assert.Throws<ArgumentOutOfRangeException>(() => series.MergeRange(2, 1));
+    }
+
     private static TimeGrid Grid() =>
         new(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
             new DateTime(2026, 1, 1, 0, 0, 5, 500, DateTimeKind.Utc), TimeSpan.FromSeconds(1));

@@ -108,6 +108,20 @@ public sealed class HistogramSeries
         return _histograms[index]?.Percentile(percentile);
     }
 
+    /// <summary>合併半開區間內的原始直方圖，供滑動視窗計算百分位數。</summary>
+    public LogHistogram MergeRange(int startInclusive, int endExclusive)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(startInclusive);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(startInclusive, _histograms.Length);
+        ArgumentOutOfRangeException.ThrowIfLessThan(endExclusive, startInclusive);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(endExclusive, _histograms.Length);
+        var merged = new LogHistogram();
+        for (int i = startInclusive; i < endExclusive; i++)
+            if (_histograms[i] is { } histogram)
+                merged.Merge(histogram);
+        return merged;
+    }
+
     /// <summary>合併直方圖的各個格線，不對各格線的百分位數取平均。</summary>
     public HistogramSeries Coarsen(int factor)
     {
