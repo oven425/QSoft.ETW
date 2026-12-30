@@ -1,9 +1,10 @@
 # USE Analyzer
 
-目前僅建立專案、共用時間格線及延遲直方圖；尚未實作 ETL 分析、評分或 HTML 報表。
+目前可檢查 ETL 的 CPU 排程與記憶體資料；尚未實作評分或 HTML 報表。
 
 ```powershell
 dotnet test QSoft.ETW.Tests\QSoft.ETW.Tests.csproj
+dotnet run --project QSoft.ETW.UseAnalyzer -- --probe <file.etl>
 ```
 
 完整方案包含 C++ 專案，需使用 Visual Studio MSBuild 建置。時間格線使用半開區間
@@ -16,3 +17,8 @@ dotnet test QSoft.ETW.Tests\QSoft.ETW.Tests.csproj
 
 記憶體快照可使用 `GetMemorySeries(grid, memoryPageSizeBytes)` 轉為 MiB；缺少快照的格線
 保持未知，呼叫端需從 ETL 取得實際分頁大小，不可預設是 4 KiB。
+
+CPU 排程序列只涵蓋能由 CSwitch / ReadyThread 觀察的區間；未修正 DPC/ISR，且尚未支援
+processor group，因此不能直接當作完整 CPU 使用率。需同時檢查事件遺失及歸屬品質；
+沒有 ReadyThread 事件並不能證明其 provider 已啟用。程序序列依 PID 彙整，不區分
+同一 PID 的不同生命週期；未觀察到起點的排程區間不會推定。

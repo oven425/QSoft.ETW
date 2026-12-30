@@ -1,2 +1,39 @@
-﻿Console.Error.WriteLine("USE 分析器尚未實作；目前僅建立專案及時間格線基礎。");
-return 1;
+﻿using QSoft.ETW;
+using System.Text;
+
+Console.OutputEncoding = Encoding.UTF8;
+if (args is ["--help"] or ["-h"])
+{
+    Console.WriteLine("用法：QSoft.ETW.UseAnalyzer --probe <file.etl>");
+    Console.WriteLine("目前僅提供資料來源檢查；評分與報表尚未實作。");
+    return 0;
+}
+
+if (args is not ["--probe", var path])
+{
+    Console.Error.WriteLine("目前僅支援 --probe <file.etl>；使用 --help 查看用法。");
+    return 1;
+}
+
+try
+{
+    var reader = new EtlFileReader();
+    var cpuPending = reader.UseCpuSchedulingData();
+    var memoryPending = reader.UseMemoryUtilizationData();
+    reader.ProcessFile(path);
+    ICpuSchedulingDataSource cpu = cpuPending.Result;
+    IMemoryUtilizationDataSource memory = memoryPending.Result;
+    Console.WriteLine($"追蹤：{cpu.Grid.Start:O} 至 {cpu.Grid.End:O}；格線數 {cpu.Grid.Count}");
+    Console.WriteLine($"CSwitch={cpu.SwitchEvents:N0}，ReadyThread={cpu.ReadyEvents:N0}，記憶體快照={memory.Snapshots.Count:N0}");
+    Console.WriteLine($"核心={cpu.Processors.Count}，已歸屬 PID={cpu.Processes.Count}，未歸屬執行秒數={cpu.UnattributedRunningSeconds.Sum():F3}");
+    Console.WriteLine($"已觀察核心秒數={cpu.Processors.Values.Sum(x => x.ObservedSeconds.Sum()):F3}，非 Idle 執行秒數={cpu.Processors.Values.Sum(x => x.BusySeconds.Sum()):F3}（未修正 DPC/ISR）");
+    Console.WriteLine($"已觀察 Ready 秒數={cpu.ReadySeconds.Sum():F3}，已完成 Ready 樣本={Enumerable.Range(0, cpu.Grid.Count).Sum(i => cpu.CompletedReadyLatency.Count(i)):N0}，未完成區間={cpu.IncompleteReadyIntervals:N0}");
+    Console.WriteLine($"切換不一致={cpu.MismatchedSwitches:N0}，事件倒序={cpu.OutOfOrderEvents:N0}，重複 Ready={cpu.DuplicateReadyEvents:N0}，缺少 Ready 轉換={cpu.MissingReadyTransitions:N0}");
+    Console.WriteLine($"事件遺失={cpu.EventsLost:N0}，緩衝區遺失={cpu.BuffersLost:N0}；ReadyThread=0 不代表 provider 已啟用且無等待。");
+    return 0;
+}
+catch (Exception ex)
+{
+    Console.Error.WriteLine($"{ex.GetType().Name}: {ex.Message}");
+    return 1;
+}
