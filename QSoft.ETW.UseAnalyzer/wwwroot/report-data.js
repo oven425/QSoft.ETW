@@ -8,7 +8,7 @@ const ReportData = (() => {
     }
 
     function prepare(data) {
-        if (!data || data.schemaVersion !== 1 || data.bucketSeconds !== 1 ||
+        if (!data || ![1, 2].includes(data.schemaVersion) || data.bucketSeconds !== 1 ||
             !Array.isArray(data.buckets) || data.buckets.length === 0 ||
             !Array.isArray(data.processes) || !Array.isArray(data.gpuEngines) || !data.evidence ||
             typeof data.traceStart !== 'string')
@@ -76,15 +76,24 @@ const ReportData = (() => {
                     throw new Error('程序名稱無效。');
             }
             const indexes = [], running = [0], ready = [0], waiting = [0];
-            for (const sample of p.samples) {
-                if (!Number.isInteger(sample.bucket) || sample.bucket < 0 ||
-                    sample.bucket >= data.buckets.length || sample.bucket <= (indexes.at(-1) ?? -1))
+            function addSample(bucket, runningSeconds, readySeconds, waitingSeconds) {
+                if (!Number.isInteger(bucket) || bucket < 0 ||
+                    bucket >= data.buckets.length || bucket <= (indexes.at(-1) ?? -1))
                     throw new Error('程序樣本的格線索引無效。');
-                for (const key of ['runningSeconds', 'readySeconds', 'waitingSeconds']) number(sample[key], key);
-                indexes.push(sample.bucket);
-                running.push(running.at(-1) + sample.runningSeconds);
-                ready.push(ready.at(-1) + sample.readySeconds);
-                waiting.push(waiting.at(-1) + sample.waitingSeconds);
+                number(runningSeconds, 'runningSeconds'); number(readySeconds, 'readySeconds');
+                number(waitingSeconds, 'waitingSeconds');
+                indexes.push(bucket);
+                running.push(running.at(-1) + runningSeconds);
+                ready.push(ready.at(-1) + readySeconds);
+                waiting.push(waiting.at(-1) + waitingSeconds);
+            }
+            if (data.schemaVersion === 1) {
+                for (const sample of p.samples)
+                    addSample(sample.bucket, sample.runningSeconds, sample.readySeconds, sample.waitingSeconds);
+            } else {
+                if (p.samples.length % 4 !== 0) throw new Error('程序樣本資料不完整。');
+                for (let i = 0; i < p.samples.length; i += 4)
+                    addSample(p.samples[i], p.samples[i + 1], p.samples[i + 2], p.samples[i + 3]);
             }
             return { processId: p.processId, lifetimes: p.lifetimes, indexes, running, ready, waiting };
         });
@@ -118,7 +127,8 @@ const ReportData = (() => {
                 if (!Number.isSafeInteger(events.quality[key]) || events.quality[key] < 0)
                     throw new Error(`事件資料品質 ${key} 無效。`);
         }
-        return { data, durations, processes };
+        const { processes: _, ...report } = data;
+        return { data: report, durations, processes };
     }
 
     function lowerBound(values, target) {

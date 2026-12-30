@@ -96,3 +96,12 @@ test('aggregates event categories without interpreting them as incident counts',
     data.events.usbErrors = [0];
     assert.throws(() => prepare(data), /格線無效/);
 });
+
+test('version 2 compact samples match version 1 and reject truncated data', () => {
+    const old = fixture(), compact = fixture();
+    compact.schemaVersion = 2;
+    compact.processes[0].samples = [0, 1, .2, 0, 1, .25, 0, 0];
+    assert.deepEqual(analyze(prepare(compact), 0, 2), analyze(prepare(old), 0, 2));
+    compact.processes[0].samples.pop();
+    assert.throws(() => prepare(compact), /不完整/);
+});

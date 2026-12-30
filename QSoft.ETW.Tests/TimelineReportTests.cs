@@ -31,6 +31,7 @@ public class TimelineReportTests
         using JsonDocument json = JsonDocument.Parse(
             JsonSerializer.SerializeToUtf8Bytes(report, TimelineJsonContext.Default.TimelineReport));
         JsonElement root = json.RootElement;
+        Assert.Equal(2, root.GetProperty("schemaVersion").GetInt32());
         Assert.Equal(3, root.GetProperty("buckets").GetArrayLength());
         Assert.Equal(.5, root.GetProperty("buckets")[2].GetProperty("observations").GetProperty("durationSeconds").GetDouble());
         Assert.Equal(1, root.GetProperty("buckets")[0].GetProperty("diskResponseBins")[0].GetProperty("count").GetInt64());
@@ -39,7 +40,10 @@ public class TimelineReportTests
         Assert.Equal(42u, process.GetProperty("processId").GetUInt32());
         Assert.Equal(2, process.GetProperty("lifetimes").GetArrayLength());
         Assert.Equal(.5, process.GetProperty("lifetimes")[1].GetProperty("startSeconds").GetDouble());
-        Assert.Equal(3, process.GetProperty("samples").GetArrayLength());
+        Assert.Equal(12, process.GetProperty("samples").GetArrayLength());
+        Assert.Equal(0, process.GetProperty("samples")[0].GetInt32());
+        Assert.Equal(1, process.GetProperty("samples")[1].GetDouble());
+        Assert.Equal(1, process.GetProperty("samples")[4].GetInt32());
     }
 
     [Fact]

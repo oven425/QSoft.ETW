@@ -4,10 +4,9 @@ using QSoft.ETW;
 namespace QSoft.ETW.UseAnalyzer.Analysis;
 
 internal sealed record TimelineBucket(WindowObservations Observations, IReadOnlyList<HistogramBin> DiskResponseBins);
-internal sealed record TimelineProcessSample(int Bucket, double RunningSeconds, double ReadySeconds, double WaitingSeconds);
 internal sealed record TimelineProcessLifetime(double? StartSeconds, double? EndSeconds, string? ImageName);
 internal sealed record TimelineProcess(uint ProcessId, IReadOnlyList<TimelineProcessLifetime> Lifetimes,
-    IReadOnlyList<TimelineProcessSample> Samples);
+    IReadOnlyList<double> Samples);
 internal sealed record TimelineGpuEngine(int AdapterId, uint NodeOrdinal, string Name, IReadOnlyList<double?> BusySeconds);
 
 /// <summary>保留一秒格線與可合併直方圖，供用戶端分析不同視窗。</summary>
@@ -41,12 +40,17 @@ internal sealed record TimelineReport(
         foreach (var (pid, series) in cpu.Processes)
         {
             if (pid == 0) continue;
-            var samples = new List<TimelineProcessSample>();
+            var samples = new List<double>();
             for (int i = 0; i < grid.Count; i++)
             {
                 double running = series.RunningSeconds[i], ready = series.ReadySeconds[i], waiting = series.WaitingSeconds[i];
                 if (running != 0 || ready != 0 || waiting != 0)
-                    samples.Add(new(i, running, ready, waiting));
+                {
+                    samples.Add(i);
+                    samples.Add(running);
+                    samples.Add(ready);
+                    samples.Add(waiting);
+                }
             }
             if (samples.Count > 0)
                 processData.Add(new(pid, lifetimes.GetValueOrDefault(pid) ?? [], samples));
@@ -60,7 +64,7 @@ internal sealed record TimelineReport(
             for (int i = 0; i < grid.Count; i++) busy[i] = item.BusySeconds.Sum(i);
             engines.Add(new(item.AdapterId, item.NodeOrdinal, item.DisplayName, busy));
         }
-        return new(1, grid.Start, grid.End, grid.Bucket.TotalSeconds, buckets, processData,
+        return new(2, grid.Start, grid.End, grid.Bucket.TotalSeconds, buckets, processData,
             engines, gpuExecutionIntervals, gpuUnresolvedDmaSubmissions, evidence, ExperimentalScoring.Configuration, events);
     }
 
