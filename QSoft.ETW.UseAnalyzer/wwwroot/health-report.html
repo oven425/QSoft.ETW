@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ETW USE 時間軸分析</title>
+<style>
+    :root { color-scheme: dark; font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; background: #1e1e1e; color: #e8e8e8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: .8rem 1rem; background: #252526; border-bottom: 1px solid #444; }
+    h1 { font-size: 1.1rem; margin: 0; }
+    h2 { font-size: 1rem; margin: .2rem 0 .7rem; }
+    h3 { font-size: .9rem; margin: .7rem 0 .3rem; }
+    button, select, input { font: inherit; }
+    button, select, input[type=file] { color: inherit; background: #38383c; border: 1px solid #666; border-radius: 3px; padding: .3rem; }
+    #message { padding: .65rem 1rem; color: #f0c975; background: #3b321d; }
+    main { padding: 1rem; display: grid; grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); gap: 1rem; }
+    .panel { background: #252526; padding: 1rem; border: 1px solid #3c3c3c; border-radius: 4px; min-width: 0; }
+    .score { font-size: 2rem; color: #a7abb0; }
+    .hint { color: #b7b7b7; font-size: .85rem; line-height: 1.5; }
+    .content { display: grid; gap: 1rem; min-width: 0; }
+    .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .6rem; }
+    .metric { padding: .65rem; background: #303034; border-left: 3px solid #4bb3ef; }
+    .metric strong { display: block; margin-bottom: .35rem; }
+    .metric div { font-size: .88rem; line-height: 1.5; overflow-wrap: anywhere; }
+    .table-wrap { max-height: 250px; overflow: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: .88rem; }
+    th, td { padding: .35rem .5rem; border-bottom: 1px solid #3c3c3c; text-align: right; white-space: nowrap; }
+    th:first-child, td:first-child { text-align: left; }
+    th { position: sticky; top: 0; background: #303034; }
+    .timeline { margin: 0 1rem 1rem; }
+    .controls { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+    .time-label { font-family: Consolas, monospace; color: #73c8ff; }
+    .lane { display: grid; grid-template-columns: 3rem minmax(0, 1fr) 8rem; align-items: center; gap: .5rem; margin-top: .6rem; }
+    .lane canvas { display: block; width: 100%; height: 35px; background: #202024; }
+    .lane input { width: 100%; }
+    .lane span { font-family: Consolas, monospace; font-size: .83rem; }
+    @media (max-width: 720px) { main { grid-template-columns: 1fr; } .lane { grid-template-columns: 2rem minmax(0, 1fr) 5rem; } }
+</style>
+<script defer src="report-data.js"></script>
+<script defer src="health-report.js"></script>
+</head>
+<body>
+<header>
+    <h1>ETW USE 時間軸分析</h1>
+    <label>開啟時間軸 JSON <input id="file" type="file" accept=".json,application/json"></label>
+    <span id="trace" class="hint">尚未載入</span>
+</header>
+<div id="message" role="status">請選擇以 --timeline 產生的 JSON。檔案不會上傳。</div>
+<main>
+    <aside class="panel">
+        <h2>視窗評分</h2>
+        <div class="score">—</div>
+        <p class="hint">探索性評分尚未連接；資料不足不會視為健康。</p>
+        <h3>資料限制</h3>
+        <div id="quality" class="hint">尚未載入。</div>
+    </aside>
+    <div class="content">
+        <section class="panel">
+            <h2>資源觀察快照</h2>
+            <div class="metrics" id="metrics"></div>
+            <p class="hint">數值僅代表觀察到的事件；沒有事件不證明 provider 已啟用或資源閒置。</p>
+        </section>
+        <section class="panel">
+            <h2>程序 CPU 排名</h2>
+            <p class="hint">依已觀察執行時間排序；百分比以一個核心為 100%，不是問題成因或完整資源排名。</p>
+            <div class="table-wrap">
+                <table><thead><tr><th>程序</th><th>PID</th><th>CPU（一核心）</th><th>執行秒</th><th>Ready 秒</th></tr></thead>
+                <tbody id="ranking"></tbody></table>
+            </div>
+        </section>
+    </div>
+</main>
+<section class="panel timeline">
+    <h2>時間軸 <span class="hint">三層以相對追蹤起點的秒／分／時定位，圖形顯示已觀察非 Idle 佔比。</span></h2>
+    <div class="controls">
+        <button id="previous" type="button" disabled>◀ 上一秒</button>
+        <button id="play" type="button" disabled>▶ 播放</button>
+        <button id="next" type="button" disabled>下一秒 ▶</button>
+        <label>視窗
+            <select id="window" disabled>
+                <option value="1">1 秒</option><option value="10" selected>10 秒</option>
+                <option value="30">30 秒</option><option value="60">1 分</option>
+                <option value="300">5 分</option><option value="3600">1 小時</option>
+            </select>
+        </label>
+        <span id="position" class="time-label">—</span>
+        <span id="window-label" class="hint"></span>
+    </div>
+    <div class="lane"><label for="second">秒</label><div><canvas id="seconds-chart"></canvas><input id="second" type="range" min="0" max="59" value="0" disabled></div><span id="second-label">—</span></div>
+    <div class="lane"><label for="minute">分</label><div><canvas id="minutes-chart"></canvas><input id="minute" type="range" min="0" max="59" value="0" disabled></div><span id="minute-label">—</span></div>
+    <div class="lane"><label for="hour">時</label><div><canvas id="hours-chart"></canvas><input id="hour" type="range" min="0" max="0" value="0" disabled></div><span id="hour-label">—</span></div>
+</section>
+</body>
+</html>

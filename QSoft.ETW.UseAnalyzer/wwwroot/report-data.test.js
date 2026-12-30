@@ -13,7 +13,9 @@ function bucket(duration, cpu, memory, bins) {
     }, diskResponseBins: bins };
 }
 function fixture() {
-    return { schemaVersion: 1, bucketSeconds: 1, evidence: {},
+    const quality = { isKnownIncomplete: false, limitations: [] };
+    return { schemaVersion: 1, bucketSeconds: 1, traceStart: '2026-01-01T00:00:00Z',
+        evidence: { cpu: quality, readyThread: quality, memory: quality, disk: quality, network: quality, hardFault: quality },
         buckets: [bucket(1, 100, 100, [{ upperBoundMicroseconds: 1000, count: 99 }]),
             bucket(.5, 0, null, [{ upperBoundMicroseconds: 100000, count: 1 }])],
         processes: [{ processId: 42, lifetimes: [

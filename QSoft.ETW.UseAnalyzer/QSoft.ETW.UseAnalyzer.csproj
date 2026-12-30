@@ -12,4 +12,10 @@
     <ProjectReference Include="..\QSoft.ETW\QSoft.ETW.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="wwwroot\health-report.html" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="wwwroot\health-report.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="wwwroot\report-data.js" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

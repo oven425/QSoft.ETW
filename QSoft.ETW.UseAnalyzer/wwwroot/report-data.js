@@ -10,8 +10,14 @@ const ReportData = (() => {
     function prepare(data) {
         if (!data || data.schemaVersion !== 1 || data.bucketSeconds !== 1 ||
             !Array.isArray(data.buckets) || data.buckets.length === 0 ||
-            !Array.isArray(data.processes) || !Array.isArray(data.gpuEngines) || !data.evidence)
+            !Array.isArray(data.processes) || !Array.isArray(data.gpuEngines) || !data.evidence ||
+            typeof data.traceStart !== 'string')
             throw new Error('不是支援的時間軸報告格式。');
+        for (const key of ['cpu', 'readyThread', 'memory', 'disk', 'network', 'hardFault']) {
+            const evidence = data.evidence[key];
+            if (!evidence || typeof evidence.isKnownIncomplete !== 'boolean' || !Array.isArray(evidence.limitations))
+                throw new Error(`資料品質 ${key} 不完整。`);
+        }
 
         const durations = [0];
         for (const bucket of data.buckets) {
@@ -67,7 +73,8 @@ const ReportData = (() => {
 
         for (const engine of data.gpuEngines) {
             if (!Array.isArray(engine.busySeconds) || engine.busySeconds.length !== data.buckets.length ||
-                typeof engine.name !== 'string')
+                typeof engine.name !== 'string' || !Number.isSafeInteger(engine.adapterId) ||
+                !Number.isSafeInteger(engine.nodeOrdinal))
                 throw new Error('GPU Node 資料不完整。');
             for (const value of engine.busySeconds) number(value, 'GPU 忙碌時間', true);
         }

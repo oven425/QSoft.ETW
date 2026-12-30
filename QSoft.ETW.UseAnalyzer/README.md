@@ -1,6 +1,6 @@
 # USE Analyzer
 
-目前可檢查 ETL 的 CPU 排程、中斷、DiskIo、儲存裝置、WHEA、網路、記憶體、GPU、USBVideo、Audio、MMCSS 與能源計量資料；尚未提供正式評分或 HTML 報表。
+目前可檢查 ETL 的 CPU 排程、中斷、DiskIo、儲存裝置、WHEA、網路、記憶體、GPU、USBVideo、Audio、MMCSS 與能源計量資料；HTML 時間軸仍為開發中版本，尚未提供正式評分。
 
 ```powershell
 dotnet test QSoft.ETW.Tests\QSoft.ETW.Tests.csproj
@@ -20,10 +20,15 @@ node --test QSoft.ETW.UseAnalyzer\wwwroot\report-data.test.js
 GPU Node 的已觀察忙碌比例來自重建的區間，即使為零也不能證明 GPU 閒置。JSON 中資料品質
 是整段追蹤的摘要，不表示選定視窗的 provider coverage 已知。
 `--timeline` 輸出逐格觀察值、磁碟延遲直方圖非空格線、GPU Node 與逐 PID 稀疏排程資料；
-程序生命週期的時間為相對追蹤起點的秒數。JSON 尚無健康分數與互動式瀏覽器介面。
+程序生命週期的時間為相對追蹤起點的秒數。JSON 尚無健康分數。
 跨格的磁碟延遲百分位數必須合併直方圖格線後計算，不能平均逐格 p95。
 瀏覽器端視窗合併程式會保留未知值，程序名稱僅在視窗有唯一已知生命週期時顯示；
 程序排程依 PID 彙整，因此名稱仍只是觀察關聯，不是因果歸屬。
+
+以瀏覽器開啟 `wwwroot\health-report.html` 並選取 `--timeline` 產生的 JSON，可移動秒／分／時
+控制項並選擇視窗；HTML、JavaScript 與 JSON 是獨立檔案，JSON 不會上傳。建置輸出中的
+`wwwroot` 也包含所需頁面與指令碼。目前排名只涵蓋 CPU，音訊／相機、問題標註和評分尚未接入，
+長時間追蹤的檔案大小與效能尚未驗證。
 
 `TimeSeries` 區分沒有樣本與值為零；粗化時保留總和與樣本數，因此平均值不會平均各格的平均值。
 `HistogramSeries` 粗化時合併直方圖，而不是平均百分位數。兩者的平均皆非時間加權平均。
