@@ -104,7 +104,7 @@ internal sealed class WindowAnalyzer
             p95 is double finite && double.IsFinite(finite) ? finite / 1000 : null, overflow);
     }
 
-    private static void EnsureSameGrid(TimeGrid expected, TimeGrid actual)
+    internal static void EnsureSameGrid(TimeGrid expected, TimeGrid actual)
     {
         if (expected.Start != actual.Start || expected.Start.Kind != actual.Start.Kind ||
             expected.End != actual.End || expected.End.Kind != actual.End.Kind ||

@@ -69,6 +69,15 @@
             result.diskResponseP95Milliseconds === null ? '無樣本' : `${format(result.diskResponseP95Milliseconds, 2)} ms`;
         const gpuRows = result.gpu.slice().sort((a, b) => (b.observedBusyPercent ?? -1) - (a.observedBusyPercent ?? -1))
             .slice(0, 4).map(g => `Adapter ${g.adapterId} / Node ${g.nodeOrdinal} ${g.name}：${format(g.observedBusyPercent)}${g.observedBusyPercent === null ? '' : '%'}`);
+        if (!gpuRows.length) gpuRows.push('無 Node 資料；不代表閒置。');
+        const eventTotal = series => series.reduce((sum, item) => sum + item.count, 0);
+        const mediaRows = result.events ? [
+            `Audio Glitch 相關：${eventTotal(result.events.audioGlitchRelated)} 個已觀察事件（不是故障次數）`,
+            `USBVideo 畫面：${result.events.usbVideoFrames} 個已觀察事件`,
+            `USB 錯誤：${result.events.usbErrors} 個事件（所有裝置）`
+        ] : ['此報告沒有音訊／相機事件資料。'];
+        if (result.events)
+            gpuRows.push(`TDR 相關：${eventTotal(result.events.gpuTdrRelated)} 個已觀察事件（不是 TDR 次數）`);
         el('metrics').replaceChildren(
             metric('CPU', [`已觀察非 Idle：${format(result.observedNonIdlePercent)}${result.observedNonIdlePercent === null ? '' : '%'}`,
                 `Ready：${format(result.observedReadySeconds, 3)} 秒（已觀察）`]),
@@ -78,8 +87,9 @@
                 `TCP 重傳：${result.tcpRetransmitEvents} 個已觀察事件`]),
             metric('磁碟', [`讀取：${mbps(result.diskReadBytes)} MiB/s；寫入：${mbps(result.diskWriteBytes)} MiB/s`,
                 `完成事件延遲 p95：${p95}（${result.diskResponseSamples} 樣本）`]),
-            metric('GPU Node', gpuRows.length ? gpuRows : ['無 Node 資料；不代表閒置。']),
-            metric('音訊／相機', ['此時間軸尚未輸出音訊或相機指標。']));
+            metric('GPU Node', gpuRows),
+            metric('音訊／相機', mediaRows),
+            metric('硬體事件', result.events ? [`WHEA：${eventTotal(result.events.whea)} 個已觀察事件`] : ['此報告沒有 WHEA 事件資料。']));
 
         const rows = result.ranking.slice(0, 30).map(p => {
             const tr = document.createElement('tr');
@@ -151,8 +161,13 @@
             el('trace').textContent = `起點：${model.data.traceStart}；${model.data.buckets.length} 格`;
             el('message').textContent = '僅顯示已觀察資料；未發現缺漏不代表資料完整。';
             const evidence = model.data.evidence;
-            el('quality').textContent = ['cpu', 'readyThread', 'memory', 'disk', 'network', 'hardFault']
-                .map(key => `${key}：${evidence[key].isKnownIncomplete ? '已知缺漏' : '完整性未知'}`).join('；');
+            const quality = ['cpu', 'readyThread', 'memory', 'disk', 'network', 'hardFault']
+                .map(key => `${key}：${evidence[key].isKnownIncomplete ? '已知缺漏' : '完整性未知'}`);
+            if (model.data.events) {
+                const q = model.data.events.quality;
+                quality.push(`整段追蹤解碼不完整：Audio ${q.audioDecodeIncomplete}、TDR ${q.gpuTdrDecodeIncomplete}、WHEA ${q.wheaDecodeIncomplete}`);
+            }
+            el('quality').textContent = quality.join('；');
             render();
         } catch (error) {
             el('message').textContent = `載入失敗：${error.message}`;

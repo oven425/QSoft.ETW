@@ -78,3 +78,21 @@ test('matches capped score rules and skips known incomplete observations', () =>
     assert.equal(full.isPartial, false);
     assert.deepEqual(full.deductions.map(x => x.points), [10, 8]);
 });
+
+test('aggregates event categories without interpreting them as incident counts', () => {
+    const data = fixture();
+    data.events = {
+        audioGlitchRelated: [{ kind: 'EngineGlitch', counts: [1, 2] }],
+        gpuTdrRelated: [{ kind: '540', counts: [0, 1] }, { kind: '548', counts: [0, 1] }],
+        whea: [{ kind: 'Corrected', counts: [1, 0] }], usbVideoFrames: [20, 10], usbErrors: [0, 1],
+        quality: { audioEvents: 3, audioDecodeIncomplete: 0, gpuTdrEvents: 2,
+            gpuTdrDecodeIncomplete: 1, wheaEvents: 1, wheaDecodeIncomplete: 0 }
+    };
+    const result = analyze(prepare(data), 1, 2);
+    assert.deepEqual(result.events.gpuTdrRelated.map(x => x.count), [1, 1]);
+    assert.equal(result.events.audioGlitchRelated[0].count, 2);
+    assert.equal(result.events.usbVideoFrames, 10);
+    assert.equal(result.events.usbErrors, 1);
+    data.events.usbErrors = [0];
+    assert.throws(() => prepare(data), /格線無效/);
+});

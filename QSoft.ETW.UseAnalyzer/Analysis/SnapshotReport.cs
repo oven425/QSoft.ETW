@@ -32,10 +32,7 @@ internal sealed record SnapshotReport(
         var engines = new List<GpuWindowObservation>();
         foreach (GpuEngineSeries item in gpu)
         {
-            TimeGrid sourceGrid = item.BusySeconds.Grid;
-            if (sourceGrid.Start != grid.Start || sourceGrid.Start.Kind != grid.Start.Kind ||
-                sourceGrid.End != grid.End || sourceGrid.End.Kind != grid.End.Kind || sourceGrid.Bucket != grid.Bucket)
-                throw new ArgumentException("GPU 資料來源必須使用相同的時間格線。", nameof(gpu));
+            WindowAnalyzer.EnsureSameGrid(grid, item.BusySeconds.Grid);
             double busy = 0;
             bool missing = false;
             for (int i = start; i < end; i++)

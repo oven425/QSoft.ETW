@@ -96,6 +96,28 @@ const ReportData = (() => {
                 throw new Error('GPU Node 資料不完整。');
             for (const value of engine.busySeconds) number(value, 'GPU 忙碌時間', true);
         }
+        if (data.events !== undefined) {
+            const events = data.events;
+            if (!events || !events.quality) throw new Error('事件資料不完整。');
+            for (const key of ['audioGlitchRelated', 'gpuTdrRelated', 'whea']) {
+                if (!Array.isArray(events[key])) throw new Error(`事件類別 ${key} 無效。`);
+                for (const item of events[key]) {
+                    if (typeof item.kind !== 'string' || !Array.isArray(item.counts) ||
+                        item.counts.length !== data.buckets.length ||
+                        item.counts.some(n => !Number.isSafeInteger(n) || n < 0))
+                        throw new Error(`事件類別 ${key} 的格線無效。`);
+                }
+            }
+            for (const key of ['usbVideoFrames', 'usbErrors']) {
+                if (!Array.isArray(events[key]) || events[key].length !== data.buckets.length ||
+                    events[key].some(n => !Number.isSafeInteger(n) || n < 0))
+                    throw new Error(`事件類別 ${key} 的格線無效。`);
+            }
+            for (const key of ['audioEvents', 'audioDecodeIncomplete', 'gpuTdrEvents',
+                'gpuTdrDecodeIncomplete', 'wheaEvents', 'wheaDecodeIncomplete'])
+                if (!Number.isSafeInteger(events.quality[key]) || events.quality[key] < 0)
+                    throw new Error(`事件資料品質 ${key} 無效。`);
+        }
         return { data, durations, processes };
     }
 
@@ -167,13 +189,24 @@ const ReportData = (() => {
             return { adapterId: engine.adapterId, nodeOrdinal: engine.nodeOrdinal, name: engine.name,
                 observedBusyPercent: missing ? null : 100 * sum / duration };
         });
+        const sum = values => {
+            let total = 0;
+            for (let i = start; i < end; i++) total += values[i];
+            return total;
+        };
+        const eventCounts = data.events ? {
+            audioGlitchRelated: data.events.audioGlitchRelated.map(item => ({ kind: item.kind, count: sum(item.counts) })),
+            gpuTdrRelated: data.events.gpuTdrRelated.map(item => ({ kind: item.kind, count: sum(item.counts) })),
+            whea: data.events.whea.map(item => ({ kind: item.kind, count: sum(item.counts) })),
+            usbVideoFrames: sum(data.events.usbVideoFrames), usbErrors: sum(data.events.usbErrors)
+        } : null;
         return { start, end, duration, observedCoreSeconds: observed,
             observedNonIdlePercent: observed > 0 ? 100 * busy / observed : null,
             observedReadySeconds: ready, minimumAvailableMiB: memory, memorySamples, hardFaults: faults,
             networkSendBytes: send, networkReceiveBytes: receive, tcpRetransmitEvents: retransmits,
             diskReadBytes: read, diskWriteBytes: write, diskCompletions: completions,
             diskResponseSamples: samples, diskResponseP95Milliseconds: p95, diskResponseP95Overflow: overflow,
-            ranking, gpu };
+            ranking, gpu, events: eventCounts };
     }
 
     function roundEven(value) {

@@ -15,12 +15,13 @@ internal sealed record TimelineReport(
     int SchemaVersion, DateTime TraceStart, DateTime TraceEnd, double BucketSeconds,
     IReadOnlyList<TimelineBucket> Buckets, IReadOnlyList<TimelineProcess> Processes,
     IReadOnlyList<TimelineGpuEngine> GpuEngines, int GpuExecutionIntervals,
-    int GpuUnresolvedDmaSubmissions, TraceEvidence Evidence, ScoringConfiguration ExperimentalScoringConfiguration)
+    int GpuUnresolvedDmaSubmissions, TraceEvidence Evidence, ScoringConfiguration ExperimentalScoringConfiguration,
+    TimelineEvents Events)
 {
     public static TimelineReport Create(ICpuSchedulingDataSource cpu, IDiskIoDataSource disk,
         INetworkDataSource network, IHardFaultDataSource faults, MemoryUtilizationSeries? memory,
         IProcessDataSource processes, IReadOnlyList<GpuEngineSeries> gpu,
-        int gpuExecutionIntervals, int gpuUnresolvedDmaSubmissions, TraceEvidence evidence)
+        int gpuExecutionIntervals, int gpuUnresolvedDmaSubmissions, TraceEvidence evidence, TimelineEvents events)
     {
         TimeGrid grid = cpu.Grid;
         var analyzer = new WindowAnalyzer(cpu, disk, network, faults, memory);
@@ -54,16 +55,13 @@ internal sealed record TimelineReport(
         var engines = new List<TimelineGpuEngine>();
         foreach (GpuEngineSeries item in gpu)
         {
-            TimeGrid source = item.BusySeconds.Grid;
-            if (source.Start != grid.Start || source.Start.Kind != grid.Start.Kind ||
-                source.End != grid.End || source.End.Kind != grid.End.Kind || source.Bucket != grid.Bucket)
-                throw new ArgumentException("GPU 資料來源必須使用相同的時間格線。", nameof(gpu));
+            WindowAnalyzer.EnsureSameGrid(grid, item.BusySeconds.Grid);
             var busy = new double?[grid.Count];
             for (int i = 0; i < grid.Count; i++) busy[i] = item.BusySeconds.Sum(i);
             engines.Add(new(item.AdapterId, item.NodeOrdinal, item.DisplayName, busy));
         }
         return new(1, grid.Start, grid.End, grid.Bucket.TotalSeconds, buckets, processData,
-            engines, gpuExecutionIntervals, gpuUnresolvedDmaSubmissions, evidence, ExperimentalScoring.Configuration);
+            engines, gpuExecutionIntervals, gpuUnresolvedDmaSubmissions, evidence, ExperimentalScoring.Configuration, events);
     }
 
     private static double? Offset(DateTime? time, TimeGrid grid)
