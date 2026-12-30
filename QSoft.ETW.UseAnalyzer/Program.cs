@@ -1,18 +1,31 @@
 ﻿using QSoft.ETW;
 using QSoft.ETW.UseAnalyzer.Analysis;
 using System.Text;
+using System.Text.Json;
 
 Console.OutputEncoding = Encoding.UTF8;
 if (args is ["--help"] or ["-h"])
 {
     Console.WriteLine("用法：QSoft.ETW.UseAnalyzer --probe <file.etl>");
-    Console.WriteLine("目前僅提供資料來源檢查；評分與報表尚未實作。");
+    Console.WriteLine("      QSoft.ETW.UseAnalyzer --snapshot <file.etl> <起始格> <結束格不含> <output.json>");
+    Console.WriteLine("Snapshot 是單一視窗的觀察資料，尚非互動式報表或健康診斷。");
     return 0;
 }
 
-if (args is not ["--probe", var path])
+bool snapshot = args.Length == 5 && args[0] == "--snapshot";
+bool probe = args.Length == 2 && args[0] == "--probe";
+if (!snapshot && !probe)
 {
-    Console.Error.WriteLine("目前僅支援 --probe <file.etl>；使用 --help 查看用法。");
+    Console.Error.WriteLine("參數錯誤；使用 --help 查看用法。");
+    return 1;
+}
+
+string path = args[1];
+int startBucket = 0, endBucket = 0;
+if (snapshot && (!int.TryParse(args[2], out startBucket) || !int.TryParse(args[3], out endBucket) ||
+    startBucket < 0 || endBucket <= startBucket))
+{
+    Console.Error.WriteLine("視窗必須使用非負的起始格與大於起始格的結束格。");
     return 1;
 }
 
@@ -57,11 +70,23 @@ try
     var meterSeries = meter.GetEnergyMeterSeries(cpu.Grid);
     uint pageSize = reader.Result.MemoryPageSizeBytes;
     MemoryUtilizationSeries? memorySeries = pageSize > 0 ? memory.GetMemorySeries(cpu.Grid, pageSize) : null;
-    WindowObservations observations = new WindowAnalyzer(cpu, disk, network, faults, memorySeries).Analyze(0, cpu.Grid.Count);
-    var processRanking = new ProcessCpuRanking(cpu, processPending.Result).Rank(0, cpu.Grid.Count);
+    int windowEnd = snapshot ? endBucket : cpu.Grid.Count;
+    var windowAnalyzer = new WindowAnalyzer(cpu, disk, network, faults, memorySeries);
+    WindowObservations observations = windowAnalyzer.Analyze(startBucket, windowEnd);
+    var processRanking = new ProcessCpuRanking(cpu, processPending.Result).Rank(startBucket, windowEnd);
     TraceEvidence evidence = TraceEvidence.Create(cpu, disk, network, faults, memory, pageSize);
     IGpuTdrDataSource tdr = tdrPending.Result;
     IProcessorPerformanceDataSource processorPerf = processorPerfPending.Result;
+    if (snapshot)
+    {
+        SnapshotReport report = SnapshotReport.Create(cpu.Grid, startBucket, windowEnd, observations, processRanking,
+            gpuSeries, gpu.EngineExecutions.Count, gpu.UnresolvedDmaSubmitCount, evidence);
+        byte[] json = JsonSerializer.SerializeToUtf8Bytes(report, SnapshotJsonContext.Default.SnapshotReport);
+        using var output = new FileStream(args[4], FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        output.Write(json);
+        Console.WriteLine($"已輸出單一視窗觀察資料至 {args[4]}。");
+        return 0;
+    }
     Console.WriteLine($"追蹤：{cpu.Grid.Start:O} 至 {cpu.Grid.End:O}；格線數 {cpu.Grid.Count}");
     Console.WriteLine($"CSwitch={cpu.SwitchEvents:N0}，ReadyThread={cpu.ReadyEvents:N0}，記憶體快照={memory.Snapshots.Count:N0}");
     Console.WriteLine($"核心={cpu.Processors.Count}，已歸屬 PID={cpu.Processes.Count}，未歸屬執行秒數={cpu.UnattributedRunningSeconds.Sum():F3}");

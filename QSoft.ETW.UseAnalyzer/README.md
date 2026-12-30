@@ -5,12 +5,18 @@
 ```powershell
 dotnet test QSoft.ETW.Tests\QSoft.ETW.Tests.csproj
 dotnet run --project QSoft.ETW.UseAnalyzer -- --probe <file.etl>
+dotnet run --project QSoft.ETW.UseAnalyzer -- --snapshot <file.etl> <起始格> <結束格不含> <output.json>
 ```
 
 完整方案包含 C++ 專案，需使用 Visual Studio MSBuild 建置。時間格線使用半開區間
 `[start, end)`，對本地時間以 UTC 刻度計算經過時間；呼叫者必須提供相同時鐘基準與
 `DateTimeKind`。延遲直方圖的百分位數是估計的格線上界，超過可表示的有限範圍時回傳
 正無限大，呼叫者不得將其當作有限的精確延遲。
+
+`--snapshot` 將指定的半開格線範圍輸出為獨立 JSON，格線預設為一秒，最後一格可能較短；
+目的檔案必須不存在。這只是單一視窗觀察資料，尚不是互動式 HTML 報表，也沒有健康分數。
+GPU Node 的已觀察忙碌比例來自重建的區間，即使為零也不能證明 GPU 閒置。JSON 中資料品質
+是整段追蹤的摘要，不表示選定視窗的 provider coverage 已知。
 
 `TimeSeries` 區分沒有樣本與值為零；粗化時保留總和與樣本數，因此平均值不會平均各格的平均值。
 `HistogramSeries` 粗化時合併直方圖，而不是平均百分位數。兩者的平均皆非時間加權平均。
