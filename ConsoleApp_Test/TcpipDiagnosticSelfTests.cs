@@ -27,7 +27,7 @@ namespace QSoft.ETW
                 (1010,0,TcpipDiagnosticKind.EndpointCreateFailure), (1010,1,TcpipDiagnosticKind.EndpointCreateFailure),
                 (1011,0,TcpipDiagnosticKind.EndpointCreateFailure), (1011,1,TcpipDiagnosticKind.EndpointCreateFailure), (1012,0,TcpipDiagnosticKind.EndpointCreateFailure), (1012,1,TcpipDiagnosticKind.EndpointCreateFailure),
                 (1013,0,TcpipDiagnosticKind.EndpointCreate), (1013,1,TcpipDiagnosticKind.EndpointCreate), (1013,2,TcpipDiagnosticKind.EndpointCreate),
-                (1014,0,TcpipDiagnosticKind.AcceptFailure), (1014,1,TcpipDiagnosticKind.AcceptFailure), (1016,0,TcpipDiagnosticKind.AcceptFailure), (1016,1,TcpipDiagnosticKind.AcceptFailure), (1017,0,TcpipDiagnosticKind.Accept), (1017,1,TcpipDiagnosticKind.Accept),
+                (1014,0,TcpipDiagnosticKind.AcceptFailure), (1014,1,TcpipDiagnosticKind.AcceptFailure), (1015,0,TcpipDiagnosticKind.AcceptFailure), (1016,0,TcpipDiagnosticKind.AcceptFailure), (1016,1,TcpipDiagnosticKind.AcceptFailure), (1017,0,TcpipDiagnosticKind.Accept), (1017,1,TcpipDiagnosticKind.Accept),
                 (1018,0,TcpipDiagnosticKind.ConnectFailure), (1018,1,TcpipDiagnosticKind.ConnectFailure), (1019,0,TcpipDiagnosticKind.ConnectFailure), (1019,1,TcpipDiagnosticKind.ConnectFailure),
                 (1020,0,TcpipDiagnosticKind.ConnectFailure), (1020,1,TcpipDiagnosticKind.ConnectFailure), (1021,0,TcpipDiagnosticKind.ConnectFailure), (1021,1,TcpipDiagnosticKind.ConnectFailure),
                 (1046,0,TcpipDiagnosticKind.RetransmitTimeout), (1046,1,TcpipDiagnosticKind.RetransmitTimeout),
@@ -35,11 +35,14 @@ namespace QSoft.ETW
                 (1145,0,TcpipDiagnosticKind.RouteAdded), (1145,1,TcpipDiagnosticKind.RouteAdded),
                 (1146,0,TcpipDiagnosticKind.RouteRemoved), (1146,1,TcpipDiagnosticKind.RouteRemoved),
                 (1147,0,TcpipDiagnosticKind.RouteChanged), (1147,1,TcpipDiagnosticKind.RouteChanged),
-                (1186,0,TcpipDiagnosticKind.Retransmit), (1187,0,TcpipDiagnosticKind.Retransmit), (1351,0,TcpipDiagnosticKind.Retransmit),
+                (1186,0,TcpipDiagnosticKind.Retransmit), (1187,0,TcpipDiagnosticKind.Retransmit), (1351,0,TcpipDiagnosticKind.Retransmit), (1351,1,TcpipDiagnosticKind.RetransmitTimeout),
                 (1415,0,TcpipDiagnosticKind.Retransmit), (1418,0,TcpipDiagnosticKind.Retransmit), (1419,0,TcpipDiagnosticKind.Retransmit), (1421,0,TcpipDiagnosticKind.Retransmit),
+                (1214,0,TcpipDiagnosticKind.Drop), (1215,0,TcpipDiagnosticKind.Drop), (1215,1,TcpipDiagnosticKind.Drop), (1215,2,TcpipDiagnosticKind.Drop),
+                (1423,0,TcpipDiagnosticKind.Drop), (1423,1,TcpipDiagnosticKind.Drop), (1478,0,TcpipDiagnosticKind.Drop),
             ];
             foreach (var test in cases) foreach (bool pointer32 in new[] { true, false }) CheckTcpipEvent(test.Id, test.Version, test.Kind, pointer32);
             AssertTcpip(GetTcpipDiagnosticKind(1001, 1) == TcpipDiagnosticKind.Other && GetTcpipDiagnosticKind(1146, 2) == TcpipDiagnosticKind.Other, "unknown version");
+            AssertTcpip(GetTcpipDiagnosticKind(1015, 1) == TcpipDiagnosticKind.Other && GetTcpipDiagnosticKind(1351, 2) == TcpipDiagnosticKind.Other && GetTcpipDiagnosticKind(1214, 1) == TcpipDiagnosticKind.Other && GetTcpipDiagnosticKind(1215, 3) == TcpipDiagnosticKind.Other && GetTcpipDiagnosticKind(1423, 2) == TcpipDiagnosticKind.Other && GetTcpipDiagnosticKind(1478, 1) == TcpipDiagnosticKind.Other, "new unknown versions");
             CheckTcpipUnknown();
             Console.WriteLine($"Synthetic: {cases.Length} ID/version cases x 32/64-bit, manifest fields, socket addresses and truncation.");
         }
@@ -79,6 +82,15 @@ namespace QSoft.ETW
                     if (e.Fields.Raw.ContainsKey("Status")) AssertTcpip(e.Fields.Status == 1234, $"status {id}");
                     if (e.Fields.Raw.ContainsKey("RexmitCount")) AssertTcpip(e.Fields.RetransmitCount == 1234, $"retransmit {id}");
                     if (e.Fields.Raw.ContainsKey("Metric")) AssertTcpip(e.Fields.RouteMetric == 1234, $"route {id}");
+                    if (e.Fields.Raw.ContainsKey("LocalSockAddr")) AssertTcpip(e.Fields.LocalAddress?.Address.ToString() == "127.0.0.1" && e.Fields.RemoteAddress?.Port == 8080, $"drop socket {id}");
+                    if (kind == TcpipDiagnosticKind.Drop && (e.Fields.Raw.ContainsKey("Reason") || e.Fields.Raw.ContainsKey("DropReason"))) AssertTcpip(e.Fields.DropReason == 1234, $"drop reason {id}");
+                    if (kind != TcpipDiagnosticKind.Drop) AssertTcpip(e.Fields.DropReason is null, $"non-drop reason {id}");
+                    if (e.Fields.Raw.ContainsKey("PacketCount")) AssertTcpip(e.Fields.PacketCount == 1234, $"packet count {id}");
+                    if (e.Fields.Raw.ContainsKey("PathDirection")) AssertTcpip(e.Fields.PathDirection == 1234, $"direction {id}");
+                    if (e.Fields.Raw.ContainsKey("IPTransportProtocol")) AssertTcpip(e.Fields.TransportProtocol == 1234, $"transport {id}");
+                    if (e.Fields.Raw.ContainsKey("IfIndex") || e.Fields.Raw.ContainsKey("Interface")) AssertTcpip(e.Fields.InterfaceIndex == 1234, $"interface {id}");
+                    if (e.Fields.Raw.ContainsKey("IcmpType")) AssertTcpip(e.Fields.IcmpType == 1234 && e.Fields.IcmpCode == 1234, $"ICMP {id}");
+                    if (e.Fields.Raw.ContainsKey("SourceAddress")) AssertTcpip(e.Fields.SourceAddressHex == "02001F907F0000010000000000000000" && e.Fields.DestinationAddressHex == "02001F907F0000010000000000000000", $"drop addresses {id}");
                 };
                 bool handled = false; reader.DispatchEarlyProviders(DateTime.UnixEpoch, 123, &record, ref handled);
                 AssertTcpip(handled && string.Join(',', order) == "manifest,tcpip" && reader._usbFields.Count == 0, $"dispatch {id}");
@@ -98,6 +110,9 @@ namespace QSoft.ETW
             var schema = new UsbEventSchema { TaskName = "", OpcodeName = "", TopLevelPropertyCount = 1, Properties = [new UsbSchemaProperty { FullName = "Status", Flags = 0, InType = TdhInType.UInt64, OutType = 0, Count = 1, Length = 0 }] };
             var fields = new UsbEventFields(); fields.Set("Status", new UsbFieldValue(UsbFieldKind.Integer, 1, null, false));
             AssertTcpip(new TcpipDiagnosticFields(fields, schema).Status is null, "wrong type");
+            var reasonSchema = new UsbEventSchema { TaskName = "", OpcodeName = "", TopLevelPropertyCount = 1, Properties = [new UsbSchemaProperty { FullName = "Reason", Flags = 0, InType = TdhInType.UInt32, OutType = 0, Count = 1, Length = 0 }] };
+            var reasonFields = new UsbEventFields(); reasonFields.Set("Reason", new UsbFieldValue(UsbFieldKind.Integer, 7, null, false));
+            AssertTcpip(new TcpipDiagnosticFields(reasonFields, reasonSchema).DropReason is null && new TcpipDiagnosticFields(reasonFields, reasonSchema, TcpipDiagnosticKind.Drop).DropReason == 7, "reason classification");
             var addressSchema = new UsbEventSchema { TaskName = "", OpcodeName = "", TopLevelPropertyCount = 1, Properties = [new UsbSchemaProperty { FullName = "LocalAddress", Flags = 0, InType = TdhInType.Binary, OutType = 0, Count = 1, Length = 28 }] };
             var addressFields = new UsbEventFields();
             addressFields.Set("LocalAddress", new UsbFieldValue(UsbFieldKind.Text, 0, "170001BB0000000020010DB800000000000000000000000103000000", false));

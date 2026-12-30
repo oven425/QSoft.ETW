@@ -23,4 +23,8 @@
 	<BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)obj\tcpip-diagnostic-self-test\</BaseIntermediateOutputPath>
 	<BaseOutputPath>$(MSBuildThisFileDirectory)bin\tcpip-diagnostic-self-test\</BaseOutputPath>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(CaptureSettingsSelfTest)' == 'true'">
+	<BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)obj\capture-settings-self-test\</BaseIntermediateOutputPath>
+	<BaseOutputPath>$(MSBuildThisFileDirectory)bin\capture-settings-self-test\</BaseOutputPath>
+  </PropertyGroup>
 </Project>

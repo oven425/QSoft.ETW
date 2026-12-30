@@ -4,7 +4,7 @@ namespace QSoft.ETW;
 public enum StorageEventProvider { Disk, StorPort }
 
 /// <summary>依已知 provider、版本及 Event ID 識別的種類。</summary>
-public enum StorageEventKind { Other, Cache, Reset, LinkDown, LinkUp, PortNotification, Pause, Resume, Performance, Read, Write, Complete, Retry, Flush, IoControl, Wmi, ControlComplete, Power, Pnp, Queue }
+public enum StorageEventKind { Other, Cache, Reset, LinkDown, LinkUp, PortNotification, Pause, Resume, Performance, Read, Write, Complete, Retry, Flush, IoControl, Wmi, ControlComplete, Power, Pnp, Queue, Timeout, ErrorSummary, Error, DeviceWarning, DeviceFailed }
 
 /// <summary>Disk 或 StorPort 事件；Fields、Fields.Raw 和 Payload 僅在回呼期間有效。</summary>
 public readonly ref struct StorageEventInfo
@@ -54,7 +54,7 @@ public sealed record StorageEventFields
     public ulong? OriginalIrp => Pointer("OriginalIrp");
     public ulong? MiniportExtension => Pointer("MiniportExtension");
     public uint? Command => U32("Command");
-    public uint? NtStatus => U32("NTStatus");
+    public uint? NtStatus => U32("NTStatus") ?? U32("NtStatus");
     public uint? Status => U32("Status");
     public uint? SrbStatus => U32("SrbStatus");
     public uint? ScsiStatus => U32("ScsiStatus");
@@ -78,6 +78,16 @@ public sealed record StorageEventFields
     public uint? PauseTime => U32("PauseTime");
     public uint? LinkDownTime => U32("LinkDownTime");
     public uint? Timeout => U32("Timeout");
+    public uint? TotalErrors => U32("TotalErrors");
+    public uint? TotalReadWriteErrors => U32("TotalReadWriteErrors");
+    public uint? TotalDeviceFailureErrors => U32("TotalDeviceFailureErrors");
+    public uint? TimeoutsInMiniport => U32("TimeoutsInMiniport");
+    public uint? RequestDurationMilliseconds => U32("RequestDuration_ms");
+    public uint? LastErrorRequestDurationMilliseconds => U32("LastError_RequestDuration_ms");
+    public uint? PnpRequestTimeoutCount => U32("PnPRequestTimeoutCount");
+    public uint? StartFailureCode => U32("StartFailureCode");
+    public ulong? NvmeErrorCount => U64("ErrorCount");
+    public uint? NvmeCommandStatus => U32("CommandStatus");
 }
 
 public sealed partial class EtlFileReader
@@ -114,6 +124,11 @@ public sealed partial class EtlFileReader
                 215 or 216 => StorageEventKind.Power, 217 or 218 or 219 => StorageEventKind.Pnp, 220 => StorageEventKind.Queue, _ => StorageEventKind.Other,
             };
         if (provider != StorageEventProvider.StorPort) return StorageEventKind.Other;
+        if ((id == 500 && version == 5) || (id == 509 && version == 1)) return StorageEventKind.Timeout;
+        if (id == 504 && version == 4) return StorageEventKind.ErrorSummary;
+        if ((id == 549 && version == 2) || (id is 587 or 591 or 592 && version == 1)) return StorageEventKind.Error;
+        if (id == 535 && version == 3) return StorageEventKind.DeviceWarning;
+        if (id is 536 or 558 && version == 3) return StorageEventKind.DeviceFailed;
         if (version == 2)
             return id switch
             {

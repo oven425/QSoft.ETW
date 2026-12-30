@@ -8,15 +8,15 @@
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <DefaultItemExcludes>$(DefaultItemExcludes);NetworkSelfTests.cs;AudioSelfTests.cs;MmcssSelfTests.cs;WheaSelfTests.cs;StorageSelfTests.cs;TcpipDiagnosticSelfTests.cs</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);NetworkSelfTests.cs;AudioSelfTests.cs;MmcssSelfTests.cs;WheaSelfTests.cs;StorageSelfTests.cs;TcpipDiagnosticSelfTests.cs;CaptureSettingsSelfTests.cs</DefaultItemExcludes>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(NetworkSelfTest)' == 'true' Or '$(AudioSelfTest)' == 'true' Or '$(MmcssSelfTest)' == 'true' Or '$(WheaSelfTest)' == 'true' Or '$(StorageSelfTest)' == 'true' Or '$(TcpipDiagnosticSelfTest)' == 'true'">
+  <PropertyGroup Condition="'$(NetworkSelfTest)' == 'true' Or '$(AudioSelfTest)' == 'true' Or '$(MmcssSelfTest)' == 'true' Or '$(WheaSelfTest)' == 'true' Or '$(StorageSelfTest)' == 'true' Or '$(TcpipDiagnosticSelfTest)' == 'true' Or '$(CaptureSettingsSelfTest)' == 'true'">
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <PublishAot>false</PublishAot>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(NetworkSelfTest)' != 'true' And '$(AudioSelfTest)' != 'true' And '$(MmcssSelfTest)' != 'true' And '$(WheaSelfTest)' != 'true' And '$(StorageSelfTest)' != 'true' And '$(TcpipDiagnosticSelfTest)' != 'true'">
+  <ItemGroup Condition="'$(NetworkSelfTest)' != 'true' And '$(AudioSelfTest)' != 'true' And '$(MmcssSelfTest)' != 'true' And '$(WheaSelfTest)' != 'true' And '$(StorageSelfTest)' != 'true' And '$(TcpipDiagnosticSelfTest)' != 'true' And '$(CaptureSettingsSelfTest)' != 'true'">
     <ProjectReference Include="..\QSoft.ETW\QSoft.ETW.csproj" />
     <PackageReference Include="Microsoft.Windows.EventTracing.Processing.All" Version="1.12.10" />
   </ItemGroup>
@@ -65,6 +65,11 @@
     <Compile Include="..\QSoft.ETW\EtlFileReader.ManifestKernel.cs" Link="EtlFileReader.ManifestKernel.cs" />
     <Compile Include="..\QSoft.ETW\EtlManifestDecoder.cs" Link="EtlManifestDecoder.cs" />
     <Compile Include="TcpipDiagnosticSelfTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(CaptureSettingsSelfTest)' == 'true'">
+    <ProjectReference Include="..\QSoft.ETW\QSoft.ETW.csproj" />
+    <Compile Include="CaptureSettingsSelfTests.cs" />
   </ItemGroup>
 
   <PropertyGroup>

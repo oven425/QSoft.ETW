@@ -37,6 +37,7 @@ namespace QSoft.ETW
             CheckAudioSubscriptions();
             CheckManifestStrings();
             CheckAudioTypeMismatch();
+            AssertAudio(GetAudioKind(24) == AudioEventKind.StreamStart && GetAudioKind(25) == AudioEventKind.StreamStop, "stream start/stop classification");
             Console.WriteLine($"Synthetic: {ids.Length} event IDs x 32/64-bit, every schema field, typed properties, truncated payload, unknown schema and callback cleanup.");
         }
 

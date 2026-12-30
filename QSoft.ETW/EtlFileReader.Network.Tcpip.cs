@@ -4,7 +4,7 @@ using System.Net;
 namespace QSoft.ETW;
 
 /// <summary>Microsoft-Windows-TCPIP 常用診斷事件；未列出的事件歸為 Other。</summary>
-public enum TcpipDiagnosticKind { Other, EndpointCreate, EndpointCreateFailure, Bind, BindFailure, EndpointClose, ConnectRequest, ConnectFailure, Accept, AcceptFailure, Retransmit, RetransmitTimeout, AddressAdded, AddressRemoved, RouteAdded, RouteRemoved, RouteChanged }
+public enum TcpipDiagnosticKind { Other, EndpointCreate, EndpointCreateFailure, Bind, BindFailure, EndpointClose, ConnectRequest, ConnectFailure, Accept, AcceptFailure, Retransmit, RetransmitTimeout, AddressAdded, AddressRemoved, RouteAdded, RouteRemoved, RouteChanged, Drop }
 
 /// <summary>Windows SOCKADDR 中的位址、網路連接埠與 IPv6 scope ID。</summary>
 public sealed record TcpipSocketAddress(IPAddress Address, ushort Port, uint? ScopeId);
@@ -32,9 +32,10 @@ public readonly ref struct TcpipDiagnosticEventInfo
 /// <summary>常用 manifest 欄位；不存在、型別不符或未能解碼時為 null。</summary>
 public sealed record TcpipDiagnosticFields
 {
-    internal TcpipDiagnosticFields(UsbEventFields raw, UsbEventSchema? schema) { Raw = raw; Schema = schema; }
+    internal TcpipDiagnosticFields(UsbEventFields raw, UsbEventSchema? schema, TcpipDiagnosticKind kind = TcpipDiagnosticKind.Other) { Raw = raw; Schema = schema; Kind = kind; }
     public UsbEventFields Raw { get; }
     private UsbEventSchema? Schema { get; }
+    private TcpipDiagnosticKind Kind { get; }
     private ulong? Value(string name, TdhInType type) => Schema?.HasScalarType(name, type) == true && Raw.TryGetValue(name, out UsbFieldValue value) && value.Kind == UsbFieldKind.Integer ? value.RawBits : null;
     private uint? U32(string name) => Value(name, TdhInType.UInt32) is ulong v && v <= uint.MaxValue ? (uint)v : null;
     private ulong? Pointer(string name) => Value(name, TdhInType.Pointer);
@@ -47,7 +48,13 @@ public sealed record TcpipDiagnosticFields
     public ulong? ProcessStartKey => Value("ProcessStartKey", TdhInType.UInt64);
     public uint? AddressFamily => U32("AddressFamily");
     public uint? CompartmentId => U32("CompartmentId") ?? U32("Compartment");
-    public uint? InterfaceIndex => U32("InterfaceIndex") ?? U32("Interface");
+    public uint? InterfaceIndex => U32("InterfaceIndex") ?? U32("Interface") ?? U32("IfIndex");
+    public uint? DropReason => Kind == TcpipDiagnosticKind.Drop ? U32("DropReason") ?? U32("Reason") : null;
+    public uint? PacketCount => U32("PacketCount");
+    public uint? PathDirection => U32("PathDirection");
+    public uint? TransportProtocol => U32("IPTransportProtocol");
+    public uint? IcmpType => U32("IcmpType");
+    public uint? IcmpCode => U32("IcmpCode");
     public uint? NewState => U32("NewState");
     public uint? RetransmitCount => U32("RexmitCount");
     public uint? Round => U32("Round");
@@ -58,8 +65,10 @@ public sealed record TcpipDiagnosticFields
     public uint? DestinationPrefixLength => U32("DestinationPrefixLength");
     public uint? RouteMetric => U32("Metric");
     public uint? RouteDeletionReason => U32("IP Unicast route deletion reason");
-    public string? LocalAddressHex => Binary("LocalAddress");
-    public string? RemoteAddressHex => Binary("RemoteAddress");
+    public string? LocalAddressHex => Binary("LocalAddress") ?? Binary("LocalSockAddr");
+    public string? RemoteAddressHex => Binary("RemoteAddress") ?? Binary("RemoteSockAddr");
+    public string? SourceAddressHex => Binary("SourceAddress");
+    public string? DestinationAddressHex => Binary("DestAddress");
     public string? DestinationPrefixHex => Binary("DestinationPrefix");
     public string? NextHopAddressHex => Binary("NextHopAddress");
     public string? Ipv6AddressHex => Binary("IPv6 Address");
@@ -107,8 +116,9 @@ public sealed partial class EtlFileReader
         if (id is >= 1005 and <= 1012 && version <= 1)
             return id switch { 1005 or 1006 or 1007 => TcpipDiagnosticKind.BindFailure, 1008 => TcpipDiagnosticKind.Bind, 1009 => TcpipDiagnosticKind.EndpointClose, _ => TcpipDiagnosticKind.EndpointCreateFailure };
         if (id is >= 1014 and <= 1021 && version <= 1)
-            return id switch { 1014 or 1016 => TcpipDiagnosticKind.AcceptFailure, 1017 => TcpipDiagnosticKind.Accept, 1018 or 1019 or 1020 or 1021 => TcpipDiagnosticKind.ConnectFailure, _ => TcpipDiagnosticKind.Other };
-        if (id == 1046 && version <= 1) return TcpipDiagnosticKind.RetransmitTimeout;
+            return id switch { 1014 or 1016 => TcpipDiagnosticKind.AcceptFailure, 1015 when version == 0 => TcpipDiagnosticKind.AcceptFailure, 1017 => TcpipDiagnosticKind.Accept, 1018 or 1019 or 1020 or 1021 => TcpipDiagnosticKind.ConnectFailure, _ => TcpipDiagnosticKind.Other };
+        if ((id == 1046 && version <= 1) || (id == 1351 && version == 1)) return TcpipDiagnosticKind.RetransmitTimeout;
+        if ((id == 1214 && version == 0) || (id == 1215 && version <= 2) || (id == 1423 && version <= 1) || (id == 1478 && version == 0)) return TcpipDiagnosticKind.Drop;
         if (version != 0) return TcpipDiagnosticKind.Other;
         return id switch
         {
@@ -132,13 +142,14 @@ public sealed partial class EtlFileReader
         ReadOnlySpan<byte> payload = record->UserData == 0 ? default : new ReadOnlySpan<byte>((void*)record->UserData, record->UserDataLength);
         _usbFields.Clear();
         bool decoded = schema is not null && schema.Decode(payload, (int)GetPointerSize(in header), _usbFields);
+        TcpipDiagnosticKind kind = GetTcpipDiagnosticKind(header.EventDescriptor.Id, header.EventDescriptor.Version);
         TcpipDiagnosticEventInfo info = new()
         {
             Timestamp = timestamp, RawTimestamp = rawTimestamp, ProcessId = header.ProcessId, ThreadId = header.ThreadId,
             EventId = header.EventDescriptor.Id, Version = header.EventDescriptor.Version, Opcode = header.EventDescriptor.Opcode,
             Level = header.EventDescriptor.Level, Task = header.EventDescriptor.Task, Keyword = header.EventDescriptor.Keyword,
-            Kind = GetTcpipDiagnosticKind(header.EventDescriptor.Id, header.EventDescriptor.Version), IsFullyDecoded = decoded,
-            Fields = new TcpipDiagnosticFields(_usbFields, schema), Payload = payload,
+            Kind = kind, IsFullyDecoded = decoded,
+            Fields = new TcpipDiagnosticFields(_usbFields, schema, kind), Payload = payload,
         };
         try { TcpipDiagnostic!(in info); }
         finally { _usbFields.Clear(); }

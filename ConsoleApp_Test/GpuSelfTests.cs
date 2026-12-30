@@ -9,7 +9,12 @@ internal static class GpuSelfTests
     {
         try
         {
-            foreach (int pointerSize in new[] { 4, 8 }) CheckDecoding(pointerSize);
+            foreach (int pointerSize in new[] { 4, 8 })
+            {
+                CheckDecoding(pointerSize);
+                CheckTdrDecoding(pointerSize);
+            }
+            CheckTdrManifest();
             CheckSubscriptions();
             CheckCollector();
             if (etlPath is not null) CheckTrace(etlPath);
@@ -87,6 +92,70 @@ internal static class GpuSelfTests
         Check(!typeof(GpuNodeEvent).IsValueType && typeof(GpuDmaSubmitEvent).IsValueType && typeof(GpuEventHeader).IsValueType, "record/struct policy");
     }
 
+    private static void CheckTdrDecoding(int p)
+    {
+        ulong adapter = p == 4 ? 0x87654321UL : 0x1234567887654321UL;
+        var cases = new (ushort Id, byte[] Payload, Func<IGpuEvent, bool> Matches)[]
+        {
+            (540, Data(p, w => { w.P(adapter); w.U(2); w.U(3); w.L(0x123456789abcdef0); w.L(0xfedcba9876543210); w.U(6); w.U(7); }),
+                e => e is GpuTdrEngineTimeoutEvent x && x.Adapter == adapter && x.NodeOrdinal == 2 && x.EngineOrdinal == 3 && x.LastHwCompletedFenceId == 0x123456789abcdef0 && x.LastHwSubmittedFenceId == 0xfedcba9876543210 && x.NumberOfPendingSuspendRequests == 6 && x.NumberOfReadyInteractiveHwQueues == 7),
+            (541, Data(p, w => { w.P(adapter); w.U(8); w.U(9); w.L(0xfedcba9876543210); }),
+                e => e is GpuTdrVSyncTimeoutEvent x && x.Adapter == adapter && x.VidPnSourceId == 8 && x.LayerIndex == 9 && x.PresentId == 0xfedcba9876543210),
+            (547, Data(p, w => { w.P(adapter); w.U(0x87654321); }),
+                e => e is GpuTdrCaptureDumpStartEvent x && x.Adapter == adapter && x.Flags == 0x87654321),
+            (548, Data(p, w => { w.P(adapter); w.U(0x87654321); w.U(0xc0000001); }),
+                e => e is GpuTdrCaptureDumpFinishEvent x && x.Adapter == adapter && x.Flags == 0x87654321 && x.Status == 0xc0000001),
+        };
+        foreach (var test in cases)
+        {
+            IGpuEvent decoded = Decode(test.Id, test.Payload, p);
+            Check(test.Matches(decoded) && decoded.Header.EventId == test.Id && decoded.Header.Version == 0 && decoded.Header.PointerSize == p && decoded.Header.ProcessId == 42, $"TDR fields/header {test.Id} ({p})");
+            for (int length = 0; length < test.Payload.Length; length++)
+                Check(Decode(test.Id, test.Payload[..length], p) is GpuUnparsedEvent, $"TDR truncated {test.Id}/{length} ({p})");
+            Check(Decode(test.Id, test.Payload, p, 1) is GpuUnparsedEvent, $"TDR unknown version {test.Id}");
+            var wrongOpcode = Make(test.Id, test.Payload, p, 1, 0, 1);
+            Check(EtlFileReader.DecodeGpuEvent(in wrongOpcode) is GpuUnparsedEvent, $"TDR unknown opcode {test.Id}");
+            var wrongPointer = Make(test.Id, test.Payload, 0, 1, 0);
+            Check(EtlFileReader.DecodeGpuEvent(in wrongPointer) is GpuUnparsedEvent, $"TDR invalid pointer size {test.Id}");
+            Check(test.Matches(Decode(test.Id, [.. test.Payload, 0xff], p)), $"TDR extra bytes {test.Id}");
+        }
+        if (p == 8)
+        {
+            var reader = new EtlFileReader();
+            IGpuEvent? actual = null;
+            reader.GpuEvent += e => actual = e;
+            foreach (var test in cases)
+            {
+                actual = null;
+                Fire(reader, test.Id, test.Payload, 5);
+                Check(actual is not null && test.Matches(actual) && actual.Header.RawTimestamp == 5, $"TDR typed subscription {test.Id}");
+            }
+        }
+    }
+
+    private static void CheckTdrManifest()
+    {
+        const ushort pointer = 16, u32 = 8, u64 = 10;
+        var cases = new (ushort Id, (string Name, ushort Type)[] Fields)[]
+        {
+            (540, [("pDxgAdapter", pointer), ("NodeOrdinal", u32), ("EngineOrdinal", u32), ("LastHwCompletedFenceId", u64), ("LastHwSubmittedFenceId", u64), ("NumberOfPendingSuspendRequests", u32), ("NumberOfReadyInteractiveHwQueues", u32)]),
+            (541, [("pDxgAdapter", pointer), ("VidPnSourceId", u32), ("LayerIndex", u32), ("PresentId", u64)]),
+            (547, [("pDxgAdapter", pointer), ("Flags", u32)]),
+            (548, [("pDxgAdapter", pointer), ("Flags", u32), ("Status", u32)]),
+        };
+        foreach (var test in cases)
+        {
+            var events = TdhManifestMapReader.QueryManifestEventInfo(TraceSessionBuilder.DxgKrnlProviderGuid, test.Id).Where(e => e.Version == 0 && e.Opcode == 0).ToArray();
+            if (events.Length == 0)
+            {
+                Console.WriteLine($"TDR manifest {test.Id} v0 unavailable; schema comparison skipped.");
+                continue;
+            }
+            Check(events.Length == 1 && (events[0].Keyword & TraceSessionBuilder.DxgKrnlBaseKeyword) != 0, $"TDR descriptor {test.Id}");
+            Check(events[0].Properties.Select(p => (p.Name, p.InType)).SequenceEqual(test.Fields), $"TDR manifest schema {test.Id}");
+        }
+    }
+
     private static void CheckSubscriptions()
     {
         var reader = new EtlFileReader();
@@ -145,10 +214,18 @@ internal static class GpuSelfTests
 
     private static void CheckTrace(string path)
     {
-        int rawCount = 0, typedCount = 0;
+        int rawCount = 0, typedCount = 0, tdrCount = 0, tdrDecoded = 0;
         IGpuEvent? expected = null;
         var reader = new EtlFileReader();
-        void Raw(in DxgKrnlEventInfo e) { rawCount++; expected = EtlFileReader.DecodeGpuEvent(in e); }
+        void Raw(in DxgKrnlEventInfo e)
+        {
+            rawCount++; expected = EtlFileReader.DecodeGpuEvent(in e);
+            if (e.EventId is 540 or 541 or 547 or 548)
+            {
+                tdrCount++;
+                if (expected is not GpuUnparsedEvent) tdrDecoded++;
+            }
+        }
         void Typed(IGpuEvent e) { typedCount++; Check(Equals(expected, e), "trace raw/typed event mismatch"); }
         reader.DxgKrnl += Raw;
         reader.GpuEvent += Typed;
@@ -162,7 +239,7 @@ internal static class GpuSelfTests
         reader.ProcessFile(path);
         reader.GpuEvent -= Only;
         Check(typedOnly == rawCount, "typed-only dispatch count");
-        Console.WriteLine($"GPU trace: {rawCount} raw/typed events and {typedOnly} typed-only events match.");
+        Console.WriteLine($"GPU trace: {rawCount} raw/typed events and {typedOnly} typed-only events match; TDR events={tdrCount}, decoded={tdrDecoded}.");
     }
 
     private static byte[] Device(int p) => Data(p, w => { w.P(42); w.P(101); w.U(0); w.P(2); w.U(0); w.U(0); w.U(0); w.P(3); });
@@ -179,10 +256,10 @@ internal static class GpuSelfTests
     }
     private static EtlFileReader.DxgKrnlEventHandler? RawHandler(EtlFileReader r) =>
         (EtlFileReader.DxgKrnlEventHandler?)typeof(EtlFileReader).GetField("DxgKrnl", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(r);
-    private static DxgKrnlEventInfo Make(ushort id, byte[] payload, int p, long raw, byte version) => new()
+    private static DxgKrnlEventInfo Make(ushort id, byte[] payload, int p, long raw, byte version, byte opcode = 0) => new()
     {
         Timestamp = Start.AddTicks(raw), RawTimestamp = raw, ProcessId = 42, ThreadId = 43, ProcessorNumber = 1,
-        EventId = id, Version = version, Opcode = 0, Level = 0, Task = 0, Keyword = 0, PointerSize = p, Payload = payload,
+        EventId = id, Version = version, Opcode = opcode, Level = 0, Task = 0, Keyword = 0, PointerSize = p, Payload = payload,
     };
     private static void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
     private static byte[] Data(int pointerSize, Action<Writer> write)

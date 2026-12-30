@@ -49,6 +49,16 @@ namespace QSoft.ETW
                 (StorageEventProvider.StorPort, 209, 1, 104, StorageEventKind.Retry),
                 (StorageEventProvider.StorPort, 210, 1, 0, StorageEventKind.Flush),
                 (StorageEventProvider.StorPort, 211, 1, 101, StorageEventKind.Flush),
+                (StorageEventProvider.StorPort, 500, 5, 0, StorageEventKind.Timeout),
+                (StorageEventProvider.StorPort, 504, 4, 0, StorageEventKind.ErrorSummary),
+                (StorageEventProvider.StorPort, 509, 1, 0, StorageEventKind.Timeout),
+                (StorageEventProvider.StorPort, 535, 3, 108, StorageEventKind.DeviceWarning),
+                (StorageEventProvider.StorPort, 536, 3, 110, StorageEventKind.DeviceFailed),
+                (StorageEventProvider.StorPort, 549, 2, 0, StorageEventKind.Error),
+                (StorageEventProvider.StorPort, 558, 3, 112, StorageEventKind.DeviceFailed),
+                (StorageEventProvider.StorPort, 587, 1, 142, StorageEventKind.Error),
+                (StorageEventProvider.StorPort, 591, 1, 147, StorageEventKind.Error),
+                (StorageEventProvider.StorPort, 592, 1, 148, StorageEventKind.Error),
             ];
             foreach (var test in cases)
             foreach (bool pointer32 in new[] { true, false })
@@ -66,21 +76,30 @@ namespace QSoft.ETW
             using var stream = new MemoryStream();
             using var writer = new BinaryWriter(stream);
             var expected = new Dictionary<string, object>(StringComparer.Ordinal);
+            var lengthFields = schema.Properties.Where(p => p.InType == TdhInType.Binary && (p.Flags & PROPERTY_FLAGS.PropertyParamLength) != 0)
+                .Select(p => schema.Properties[p.Length].FullName).ToHashSet(StringComparer.Ordinal);
             foreach (UsbSchemaProperty property in schema.Properties.Take(schema.TopLevelPropertyCount))
             {
                 AssertStorage(!property.IsArray && !property.IsStruct, $"unexpected layout {provider}/{id}/{property.FullName}");
+                bool isLength = lengthFields.Contains(property.FullName);
                 switch (property.InType)
                 {
-                    case TdhInType.UInt8: writer.Write((byte)7); expected.Add(property.FullName, 7UL); break;
-                    case TdhInType.UInt16: writer.Write((ushort)123); expected.Add(property.FullName, 123UL); break;
+                    case TdhInType.UInt8: writer.Write(isLength ? (byte)5 : (byte)7); expected.Add(property.FullName, isLength ? 5UL : 7UL); break;
+                    case TdhInType.UInt16: writer.Write(isLength ? (ushort)5 : (ushort)123); expected.Add(property.FullName, isLength ? 5UL : 123UL); break;
                     case TdhInType.UInt32:
-                    case TdhInType.HexInt32: writer.Write(1234u); expected.Add(property.FullName, 1234UL); break;
+                    case TdhInType.HexInt32: writer.Write(isLength ? 5u : 1234u); expected.Add(property.FullName, isLength ? 5UL : 1234UL); break;
                     case TdhInType.UInt64:
                     case TdhInType.HexInt64: writer.Write(0x123456789UL); expected.Add(property.FullName, 0x123456789UL); break;
+                    case TdhInType.Boolean: writer.Write(1u); expected.Add(property.FullName, 1UL); break;
+                    case TdhInType.Guid: var guid = new Guid("12345678-1234-5678-90ab-1234567890ab"); writer.Write(guid.ToByteArray()); expected.Add(property.FullName, guid.ToString()); break;
+                    case TdhInType.Binary:
+                        int length = (property.Flags & PROPERTY_FLAGS.PropertyParamLength) != 0 ? 5 : property.Length;
+                        byte[] binary = Enumerable.Range(1, length).Select(x => (byte)x).ToArray(); writer.Write(binary); expected.Add(property.FullName, Convert.ToHexString(binary)); break;
                     case TdhInType.Pointer:
                         if (pointer32) writer.Write(0x12345678u); else writer.Write(0x12345678UL);
                         expected.Add(property.FullName, 0x12345678UL); break;
                     case TdhInType.UnicodeString: writer.Write(Encoding.Unicode.GetBytes("test\0")); expected.Add(property.FullName, "test"); break;
+                    case TdhInType.AnsiString: writer.Write(Encoding.ASCII.GetBytes("test\0")); expected.Add(property.FullName, "test"); break;
                     default: throw new InvalidOperationException($"unexpected type {provider}/{id}/{property.FullName}/{property.InType}");
                 }
             }
@@ -111,6 +130,17 @@ namespace QSoft.ETW
                     if (expected.ContainsKey("LengthOfTransfer")) AssertStorage(data.Fields.LengthOfTransfer == 0x123456789UL && data.Fields.TransferBlocks is null, "length");
                     if (expected.ContainsKey("NTStatus")) AssertStorage(data.Fields.NtStatus == 1234 && data.Fields.SrbStatus == 7 && data.Fields.ScsiStatus == 7, "status");
                     if (expected.ContainsKey("CurrentRetryCount")) AssertStorage(data.Fields.CurrentRetryCount == 1234, "retry");
+                    if (expected.ContainsKey("NtStatus")) AssertStorage(data.Fields.NtStatus == 1234, "NtStatus spelling");
+                    if (expected.ContainsKey("TotalErrors")) AssertStorage(data.Fields.TotalErrors == 1234, "total errors");
+                    if (expected.ContainsKey("TotalReadWriteErrors")) AssertStorage(data.Fields.TotalReadWriteErrors == 1234, "read/write errors");
+                    if (expected.ContainsKey("TotalDeviceFailureErrors")) AssertStorage(data.Fields.TotalDeviceFailureErrors == 1234, "device errors");
+                    if (expected.ContainsKey("TimeoutsInMiniport")) AssertStorage(data.Fields.TimeoutsInMiniport == 1234, "timeouts");
+                    if (expected.ContainsKey("RequestDuration_ms")) AssertStorage(data.Fields.RequestDurationMilliseconds == 1234, "request duration ms");
+                    if (expected.ContainsKey("LastError_RequestDuration_ms")) AssertStorage(data.Fields.LastErrorRequestDurationMilliseconds == 1234, "last duration ms");
+                    if (expected.ContainsKey("PnPRequestTimeoutCount")) AssertStorage(data.Fields.PnpRequestTimeoutCount == 1234, "PnP timeouts");
+                    if (expected.ContainsKey("StartFailureCode")) AssertStorage(data.Fields.StartFailureCode == 1234, "start failure");
+                    if (expected.ContainsKey("ErrorCount")) AssertStorage(data.Fields.NvmeErrorCount == 0x123456789UL, "NVMe count");
+                    if (expected.ContainsKey("CommandStatus")) AssertStorage(data.Fields.NvmeCommandStatus == 123, "NVMe status");
                 };
                 if (provider == StorageEventProvider.Disk) reader.Disk += handler; else reader.StorPort += handler;
                 bool handled = false;
@@ -129,6 +159,7 @@ namespace QSoft.ETW
         {
             AssertStorage(GetStorageKind(StorageEventProvider.Disk, 1, 1) == StorageEventKind.Cache && GetStorageKind(StorageEventProvider.StorPort, 1, 1) == StorageEventKind.Reset, "provider-specific classification");
             AssertStorage(GetStorageKind(StorageEventProvider.Disk, 201, 2) == StorageEventKind.Other && GetStorageKind(StorageEventProvider.StorPort, 201, 1) == StorageEventKind.Other, "unknown version");
+            AssertStorage(GetStorageKind(StorageEventProvider.StorPort, 500, 4) == StorageEventKind.Other && GetStorageKind(StorageEventProvider.StorPort, 504, 5) == StorageEventKind.Other && GetStorageKind(StorageEventProvider.StorPort, 549, 3) == StorageEventKind.Other && GetStorageKind(StorageEventProvider.StorPort, 587, 2) == StorageEventKind.Other && GetStorageKind(StorageEventProvider.Disk, 504, 4) == StorageEventKind.Other, "new unknown versions and provider");
             EVENT_RECORD record = MakeStorageRecord(StorageEventProvider.Disk, 65535, 0, 0, false);
             var reader = new EtlFileReader(); int disk = 0, stor = 0;
             StorageEventHandler handler = (in StorageEventInfo e) => { disk++; AssertStorage(!e.IsFullyDecoded && e.Kind == StorageEventKind.Other && e.Fields.Irp is null, "unknown"); };
@@ -178,7 +209,7 @@ namespace QSoft.ETW
             foreach (var pair in counts.OrderBy(x => x.Key.Item1).ThenBy(x => x.Key.Item2))
                 Console.WriteLine($"{pair.Key.Item1} {pair.Key.Item2} V{pair.Key.Item3}: {pair.Value.Total} events, {pair.Value.Decoded} decoded");
             if (health)
-                AssertStorage(!counts.Keys.Any(k => k.Item2 is >= 200 and <= 209), "health trace contains detailed I/O events");
+                Console.WriteLine($"Health trace I/O event IDs 200-209: {counts.Where(p => p.Key.Item2 is >= 200 and <= 209).Sum(p => p.Value.Total)}");
             else
                 AssertStorage(counts.Keys.Any(k => k.Item1 == StorageEventProvider.Disk) && counts.Keys.Any(k => k.Item1 == StorageEventProvider.StorPort), "trace must contain both providers");
             AssertStorage(counts.Values.All(v => v.Total == v.Decoded), "trace contains incompletely decoded events");

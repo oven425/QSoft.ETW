@@ -236,19 +236,21 @@ payload 為 28 bytes、TDH 描述 pointer 為 8 bytes），因此 `ConnectionId`
 
 ### Microsoft-Windows-TCPIP 診斷事件
 
-`WithTcpipDiagnosticMonitoring(keywords)` 啟用 manifest provider，預設選取連線、端點、重傳、路由與位址診斷 keyword；可指定其他 keyword，0 表示全部，可能大量產生事件。此 provider 不同於 kernel TCP/IP；也不會自動啟用 kernel network flag。
+`WithTcpipDiagnosticMonitoring(keywords)` 啟用 manifest provider，預設選取連線、端點、重傳、丟包、路由與位址診斷 keyword；可指定其他 keyword，0 表示全部，可能大量產生事件。此 provider 不同於 kernel TCP/IP；也不會自動啟用 kernel network flag。
 
-訂閱 `TcpipDiagnostic`；獨立來源組合為 `EtlFileReader.cs`、`EtlFileReader.Network.Tcpip.cs`、`EtlManifestDecoder.cs`。本機 manifest 已分類的事件包括 1001/1013 建立端點、1005–1007 bind 失敗、1008/1009 bind/close、1010–1012 端點建立失敗、1002/1018–1021 連線、1014/1016/1017 accept、1046/1077/1186/1187/1351/1415/1418/1419/1421 重傳診斷、1127/1128 位址變更及 1145–1147 路由建立／刪除／變更；只分類已知版本。強型別欄位涵蓋 status、PID、指標、位址、RTT/RTO 原始值及路由欄位；不假設未確認的時間單位。`LocalAddress`／`RemoteAddress` 解析 SOCKADDR IPv4/IPv6，其他二進位位址保留十六進位原始值。指標不是永久識別碼。
+訂閱 `TcpipDiagnostic`；獨立來源組合為 `EtlFileReader.cs`、`EtlFileReader.Network.Tcpip.cs`、`EtlManifestDecoder.cs`。本機 manifest 已分類的事件包括 1001/1013 建立端點、1005–1007 bind 失敗、1008/1009 bind/close、1010–1012 端點建立失敗、1002/1018–1021 連線、1014–1017 accept、1046/1077/1186/1187/1351/1415/1418/1419/1421 重傳診斷、1214/1215/1423/1478 丟包、1127/1128 位址變更及 1145–1147 路由建立／刪除／變更；只分類已知版本。1351 v0 為重傳，v1 為重傳逾時。強型別欄位涵蓋 status、PID、指標、位址、丟包原因／數量、RTT/RTO 原始值及路由欄位；不假設未確認的時間單位。`LocalAddress`／`RemoteAddress` 解析 SOCKADDR IPv4/IPv6，其他二進位位址保留十六進位原始值。指標不是永久識別碼。
 
 其他 ID／版本歸為 Other；保留原始 payload 與共用解碼器能讀出的欄位，未全面實作或驗證所有事件。`IsFullyDecoded` 為 false 代表 schema 不可用或解碼不完整；true 也不代表已解讀所有二進位語意。欄位、Raw 和 Payload 僅在回呼期間有效；其他 manifest 訂閱先呼叫。事件是否出現取決於 keyword、系統及負載。
 
 ### Disk／StorPort 儲存堆疊事件
 
-`WithDiskMonitoring()` 與 `WithStorPortMonitoring()` 分別啟用 provider 的健康 keyword；`includeIoDetails: true` 選全部 keyword，包含可能高頻的逐筆 I/O。預設 Disk 選 cache、retry、timeout、reset；StorPort 選 reset、port notification、pause/resume、retry、timeout、reset。keyword 不保證事件會產生，也不保證低頻；例如本機 manifest 的 209 retry 屬於 read/write keyword，預設健康模式不會選取該事件。`WithProvider` 對同 GUID 後設定會覆蓋先前設定。
+`WithDiskMonitoring()` 與 `WithStorPortMonitoring()` 分別啟用 provider 的預設 keyword；`includeIoDetails: true` 選全部 keyword，包含可能高頻的逐筆 I/O。Disk 預設保留 cache、retry、timeout、reset 的 mask，但在本機 manifest 中後三者沒有對應事件，主要能選到 cache；209 retry 屬於 read/write keyword，預設不會選取。磁碟錯誤診斷應以 StorPort 為主。StorPort 預設包含 Storage-Storport Operational channel 與既有 reset、port notification、pause/resume、retry、timeout、reset keyword。Operational 可選到錯誤摘要、裝置故障等事件，但實際事件量取決於系統和負載；keyword 不保證事件一定產生或低頻。`WithProvider` 對同 GUID 後設定會覆蓋先前設定。
+
+StorPort 已確認的事件版本包括 500 v5／509 v1 逾時、504 v4 錯誤摘要、549 v2／587 v1／591–592 v1 錯誤、535 v3 潛在故障、536／558 v3 裝置故障；其他未分類的事件仍可透過 Raw 取得已解碼欄位。
 
 訂閱 `EtlFileReader.Disk`／`StorPort`，取得 `StorageEventInfo`、強型別 `Fields`、其他已解出 manifest 欄位 `Fields.Raw` 與 `Payload`。獨立來源組合是 `EtlFileReader.cs`、`EtlFileReader.DiskIo.Storage.cs`、`EtlManifestDecoder.cs`；不依賴既有 kernel `DiskIo.cs`。Manifest 訂閱先於專屬回呼。欄位只在存在、型別相容且已解碼時提供；未知 ID／版本歸為 Other。欄位、Raw 和 Payload 僅在回呼期間有效，應複製所需值；`IsFullyDecoded` 為 false 時可能仍有部分欄位。`RequestDuration` 與 `LengthOfTransfer` 不假設單位；`*100ns` 與 `TransferBlocks` 保留 manifest 標示的單位。
 
-這些事件與 kernel DiskIo 在不同層，不能直接加總；IRP 和 OriginalIrp 可能不同、重用或缺失，不自動配對。收不到事件不代表裝置正常。其他 provider 不受影響，可執行 `dotnet run --project ConsoleApp_Test\ConsoleApp_Test.csproj -p:StorageSelfTest=true` 驗證。
+這些事件與 kernel DiskIo 在不同層，不能直接加總；IRP 和 OriginalIrp 可能不同、重用或缺失，不自動配對。收不到事件不代表裝置正常。其他 provider 不受影響，可執行 `dotnet run --project ConsoleApp_Test\ConsoleApp_Test.csproj -p:StorageSelfTest=true` 驗證解析，並以 `dotnet run --project ConsoleApp_Test\ConsoleApp_Test.csproj -p:CaptureSettingsSelfTest=true` 驗證擷取設定。
 
 ### WHEA-Logger 事件
 
@@ -283,7 +285,7 @@ ETL 只能記錄追蹤期間收到的事件；當機後補報及歷史記錄應�
 | Event ID | 分類 | `AudioEventFields` 欄位範例 |
 |---|---|---|
 | 18、19 | glitch 門檻、計數 | `AudioDgTerminationCode`、`GlitchCount`、`TimeWindowHns` |
-| 20–25 | 串流格式、音量、模式與類別 | `Format`、`SamplingRate`、`AppId`、`PayloadProcessId`、`Category`、`IsExclusiveModeStream` |
+| 20–25 | 串流格式、音量、模式、開始與停止 | `Format`、`SamplingRate`、`AppId`、`PayloadProcessId`、`Category`、`IsExclusiveModeStream` |
 | 26–49 | render／capture、跨程序緩衝區及 KS endpoint glitch | 各指標、位置、offset、buffer／frame 數、`DroppedBytes`、`IoctlTimeHns`、`GlitchDuration` |
 | 58、61–65 | 音訊裝置 | `DeviceId`、`DefaultDeviceId`、`DeviceName`、`Flow`、`Role`、`NewState` |
 | 116、135、140 | Pump 排程、位置修正、處理時間 | deadline、sample／device period、位置修正、`WorkDuration` |
@@ -292,7 +294,7 @@ ETL 只能記錄追蹤期間收到的事件；當機後補報及歷史記錄應�
 
 上述欄位依本機 Microsoft-Windows-Audio manifest 定義，會依事件和版本變化；缺失、型別不符或解碼失敗為 null，未標明單位的值不轉換。`WritePosition` 在 42–44 為無號，142 的有號值則以 `EngineWritePosition` 提供。`Kind.Other` 的其他 Audio 事件仍可透過 `Fields.Raw` 取得 manifest 解出之欄位。`IsFullyDecoded == false` 表示 schema 不可用或欄位解碼不完整；`Fields`、`Fields.Raw` 和 `Payload` 僅在回呼期間有效，應複製所需值。
 
-`WithAudioGlitchMonitoring()` 不會錄製全部 Audio 事件：它選取特定 keyword 並排除高頻 event ID。要取得其他事件須另外調整擷取設定，是否產生事件也取決於實際工作負載。可執行 `dotnet run --project ConsoleApp_Test\ConsoleApp_Test.csproj -p:AudioSelfTest=true` 驗證本機 manifest 的目標事件及 32／64 位元 payload，附加 ETL 檔案路徑則可加跑實際檔案。
+`WithAudioGlitchMonitoring()` 不會錄製全部 Audio 事件：它選取特定 keyword 並排除高頻 event ID。`WithAudioGlitchMonitoring(includeStreamEvents: true)` 額外選取 PlaybackManager channel，可擷取 20–25，但也可能增加其他事件；原無參數呼叫的擷取範圍不變。24、25 的 `Kind` 分別為 `StreamStart`、`StreamStop`；保留原有 `StreamCategory` 列舉值以維持相容。是否產生事件取決於實際工作負載。可執行 `dotnet run --project ConsoleApp_Test\ConsoleApp_Test.csproj -p:AudioSelfTest=true` 驗證本機 manifest 的目標事件及 32／64 位元 payload，附加 ETL 檔案路徑則可加跑實際檔案。
 
 ### USB／相機 provider 的原始型別明細
 
@@ -329,8 +331,12 @@ Microsoft 文件核對的是 provider／driver stack 的角色與公開描述，
 | 175、177、178 | `GpuDmaSubmitEvent`、`GpuDmaIsrEvent`、`GpuQueueSubmitEvent`（依序） |
 | 274、367、509 | `GpuResidencyEvent`、`GpuUsageEvent`、`GpuPerformanceEvent`（依序） |
 | 433、471、491 | `GpuAssociateEvent`（433）、`GpuProcessEvent`（471／491） |
+| 540 v0、541 v0 | `GpuTdrEngineTimeoutEvent`、`GpuTdrVSyncTimeoutEvent` |
+| 547 v0、548 v0 | `GpuTdrCaptureDumpStartEvent`、`GpuTdrCaptureDumpFinishEvent` |
 
-未知 ID 或必要欄位不足回報 `GpuUnparsedEvent`；Device 的可選尾端不足時，`DxgProcess` 沿用舊行為為 0。解碼僅涵蓋原 collector 使用的欄位，並沿用其版本和字串終止符處理，不保證所有 Windows 版本結構都適用。原始 `DxgKrnl` 仍可獨立訂閱，payload 仍只在回呼期間有效。`GpuEvent` 透過介面傳遞值型別會發生 boxing；每個訂閱各自解碼，以保留與原始回呼的訂閱順序與例外傳遞。
+TDR 事件依本機 DxgKrnl manifest v0 解碼：540 含 Node／Engine、Fence ID 與 queue 計數，541 含 VidPnSourceId、LayerIndex 與 PresentId，547／548 含 Flags，548 另有 Status；Flags 與 Status 均為原始值。Adapter 是內部指標，只可在同一追蹤中謹慎關聯，不能單憑這些事件判斷故障根因。`WithGpuMonitoring()` 已包含 Base keyword，但產生與否取決於實際系統；Base 也包含其他高頻 GPU 事件。TDR 未知版本、opcode、指標寬度或截斷資料回報 `GpuUnparsedEvent`。
+
+未知 ID 或必要欄位不足回報 `GpuUnparsedEvent`；Device 的可選尾端不足時，`DxgProcess` 沿用舊行為為 0。其他 GPU 事件沿用原 collector 的版本和字串終止符處理，不保證所有 Windows 版本結構都適用。原始 `DxgKrnl` 仍可獨立訂閱，payload 仍只在回呼期間有效。`GpuEvent` 透過介面傳遞值型別會發生 boxing；每個訂閱各自解碼，以保留與原始回呼的訂閱順序與例外傳遞。可執行 `dotnet run --project ConsoleApp_Test\ConsoleApp_Test.csproj -- gpu-self-test` 驗證。
 
 ## 關聯結論的證據等級
 

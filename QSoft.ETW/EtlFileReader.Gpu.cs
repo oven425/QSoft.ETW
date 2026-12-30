@@ -23,6 +23,14 @@ public readonly record struct GpuSegmentEvent(GpuEventHeader Header, uint Segmen
 public readonly record struct GpuResidencyEvent(GpuEventHeader Header, ulong Adapter, uint SegmentId, ulong Bytes) : IGpuEvent;
 public readonly record struct GpuUsageEvent(GpuEventHeader Header, ulong NewUsage, ulong OldUsage, ulong Adapter, uint ProcessId, ushort PhysicalAdapterIndex, byte Group) : IGpuEvent;
 public readonly record struct GpuPerformanceEvent(GpuEventHeader Header, long Luid, uint PhysicalAdapterIndex, ulong MemoryFrequency, ulong Power, ulong Temperature, ulong FanRpm, uint EngineOrdinal, ulong EngineFrequency, uint EngineVoltage, ulong EngineLatency, ulong DdiElapsed) : IGpuEvent;
+/// <summary>DxgKrnl TDR 引擎逾時（540 v0）。Adapter 為追蹤期間的內部指標。</summary>
+public readonly record struct GpuTdrEngineTimeoutEvent(GpuEventHeader Header, ulong Adapter, uint NodeOrdinal, uint EngineOrdinal, ulong LastHwCompletedFenceId, ulong LastHwSubmittedFenceId, uint NumberOfPendingSuspendRequests, uint NumberOfReadyInteractiveHwQueues) : IGpuEvent;
+/// <summary>DxgKrnl TDR VSync 逾時（541 v0）。Adapter 為追蹤期間的內部指標。</summary>
+public readonly record struct GpuTdrVSyncTimeoutEvent(GpuEventHeader Header, ulong Adapter, uint VidPnSourceId, uint LayerIndex, ulong PresentId) : IGpuEvent;
+/// <summary>DxgKrnl TDR dump 擷取開始（547 v0）；Flags 為原始值。</summary>
+public readonly record struct GpuTdrCaptureDumpStartEvent(GpuEventHeader Header, ulong Adapter, uint Flags) : IGpuEvent;
+/// <summary>DxgKrnl TDR dump 擷取結束（548 v0）；Flags 和 Status 為原始值。</summary>
+public readonly record struct GpuTdrCaptureDumpFinishEvent(GpuEventHeader Header, ulong Adapter, uint Flags, uint Status) : IGpuEvent;
 
 public sealed partial class EtlFileReader
 {
@@ -178,6 +186,14 @@ public sealed partial class EtlFileReader
             case 509:
                 result = new GpuPerformanceEvent(h, (long)r.ReadUInt64(), r.ReadUInt32(), r.ReadUInt64(), r.ReadUInt64(),
                     r.ReadUInt64(), r.ReadUInt64(), r.ReadUInt32(), r.ReadUInt64(), r.ReadUInt32(), r.ReadUInt64(), r.ReadUInt64()); break;
+            case 540 when e.Version == 0 && e.Opcode == 0 && e.PointerSize is 4 or 8:
+                result = new GpuTdrEngineTimeoutEvent(h, r.ReadPointer(), r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt64(), r.ReadUInt64(), r.ReadUInt32(), r.ReadUInt32()); break;
+            case 541 when e.Version == 0 && e.Opcode == 0 && e.PointerSize is 4 or 8:
+                result = new GpuTdrVSyncTimeoutEvent(h, r.ReadPointer(), r.ReadUInt32(), r.ReadUInt32(), r.ReadUInt64()); break;
+            case 547 when e.Version == 0 && e.Opcode == 0 && e.PointerSize is 4 or 8:
+                result = new GpuTdrCaptureDumpStartEvent(h, r.ReadPointer(), r.ReadUInt32()); break;
+            case 548 when e.Version == 0 && e.Opcode == 0 && e.PointerSize is 4 or 8:
+                result = new GpuTdrCaptureDumpFinishEvent(h, r.ReadPointer(), r.ReadUInt32(), r.ReadUInt32()); break;
             default:
                 return new GpuUnparsedEvent(h);
         }

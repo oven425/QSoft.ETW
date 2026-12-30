@@ -1028,8 +1028,8 @@ namespace QSoft.ETW
         public static readonly Guid DotNetRuntimeProviderGuid = new("e13c0d23-ccbc-4e12-931b-d9cc2eee27e4");
         /// <summary>Microsoft-Windows-TCPIP manifest provider，與 kernel TCP/IP 事件不同。</summary>
         public static readonly Guid TcpipDiagnosticProviderGuid = new("2f07e2ee-15db-40f1-90ef-9d7ba282188a");
-        /// <summary>連線、端點、重傳、路由與位址診斷 keyword；可能產生大量事件。</summary>
-        public const ulong TcpipDiagnosticKeywords = 0x1UL | 0x2UL | 0x4UL | 0x8UL | 0x20UL | 0x80UL | 0x400UL | 0x100000000UL | 0x400000000UL | 0x1000000000UL | 0x80000000000UL;
+        /// <summary>連線、端點、重傳、丟包、路由與位址診斷 keyword；可能產生大量事件。</summary>
+        public const ulong TcpipDiagnosticKeywords = 0x1UL | 0x2UL | 0x4UL | 0x8UL | 0x20UL | 0x80UL | 0x400UL | 0x100000000UL | 0x400000000UL | 0x1000000000UL | 0x10000000000UL | 0x80000000000UL;
         public const ulong WinsockAfdIoKeywords = 0x2UL | 0x4UL | 0x8UL;
         public const ulong DotNetRuntimeThreadingIoKeywords = 0x10000UL | 0x80000000UL;
         public static readonly ushort[] WinsockAfdIoEventIds =
@@ -1062,14 +1062,16 @@ namespace QSoft.ETW
 
         public static readonly Guid StorPortProviderGuid = new("c4636a1e-7986-4646-bf10-7bc3b4a76e8e");
         public static readonly Guid DiskProviderGuid = new("6b4db0bc-9a3d-467d-81b9-a84c6f2f3d40");
-        /// <summary>StorPort reset、port notification、pause/resume，以及 retry、timeout 與 reset keyword。</summary>
-        public const ulong StorPortHealthKeywords = 0x7UL | 0x40000000000UL | 0x80000000000UL | 0x100000000000UL;
-        /// <summary>Disk cache、retry、timeout 與 reset keyword；不包含 read/write 事件。</summary>
+        /// <summary>StorPort reset、通知、pause/resume、retry、timeout、reset 及 Storage-Storport Operational channel。</summary>
+        public const ulong StorPortHealthKeywords = 0x7UL | 0x40000000000UL | 0x80000000000UL | 0x100000000000UL | 0x0800000000000000UL;
+        /// <summary>Disk cache keyword；目前本機 manifest 的 retry/timeout/reset keyword 沒有對應事件。</summary>
         public const ulong DiskHealthKeywords = 0x1UL | 0x40000000000UL | 0x80000000000UL | 0x100000000000UL;
 
         /// <summary>Microsoft-Windows-Audio glitch 事件所在的 channel keyword(此 provider 沒有一般 keyword)。</summary>
         public const ulong AudioGlitchKeywords =
             0x0200000000000000UL | 0x0400000000000000UL | 0x1000000000000000UL | 0x4000000000000000UL;
+        /// <summary>PlaybackManager channel，包括事件 20–25。</summary>
+        public const ulong AudioPlaybackManagerKeyword = 0x0800000000000000UL;
 
         /// <summary>
         /// Audio provider 在 glitch keyword 下仍會送出的高頻診斷事件(AE Data、APO、Pump 細節等,實測每秒上萬筆),
@@ -1437,7 +1439,11 @@ namespace QSoft.ETW
 
         /// <summary>啟用 Microsoft-Windows-Audio 的 glitch 事件(<see cref="AudioGlitchKeywords"/>,Verbose)。</summary>
         public TraceSessionBuilder WithAudioGlitchMonitoring()
-            => WithProvider(AudioProviderGuid, TraceLevelVerbose, AudioGlitchKeywords, excludedEventIds: [.. AudioNoisyEventIds]);
+            => WithAudioGlitchMonitoring(includeStreamEvents: false);
+
+        /// <summary>可另外啟用 PlaybackManager channel 的串流事件；可能增加事件量。</summary>
+        public TraceSessionBuilder WithAudioGlitchMonitoring(bool includeStreamEvents)
+            => WithProvider(AudioProviderGuid, TraceLevelVerbose, AudioGlitchKeywords | (includeStreamEvents ? AudioPlaybackManagerKeyword : 0), excludedEventIds: [.. AudioNoisyEventIds]);
 
         /// <summary>啟用 Microsoft-Windows-MMCSS 排程及執行緒事件；不自動啟用 kernel context switch。</summary>
         public TraceSessionBuilder WithMmcssMonitoring()
@@ -1451,7 +1457,7 @@ namespace QSoft.ETW
         public TraceSessionBuilder WithStorPortMonitoring(bool includeIoDetails = false)
             => WithProvider(StorPortProviderGuid, TraceLevelVerbose, includeIoDetails ? 0 : StorPortHealthKeywords);
 
-        /// <summary>啟用 Disk 健康 keyword；includeIoDetails 為 true 時啟用全部 keyword，可能產生大量逐筆事件。</summary>
+        /// <summary>預設主要選取 Disk cache；本機 manifest 的 I/O 重試事件不在此模式。includeIoDetails 啟用全部 keyword，可能大量逐筆記錄。</summary>
         public TraceSessionBuilder WithDiskMonitoring(bool includeIoDetails = false)
             => WithProvider(DiskProviderGuid, TraceLevelVerbose, includeIoDetails ? 0 : DiskHealthKeywords);
 

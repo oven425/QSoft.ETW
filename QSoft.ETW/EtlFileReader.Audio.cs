@@ -18,6 +18,8 @@ public enum AudioEventKind
     PumpWorkDuration,
     EngineGlitch,
     EngineEndpoint,
+    StreamStart,
+    StreamStop,
 }
 
 /// <summary>
@@ -184,7 +186,8 @@ public sealed partial class EtlFileReader
         21 => AudioEventKind.StreamSoundLevel,
         22 => AudioEventKind.StreamSuspension,
         23 => AudioEventKind.StreamMode,
-        24 or 25 => AudioEventKind.StreamCategory,
+        24 => AudioEventKind.StreamStart,
+        25 => AudioEventKind.StreamStop,
         >= 26 and <= 49 => AudioEventKind.Glitch,
         58 or 61 or 62 or 63 or 64 or 65 => AudioEventKind.Device,
         116 => AudioEventKind.PumpDeadline,
