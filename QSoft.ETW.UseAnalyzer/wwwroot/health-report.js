@@ -105,15 +105,16 @@
             }));
 
         const order = el('rank-order').value;
+        const field = { cpu: 'running', ready: 'ready', waiting: 'waiting',
+            send: 'networkSendBytes', receive: 'networkReceiveBytes' }[order];
         const sorted = result.ranking.slice().sort((a, b) => {
-            const av = order === 'send' ? a.networkSendBytes : order === 'receive' ? a.networkReceiveBytes : a.running;
-            const bv = order === 'send' ? b.networkSendBytes : order === 'receive' ? b.networkReceiveBytes : b.running;
+            const av = a[field], bv = b[field];
             return (bv ?? -1) - (av ?? -1) || a.processId - b.processId;
         });
         const rows = sorted.slice(0, 30).map(p => {
             const tr = document.createElement('tr');
             const values = [p.name ?? (p.ambiguous ? '生命週期不唯一' : '名稱未知'), p.processId,
-                `${format(p.cpuPercentOfOneCore)}%`, format(p.running, 3), format(p.ready, 3),
+                `${format(p.cpuPercentOfOneCore)}%`, format(p.running, 3), format(p.ready, 3), format(p.waiting, 3),
                 p.networkSendBytes === null ? '未知' : mbps(p.networkSendBytes),
                 p.networkReceiveBytes === null ? '未知' : mbps(p.networkReceiveBytes)];
             for (const value of values) {
