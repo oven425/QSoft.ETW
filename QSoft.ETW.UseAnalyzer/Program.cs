@@ -1,4 +1,5 @@
 ﻿using QSoft.ETW;
+using QSoft.ETW.UseAnalyzer.Analysis;
 using System.Text;
 
 Console.OutputEncoding = Encoding.UTF8;
@@ -51,6 +52,7 @@ try
     var usbSeries = usb.GetUsbCameraSeries(cpu.Grid);
     IEnergyMeterDataSource meter = meterPending.Result;
     var meterSeries = meter.GetEnergyMeterSeries(cpu.Grid);
+    WindowObservations observations = new WindowAnalyzer(cpu, disk).Analyze(0, cpu.Grid.Count);
     Console.WriteLine($"追蹤：{cpu.Grid.Start:O} 至 {cpu.Grid.End:O}；格線數 {cpu.Grid.Count}");
     Console.WriteLine($"CSwitch={cpu.SwitchEvents:N0}，ReadyThread={cpu.ReadyEvents:N0}，記憶體快照={memory.Snapshots.Count:N0}");
     Console.WriteLine($"核心={cpu.Processors.Count}，已歸屬 PID={cpu.Processes.Count}，未歸屬執行秒數={cpu.UnattributedRunningSeconds.Sum():F3}");
@@ -70,6 +72,10 @@ try
     Console.WriteLine($"ISR={interrupts.InterruptServiceRoutines.Count:N0}，DPC={interrupts.DeferredProcedureCalls.Count:N0}，長 DPC 完成={interruptSeries.Values.Sum(x => x.LongDpcCompletions.Sum()):N0}；缺少事件不代表沒有中斷。");
     Console.WriteLine($"USBVideo 畫面={usbSeries.VideoFrames.Sum():N0}，USB 錯誤事件={usbSeries.UsbErrors.Sum():N0}；USB 錯誤不一定與相機有關。");
     Console.WriteLine($"能源計量通道={meterSeries.Count:N0}，計量區間={meter.Intervals.Count:N0}；不同通道不可任意相加。");
+    string responseP95 = observations.DiskResponseP95Overflow ? "超出直方圖範圍" :
+        observations.ObservedDiskResponseP95Milliseconds is double ms ? $"{ms:F3} ms" : "無樣本";
+    string cpuPercent = observations.ObservedNonIdlePercent is double percent ? $"{percent:F1}%" : "無觀察";
+    Console.WriteLine($"全程已觀察非 Idle 佔比={cpuPercent}（非完整 CPU 使用率）；磁碟完成事件延遲 p95={responseP95}，樣本={observations.DiskResponseSamples:N0}。");
     return 0;
 }
 catch (Exception ex)
