@@ -28,6 +28,7 @@ try
     var wheaPending = reader.UseWheaData();
     var audioPending = reader.UseAudioData();
     var mmcssPending = reader.UseMmcssData();
+    var gpuPending = reader.UseGpuData();
     reader.ProcessFile(path);
     ICpuSchedulingDataSource cpu = cpuPending.Result;
     IMemoryUtilizationDataSource memory = memoryPending.Result;
@@ -39,6 +40,8 @@ try
     IWheaDataSource whea = wheaPending.Result;
     IAudioDataSource audio = audioPending.Result;
     IMmcssDataSource mmcss = mmcssPending.Result;
+    IGpuDataSource gpu = gpuPending.Result;
+    var gpuSeries = gpu.GetGpuEngineSeries(cpu.Grid);
     Console.WriteLine($"追蹤：{cpu.Grid.Start:O} 至 {cpu.Grid.End:O}；格線數 {cpu.Grid.Count}");
     Console.WriteLine($"CSwitch={cpu.SwitchEvents:N0}，ReadyThread={cpu.ReadyEvents:N0}，記憶體快照={memory.Snapshots.Count:N0}");
     Console.WriteLine($"核心={cpu.Processors.Count}，已歸屬 PID={cpu.Processes.Count}，未歸屬執行秒數={cpu.UnattributedRunningSeconds.Sum():F3}");
@@ -54,6 +57,7 @@ try
     Console.WriteLine($"TCP 重傳事件={network.TcpRetransmitEvents.Sum():N0}，TCPIP 診斷事件={tcpip.EventCount:N0}，保留重要事件={tcpip.Events.Count:N0}，解碼不完整={tcpip.DecodeIncompleteCount:N0}；事件數不等於封包數。");
     Console.WriteLine($"儲存裝置診斷事件={storage.EventCount:N0}，保留健康相關事件={storage.Events.Count:N0}，解碼不完整={storage.DecodeIncompleteCount:N0}；WHEA 事件={whea.Events.Count:N0}，解碼不完整={whea.DecodeIncompleteCount:N0}。");
     Console.WriteLine($"Audio 事件={audio.EventCount:N0}，保留={audio.Events.Count:N0}，解碼不完整={audio.DecodeIncompleteCount:N0}；MMCSS 事件={mmcss.EventCount:N0}，保留={mmcss.Events.Count:N0}，解碼不完整={mmcss.DecodeIncompleteCount:N0}。");
+    Console.WriteLine($"GPU Node={gpuSeries.Count:N0}，執行區間={gpu.EngineExecutions.Count:N0}，無法關聯 DMA Submit={gpu.UnresolvedDmaSubmitCount:N0}；未觀察到事件不代表 GPU 閒置。");
     return 0;
 }
 catch (Exception ex)

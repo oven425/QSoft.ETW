@@ -1,6 +1,6 @@
 # USE Analyzer
 
-目前可檢查 ETL 的 CPU 排程、DiskIo、儲存裝置、WHEA、網路、記憶體、Audio 與 MMCSS 資料；尚未實作評分或 HTML 報表。
+目前可檢查 ETL 的 CPU 排程、DiskIo、儲存裝置、WHEA、網路、記憶體、GPU、Audio 與 MMCSS 資料；尚未實作評分或 HTML 報表。
 
 ```powershell
 dotnet test QSoft.ETW.Tests\QSoft.ETW.Tests.csproj
@@ -36,3 +36,4 @@ DiskIo 完成事件的回應時間與 Init/Complete 配對時間分開保存；�
 
 Audio 與 MMCSS 保留問題及串流／排程相關事件，其他種類只計數。Audio 事件數不等於
 實際可聽見的故障次數；header PID 不能直接視為播放程式，MMCSS 的 Duration 保持原始單位。
+GPU 時間序列使用已重建的 Node 執行區間；缺少事件或未啟用 provider 時不能視為完整使用率。
