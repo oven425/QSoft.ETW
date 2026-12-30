@@ -13,3 +13,6 @@ dotnet test QSoft.ETW.Tests\QSoft.ETW.Tests.csproj
 
 `TimeSeries` 區分沒有樣本與值為零；粗化時保留總和與樣本數，因此平均值不會平均各格的平均值。
 `HistogramSeries` 粗化時合併直方圖，而不是平均百分位數。兩者的平均皆非時間加權平均。
+
+記憶體快照可使用 `GetMemorySeries(grid, memoryPageSizeBytes)` 轉為 MiB；缺少快照的格線
+保持未知，呼叫端需從 ETL 取得實際分頁大小，不可預設是 4 KiB。
