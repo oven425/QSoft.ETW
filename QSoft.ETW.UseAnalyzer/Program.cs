@@ -30,6 +30,7 @@ try
     var mmcssPending = reader.UseMmcssData();
     var gpuPending = reader.UseGpuData();
     var interruptPending = reader.UseInterruptHandlingData();
+    var usbPending = reader.UseUsbData();
     reader.ProcessFile(path);
     ICpuSchedulingDataSource cpu = cpuPending.Result;
     IMemoryUtilizationDataSource memory = memoryPending.Result;
@@ -45,6 +46,8 @@ try
     var gpuSeries = gpu.GetGpuEngineSeries(cpu.Grid);
     IInterruptHandlingDataSource interrupts = interruptPending.Result;
     var interruptSeries = interrupts.GetInterruptSeries(cpu.Grid);
+    IUsbDataSource usb = usbPending.Result;
+    var usbSeries = usb.GetUsbCameraSeries(cpu.Grid);
     Console.WriteLine($"追蹤：{cpu.Grid.Start:O} 至 {cpu.Grid.End:O}；格線數 {cpu.Grid.Count}");
     Console.WriteLine($"CSwitch={cpu.SwitchEvents:N0}，ReadyThread={cpu.ReadyEvents:N0}，記憶體快照={memory.Snapshots.Count:N0}");
     Console.WriteLine($"核心={cpu.Processors.Count}，已歸屬 PID={cpu.Processes.Count}，未歸屬執行秒數={cpu.UnattributedRunningSeconds.Sum():F3}");
@@ -62,6 +65,7 @@ try
     Console.WriteLine($"Audio 事件={audio.EventCount:N0}，保留={audio.Events.Count:N0}，解碼不完整={audio.DecodeIncompleteCount:N0}；MMCSS 事件={mmcss.EventCount:N0}，保留={mmcss.Events.Count:N0}，解碼不完整={mmcss.DecodeIncompleteCount:N0}。");
     Console.WriteLine($"GPU Node={gpuSeries.Count:N0}，執行區間={gpu.EngineExecutions.Count:N0}，無法關聯 DMA Submit={gpu.UnresolvedDmaSubmitCount:N0}；未觀察到事件不代表 GPU 閒置。");
     Console.WriteLine($"ISR={interrupts.InterruptServiceRoutines.Count:N0}，DPC={interrupts.DeferredProcedureCalls.Count:N0}，長 DPC 完成={interruptSeries.Values.Sum(x => x.LongDpcCompletions.Sum()):N0}；缺少事件不代表沒有中斷。");
+    Console.WriteLine($"USBVideo 畫面={usbSeries.VideoFrames.Sum():N0}，USB 錯誤事件={usbSeries.UsbErrors.Sum():N0}；USB 錯誤不一定與相機有關。");
     return 0;
 }
 catch (Exception ex)
