@@ -1,0 +1,59 @@
+using System.Text.Json;
+using QSoft.ETW;
+using QSoft.ETW.UseAnalyzer.Analysis;
+
+namespace QSoft.ETW.Tests;
+
+public class TimelineReportTests
+{
+    [Fact]
+    public void ExportsMergeableDiskBinsAndSparseProcessLifetimes()
+    {
+        var start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var grid = new TimeGrid(start, start.AddSeconds(2.5), TimeSpan.FromSeconds(1));
+        var cpu = new CpuSchedulingAccumulator(grid);
+        cpu.StartThread(new() { Timestamp = start, ThreadId = 10, ProcessId = 42, Opcode = 1, Name = "" });
+        cpu.Switch(new() { Timestamp = start, ProcessorNumber = 0, OldThreadId = 0, NewThreadId = 10,
+            OldThreadState = 0, NewThreadPriority = 0, OldThreadPriority = 0, PreviousCState = 0,
+            OldThreadWaitReason = 0, OldThreadWaitMode = 0, OldThreadWaitIdealProcessor = 0, NewThreadWaitTime = 0 });
+        cpu.Complete(0, 0);
+        var disk = new DiskIoAccumulator(grid);
+        disk.Add(new DiskIoMatchedOperation { Completion = new() { Timestamp = start, ResponseTimeMSec = 5 } });
+        disk.Add(new DiskIoMatchedOperation { Completion = new() { Timestamp = start.AddSeconds(1), ResponseTimeMSec = 20 } });
+        var processes = new FakeProcesses(
+            [new ProcessRecord { ProcessId = 42, ImageFileName = "first.exe", EndTime = start.AddSeconds(.5) },
+             new ProcessRecord { ProcessId = 42, ImageFileName = "second.exe", StartTime = start.AddSeconds(.5) }]);
+        var empty = new ObservationEvidence(0, false, []);
+        var evidence = new TraceEvidence(empty, empty, empty, empty, empty, empty);
+        var report = TimelineReport.Create(cpu, disk, new NetworkAccumulator(grid), new HardFaultAccumulator(grid),
+            null, processes, [], 0, 0, evidence);
+
+        using JsonDocument json = JsonDocument.Parse(
+            JsonSerializer.SerializeToUtf8Bytes(report, TimelineJsonContext.Default.TimelineReport));
+        JsonElement root = json.RootElement;
+        Assert.Equal(3, root.GetProperty("buckets").GetArrayLength());
+        Assert.Equal(.5, root.GetProperty("buckets")[2].GetProperty("observations").GetProperty("durationSeconds").GetDouble());
+        Assert.Equal(1, root.GetProperty("buckets")[0].GetProperty("diskResponseBins")[0].GetProperty("count").GetInt64());
+        Assert.Equal(1, root.GetProperty("buckets")[1].GetProperty("diskResponseBins")[0].GetProperty("count").GetInt64());
+        JsonElement process = Assert.Single(root.GetProperty("processes").EnumerateArray());
+        Assert.Equal(42u, process.GetProperty("processId").GetUInt32());
+        Assert.Equal(2, process.GetProperty("lifetimes").GetArrayLength());
+        Assert.Equal(.5, process.GetProperty("lifetimes")[1].GetProperty("startSeconds").GetDouble());
+        Assert.Equal(3, process.GetProperty("samples").GetArrayLength());
+    }
+
+    [Fact]
+    public void RejectsMixedLifetimeTimeKinds()
+    {
+        var grid = new TimeGrid(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            new DateTime(2026, 1, 1, 0, 0, 1, DateTimeKind.Utc), TimeSpan.FromSeconds(1));
+        var empty = new ObservationEvidence(0, false, []);
+        var evidence = new TraceEvidence(empty, empty, empty, empty, empty, empty);
+        var processes = new FakeProcesses([new ProcessRecord { ProcessId = 1, StartTime = new DateTime(2026, 1, 1) }]);
+        Assert.Throws<InvalidDataException>(() => TimelineReport.Create(new CpuSchedulingAccumulator(grid),
+            new DiskIoAccumulator(grid), new NetworkAccumulator(grid), new HardFaultAccumulator(grid),
+            null, processes, [], 0, 0, evidence));
+    }
+
+    private sealed record FakeProcesses(IReadOnlyList<ProcessRecord> Processes) : IProcessDataSource;
+}

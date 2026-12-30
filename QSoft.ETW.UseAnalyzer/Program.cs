@@ -8,13 +8,15 @@ if (args is ["--help"] or ["-h"])
 {
     Console.WriteLine("用法：QSoft.ETW.UseAnalyzer --probe <file.etl>");
     Console.WriteLine("      QSoft.ETW.UseAnalyzer --snapshot <file.etl> <起始格> <結束格不含> <output.json>");
-    Console.WriteLine("Snapshot 是單一視窗的觀察資料，尚非互動式報表或健康診斷。");
+    Console.WriteLine("      QSoft.ETW.UseAnalyzer --timeline <file.etl> <output.json>");
+    Console.WriteLine("輸出為觀察資料，尚非互動式報表或健康診斷。");
     return 0;
 }
 
 bool snapshot = args.Length == 5 && args[0] == "--snapshot";
 bool probe = args.Length == 2 && args[0] == "--probe";
-if (!snapshot && !probe)
+bool timeline = args.Length == 3 && args[0] == "--timeline";
+if (!snapshot && !probe && !timeline)
 {
     Console.Error.WriteLine("參數錯誤；使用 --help 查看用法。");
     return 1;
@@ -85,6 +87,16 @@ try
         using var output = new FileStream(args[4], FileMode.CreateNew, FileAccess.Write, FileShare.None);
         output.Write(json);
         Console.WriteLine($"已輸出單一視窗觀察資料至 {args[4]}。");
+        return 0;
+    }
+    if (timeline)
+    {
+        TimelineReport report = TimelineReport.Create(cpu, disk, network, faults, memorySeries,
+            processPending.Result, gpuSeries, gpu.EngineExecutions.Count, gpu.UnresolvedDmaSubmitCount, evidence);
+        byte[] json = JsonSerializer.SerializeToUtf8Bytes(report, TimelineJsonContext.Default.TimelineReport);
+        using var output = new FileStream(args[2], FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        output.Write(json);
+        Console.WriteLine($"已輸出時間格線觀察資料至 {args[2]}。");
         return 0;
     }
     Console.WriteLine($"追蹤：{cpu.Grid.Start:O} 至 {cpu.Grid.End:O}；格線數 {cpu.Grid.Count}");

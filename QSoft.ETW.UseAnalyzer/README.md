@@ -6,6 +6,7 @@
 dotnet test QSoft.ETW.Tests\QSoft.ETW.Tests.csproj
 dotnet run --project QSoft.ETW.UseAnalyzer -- --probe <file.etl>
 dotnet run --project QSoft.ETW.UseAnalyzer -- --snapshot <file.etl> <起始格> <結束格不含> <output.json>
+dotnet run --project QSoft.ETW.UseAnalyzer -- --timeline <file.etl> <output.json>
 ```
 
 完整方案包含 C++ 專案，需使用 Visual Studio MSBuild 建置。時間格線使用半開區間
@@ -17,6 +18,9 @@ dotnet run --project QSoft.ETW.UseAnalyzer -- --snapshot <file.etl> <起始格> 
 目的檔案必須不存在。這只是單一視窗觀察資料，尚不是互動式 HTML 報表，也沒有健康分數。
 GPU Node 的已觀察忙碌比例來自重建的區間，即使為零也不能證明 GPU 閒置。JSON 中資料品質
 是整段追蹤的摘要，不表示選定視窗的 provider coverage 已知。
+`--timeline` 輸出逐格觀察值、磁碟延遲直方圖非空格線、GPU Node 與逐 PID 稀疏排程資料；
+程序生命週期的時間為相對追蹤起點的秒數。JSON 尚無健康分數與互動式瀏覽器介面。
+跨格的磁碟延遲百分位數必須合併直方圖格線後計算，不能平均逐格 p95。
 
 `TimeSeries` 區分沒有樣本與值為零；粗化時保留總和與樣本數，因此平均值不會平均各格的平均值。
 `HistogramSeries` 粗化時合併直方圖，而不是平均百分位數。兩者的平均皆非時間加權平均。
