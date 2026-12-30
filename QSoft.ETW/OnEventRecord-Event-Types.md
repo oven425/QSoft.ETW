@@ -153,8 +153,14 @@ ThreadId、TimeStamp 和 ActivityId。`UserData` 欄位的意義依提供者與�
 | DiskIo 提供者；Opcode 12、13 或 15；已訂閱 `DiskIoInit` 或配對回呼 | `DiskIoInitEventInfo` | 起始事件的 Irp 和可選 IssuingThreadId；需錄製 `DISK_IO_INIT`。 |
 | DiskIo 提供者；Opcode 34、35、37、52 或 53；已訂閱 `DiskIoDriver` | `DiskIoDriverEventInfo` | 依事件 schema 解析 driver 程式位址、IRP、UniqMatchId 等可選欄位；需錄製 `DRIVER`。 |
 | DiskIo 提供者；Opcode 16；已訂閱 `DiskIoRedirected` | `DiskIoRedirectedEventInfo` | RedirectedInit 原始 payload；Microsoft 文件未列明 schema，payload 只在回呼期間有效。 |
-| TCP 或 UDP 提供者；Opcode 10、11、26 或 27；已訂閱 `TcpIpTransfer` | `TcpIpTransferEventInfo` | 酬載 PID、大小、來源／目的連接埠、通訊協定／方向及 IPv4／IPv6 分類。Microsoft `TcpIp_V0_TypeGroup1` 核對 V0 欄位語意；Opcode 26／27 是程式碼支援的其他事件，不由該 V0 文件證明。 |
-| TCP 提供者；控制 Opcode 可識別；已訂閱 `TcpIpControl` | `TcpIpControlEventInfo` | Connect／Disconnect／Retransmit／Accept／Reconnect 會解析酬載 PID 和連接埠。Fail（Opcode 17）只解析 FailureCode；PID／連接埠維持預設值。 |
+| Microsoft-Windows-Disk／StorPort；已訂閱 `Disk`／`StorPort` | `StorageEventInfo` | 依各自 manifest 解碼裝置、狀態、延遲與逐筆 I/O；詳見儲存堆疊明細。 |
+| TCP 或 UDP 提供者；Opcode 10、11、26 或 27；已訂閱 `TcpIpTransfer` | `TcpIpTransferEventInfo` | 相容回呼：payload PID、大小、連接埠、協定與方向；舊的缺欄位預設值語意不變。 |
+| TCP 提供者；控制 Opcode 可識別；已訂閱 `TcpIpControl` | `TcpIpControlEventInfo` | 相容回呼：Connect／Disconnect／Retransmit／Accept／Reconnect 或 Fail；Fail 的 `FailureCode` 依 uint16 讀取，其 PID／連接埠仍為預設值，`AddressFamily` 為 null。 |
+| TCP／UDP 已訂閱下列強型別回呼 | `NetworkPacketEventInfo`、`NetworkFailEventInfo` | 直接讀取同一筆記錄的 TDH schema，欄位及覆蓋範圍見下節。 |
+| Microsoft-Windows-TCPIP；已訂閱 `TcpipDiagnostic` | `TcpipDiagnosticEventInfo` | 常用連線、端點、重傳、路由與位址診斷；詳見下節。 |
+| Microsoft-Windows-Audio；已訂閱 `Audio` | `AudioEventInfo` | 依 TDH manifest 解碼，提供 `Kind`、有型別的 `Fields` 屬性，以及其他事件的原始欄位；詳見 Audio 明細。 |
+| Microsoft-Windows-MMCSS；已訂閱 `Mmcss` | `MmcssEventInfo` | 排程、執行緒、優先權和 task 事件；提供 manifest 欄位及未知事件的原始 payload，詳見 MMCSS 明細。 |
+| Microsoft-Windows-WHEA-Logger；已訂閱 `Whea` | `WheaEventInfo` | 硬體錯誤事件、manifest 欄位及原始 payload；詳見 WHEA 明細。 |
 | WMI Activity 提供者；EventId 24；已訂閱回呼且酬載有效 | `WmiActivityEventInfo_24` | 標頭 PID/TID、ClientProcessId、Query、NamespaceName、IntervalMs、GroupOperationId。 |
 | WMI Activity 提供者；EventId 11；已訂閱回呼且酬載有效 | `WmiActivityEventInfo_11` | 標頭 PID/TID；CorrelationId、GroupOperationId、OperationId、用戶端識別資訊、命名空間及操作欄位。 |
 | WMI Activity 提供者；EventId 17；已訂閱回呼且酬載有效 | `WmiActivityEventInfo_17` | 標頭 ThreadId、酬載 ProcessId、CorrelationId、Protocol、Operation、User 和 Namespace。 |
@@ -184,6 +190,109 @@ ThreadId、TimeStamp 和 ActivityId。`UserData` 欄位的意義依提供者與�
 | Power Meter Polling 提供者；EventId 2；已訂閱回呼且結構描述可用 | `PowerMeterPollingEventInfo_2` | MeterId、ChannelName 和預設取樣週期。 |
 | Power Meter Polling 提供者；EventId 3；已訂閱回呼且結構描述可用 | `PowerMeterPollingEventInfo_3` | MeterId 和 Value。 |
 | Power Meter Polling 提供者；EventId 4；已訂閱回呼且結構描述可用 | `PowerMeterPollingEventInfo_4` | MeterId、AbsoluteEnergy 和 AbsoluteTime。 |
+
+### Network 強型別事件
+
+需啟用 `EVENT_TRACE_FLAG_NETWORK_TCPIP`，以 TCP／UDP provider 和 opcode 分派：
+
+| 回呼 | Opcode | 資料 |
+|---|---|---|
+| `TcpIpPacket` | TCP 10／26 Send、11／27 Receive | `NetworkPacketEventInfo` |
+| `UdpIpTransfer` | UDP 10／26 Send、11／27 Receive | `NetworkPacketEventInfo`；亦可沿用 `TcpIpTransfer` 並篩選 `Protocol == Udp`。 |
+| `TcpIpConnection` | 12／28 Connect、13／29 Disconnect、15／31 Accept、16／32 Reconnect | `NetworkPacketEventInfo`；Connect／Accept 額外讀取 mss、sackopt、tsopt、wsopt、rcvwin 及兩個 winscale。 |
+| `TcpIpRetransmit` | TCP 14／30 | `NetworkPacketEventInfo` |
+| `TcpIpCopy` | TCP 18／34 | `NetworkPacketEventInfo`，`Kind == Copy`，不當成 Send 或送往舊 Transfer。 |
+| `TcpIpFail`、`UdpIpFail` | 對應 provider 的 17 | `NetworkFailEventInfo`，`RawProto` 和 `FailureCode` 是可空 uint16；`AddressFamily` 保留未知數值而非假設 IPv4。 |
+
+訂閱舊及新回呼時，先執行原本的 `TcpIpTransfer`／`TcpIpControl`，再執行對應的新回呼；
+舊 Control 的 Fail `IsIPv6` 維持 false 相容語意，不能據此判斷家族，請用 `TcpIpFail`。
+`NetworkAddressFamily` 的 IPv4／IPv6 分別為 Windows AF_INET 2／AF_INET6 23。
+新資料包含 `Version`、opcode、payload PID／size、來源和目的 `IPAddress`、主機序連接埠、
+seqnum 和依事件指標寬度讀取的 connid；TCP Send 的 `SendStartTime`／`SendEndTime` 是未轉換的原始值。
+任何缺欄或 TDH 讀取失敗均為 null；全零 IP 位址仍是來源位址，不代表缺失。IPv6 沒有 scope ID。
+UDP V0 的 `size`／`dsize` 分別是來源／目的封包大小，`AddressObjectContext` 保留 context，
+不將其轉作 PID。V0／V1 schema 比 V2 欄位少，實際仍依該筆事件的 TDH schema，
+並非保證所有版本皆有全部欄位；未知 opcode 不分派。這些事件不自動進行跨事件連線配對。
+所提供的 capture 中，部分 V2 IPv4 記錄的 TDH `connid` 屬性讀取失敗（例如 TCP Copy
+payload 為 28 bytes、TDH 描述 pointer 為 8 bytes），因此 `ConnectionId` 為 null；
+不從不足或不一致的版面猜測其值。
+
+第一手來源：[TCP](https://learn.microsoft.com/windows/win32/etw/tcpip)、
+[UDP](https://learn.microsoft.com/windows/win32/etw/udpip)、
+[TCP Fail](https://learn.microsoft.com/windows/win32/etw/tcpip-fail)、
+[UDP Fail](https://learn.microsoft.com/windows/win32/etw/udpip-fail)、
+[TCP TypeGroup1](https://learn.microsoft.com/windows/win32/etw/tcpip-typegroup1)、
+[TypeGroup2](https://learn.microsoft.com/windows/win32/etw/tcpip-typegroup2)、
+[TypeGroup3](https://learn.microsoft.com/windows/win32/etw/tcpip-typegroup3)、
+[TypeGroup4](https://learn.microsoft.com/windows/win32/etw/tcpip-typegroup4)、
+[SendIPv4](https://learn.microsoft.com/windows/win32/etw/tcpip-sendipv4)、
+[SendIPv6](https://learn.microsoft.com/windows/win32/etw/tcpip-sendipv6)、
+[UDP TypeGroup1](https://learn.microsoft.com/windows/win32/etw/udpip-typegroup1)、
+[TypeGroup2](https://learn.microsoft.com/windows/win32/etw/udpip-typegroup2)、
+[TCP V0](https://learn.microsoft.com/windows/win32/etw/tcpip-v0-typegroup1)、
+[TCP V1](https://learn.microsoft.com/windows/win32/etw/tcpip-v1-typegroup1)、
+[UDP V0](https://learn.microsoft.com/windows/win32/etw/udpip-v0-typegroup1)、
+[UDP V1](https://learn.microsoft.com/windows/win32/etw/udpip-v1-typegroup1)。
+
+### Microsoft-Windows-TCPIP 診斷事件
+
+`WithTcpipDiagnosticMonitoring(keywords)` 啟用 manifest provider，預設選取連線、端點、重傳、路由與位址診斷 keyword；可指定其他 keyword，0 表示全部，可能大量產生事件。此 provider 不同於 kernel TCP/IP；也不會自動啟用 kernel network flag。
+
+訂閱 `TcpipDiagnostic`；獨立來源組合為 `EtlFileReader.cs`、`EtlFileReader.Network.Tcpip.cs`、`EtlManifestDecoder.cs`。本機 manifest 已分類的事件包括 1001/1013 建立端點、1005–1007 bind 失敗、1008/1009 bind/close、1010–1012 端點建立失敗、1002/1018–1021 連線、1014/1016/1017 accept、1046/1077/1186/1187/1351/1415/1418/1419/1421 重傳診斷、1127/1128 位址變更及 1145–1147 路由建立／刪除／變更；只分類已知版本。強型別欄位涵蓋 status、PID、指標、位址、RTT/RTO 原始值及路由欄位；不假設未確認的時間單位。`LocalAddress`／`RemoteAddress` 解析 SOCKADDR IPv4/IPv6，其他二進位位址保留十六進位原始值。指標不是永久識別碼。
+
+其他 ID／版本歸為 Other；保留原始 payload 與共用解碼器能讀出的欄位，未全面實作或驗證所有事件。`IsFullyDecoded` 為 false 代表 schema 不可用或解碼不完整；true 也不代表已解讀所有二進位語意。欄位、Raw 和 Payload 僅在回呼期間有效；其他 manifest 訂閱先呼叫。事件是否出現取決於 keyword、系統及負載。
+
+### Disk／StorPort 儲存堆疊事件
+
+`WithDiskMonitoring()` 與 `WithStorPortMonitoring()` 分別啟用 provider 的健康 keyword；`includeIoDetails: true` 選全部 keyword，包含可能高頻的逐筆 I/O。預設 Disk 選 cache、retry、timeout、reset；StorPort 選 reset、port notification、pause/resume、retry、timeout、reset。keyword 不保證事件會產生，也不保證低頻；例如本機 manifest 的 209 retry 屬於 read/write keyword，預設健康模式不會選取該事件。`WithProvider` 對同 GUID 後設定會覆蓋先前設定。
+
+訂閱 `EtlFileReader.Disk`／`StorPort`，取得 `StorageEventInfo`、強型別 `Fields`、其他已解出 manifest 欄位 `Fields.Raw` 與 `Payload`。獨立來源組合是 `EtlFileReader.cs`、`EtlFileReader.DiskIo.Storage.cs`、`EtlManifestDecoder.cs`；不依賴既有 kernel `DiskIo.cs`。Manifest 訂閱先於專屬回呼。欄位只在存在、型別相容且已解碼時提供；未知 ID／版本歸為 Other。欄位、Raw 和 Payload 僅在回呼期間有效，應複製所需值；`IsFullyDecoded` 為 false 時可能仍有部分欄位。`RequestDuration` 與 `LengthOfTransfer` 不假設單位；`*100ns` 與 `TransferBlocks` 保留 manifest 標示的單位。
+
+這些事件與 kernel DiskIo 在不同層，不能直接加總；IRP 和 OriginalIrp 可能不同、重用或缺失，不自動配對。收不到事件不代表裝置正常。其他 provider 不受影響，可執行 `dotnet run --project ConsoleApp_Test\ConsoleApp_Test.csproj -p:StorageSelfTest=true` 驗證。
+
+### WHEA-Logger 事件
+
+`TraceSessionBuilder.WithWheaMonitoring()` 啟用 Microsoft-Windows-WHEA-Logger（Verbose、keyword 0），`EtlFileReader.Whea` 接收事件。獨立來源組合為 `EtlFileReader.cs`、`EtlFileReader.Whea.cs`、`EtlManifestDecoder.cs`。若同時訂閱通用 `ManifestEvent`，先呼叫 Manifest。這不是 Kernel-WHEA，也不查詢歷史 System Event Log。
+
+依本機 manifest 的 V0／PCIe V1 分類：1–3 通用、16/17/40/41 PCIe、18/19 處理器、20/21 AMD 北橋、22/23/46–49 記憶體、24–27/42–45 PCI 匯流排或裝置、28/29 ARM。未知 ID／版本不推斷分類或嚴重度；`Disposition` 依已知事件描述而非 ETW Level，其中 `Serious` 不保證系統一定當機。欄位以 manifest 型別解碼，`Fields.Raw` 提供其他欄位。個別欄位缺失、型別不符或未能解碼為 null；有值僅代表取得原始值，**需依各事件的 ValidBits 判斷硬體欄位是否有效**。PCIe V1 不包含 V0 的 RawData；`RawDataHex` 是原始二進位的十六進位表示，未解析 CPER。`IsFullyDecoded` 僅指 manifest 欄位解碼，並不保證資料語意有效。`Fields`、`Fields.Raw` 和 `Payload` 僅在回呼期間有效，應複製所需值。
+
+ETL 只能記錄追蹤期間收到的事件；當機後補報及歷史記錄應另外查詢 System Event Log，兩者不保證完全相同。`dotnet run --project ConsoleApp_Test\ConsoleApp_Test.csproj -p:WheaSelfTest=true` 使用本機 manifest 測試；不會注入硬體錯誤。
+
+### MMCSS 事件
+
+以 `TraceSessionBuilder.WithMmcssMonitoring()` 啟用 Microsoft-Windows-MMCSS provider（Verbose、keyword 0）；以 `EtlFileReader.Mmcss` 接收事件。獨立來源組合為 `EtlFileReader.cs`、`EtlFileReader.Mmcss.cs` 和 `EtlManifestDecoder.cs`；不需要 Audio、USB 或 Manifest Reader。若同時訂閱通用 `ManifestEvent`，先呼叫 Manifest，再呼叫 MMCSS。
+
+| Event ID | 種類 | `MmcssEventFields` 欄位 |
+|---|---|---|
+| 1 | 優先權變更 | `PayloadProcessId`、`PayloadThreadId`、`Priority`、`TaskIndex` |
+| 2、3 | 排程器喚醒／休眠 | `Reason`；休眠另有 `Duration` |
+| 5、6 | 服務啟動／停止 | 事件標頭 |
+| 7、8 | 執行緒加入／離開 | payload TID、task 名稱及索引、priority、category、flags 或原始 base priority |
+| 12、13 | yield／取消 | `TaskIndex`；yield 另有 `Duration`、`PreDuration` |
+| 14–16 | multimedia mode、deadline 到期、turbo | `TaskIndex`／`ThreadTag` 或 `TurboEngaged` |
+| 17–20 | buffering、pre-deadline、執行緒特性 | payload TID、TaskIndex 或 task 名稱 |
+
+以上依本機 Version 1 manifest；欄位缺失、型別不符或解碼失敗為 null，`Duration`、`PreDuration`、`Reason` 等保留原始值，不假設單位或數值意義。其他 ID 以 `Kind.Other` 回報，`Fields.Raw` 提供已解出欄位；未知 schema 或截斷時 `IsFullyDecoded` 為 false 且可取得 `Payload`。`Fields`、`Fields.Raw` 和 `Payload` 僅在回呼期間有效。標頭 PID／TID 與 payload PID／TID 不一定相同；`TaskIndex` 不保證永久唯一。要分析實際 CPU 排程仍須另外啟用 kernel context switch。
+
+執行 `dotnet run --project ConsoleApp_Test\ConsoleApp_Test.csproj -p:MmcssSelfTest=true` 可用本機 manifest 測試各事件；在 `--` 後提供 ETL 路徑可加跑真實追蹤。
+
+### Audio 事件
+
+訂閱 `EtlFileReader.Audio` 可取得 Microsoft-Windows-Audio 的事件。獨立來源組合需要 `EtlFileReader.cs`、`EtlFileReader.Audio.cs` 和共用的 `EtlManifestDecoder.cs`；不依賴 USB Reader 或 Manifest Reader。若同時訂閱通用 `ManifestEvent`，先呼叫 Manifest，再呼叫 Audio。
+
+| Event ID | 分類 | `AudioEventFields` 欄位範例 |
+|---|---|---|
+| 18、19 | glitch 門檻、計數 | `AudioDgTerminationCode`、`GlitchCount`、`TimeWindowHns` |
+| 20–25 | 串流格式、音量、模式與類別 | `Format`、`SamplingRate`、`AppId`、`PayloadProcessId`、`Category`、`IsExclusiveModeStream` |
+| 26–49 | render／capture、跨程序緩衝區及 KS endpoint glitch | 各指標、位置、offset、buffer／frame 數、`DroppedBytes`、`IoctlTimeHns`、`GlitchDuration` |
+| 58、61–65 | 音訊裝置 | `DeviceId`、`DefaultDeviceId`、`DeviceName`、`Flow`、`Role`、`NewState` |
+| 116、135、140 | Pump 排程、位置修正、處理時間 | deadline、sample／device period、位置修正、`WorkDuration` |
+| 142 | Audio Engine glitch | `EngineWritePosition`、`PlayPosition`、`StreamPosition`、`GlitchFrameCount` |
+| 150 | Audio Engine endpoint | `SampleRate`、`BitsPerSample`、`Channels`、`Period`、`Latency`、`BufferSize` |
+
+上述欄位依本機 Microsoft-Windows-Audio manifest 定義，會依事件和版本變化；缺失、型別不符或解碼失敗為 null，未標明單位的值不轉換。`WritePosition` 在 42–44 為無號，142 的有號值則以 `EngineWritePosition` 提供。`Kind.Other` 的其他 Audio 事件仍可透過 `Fields.Raw` 取得 manifest 解出之欄位。`IsFullyDecoded == false` 表示 schema 不可用或欄位解碼不完整；`Fields`、`Fields.Raw` 和 `Payload` 僅在回呼期間有效，應複製所需值。
+
+`WithAudioGlitchMonitoring()` 不會錄製全部 Audio 事件：它選取特定 keyword 並排除高頻 event ID。要取得其他事件須另外調整擷取設定，是否產生事件也取決於實際工作負載。可執行 `dotnet run --project ConsoleApp_Test\ConsoleApp_Test.csproj -p:AudioSelfTest=true` 驗證本機 manifest 的目標事件及 32／64 位元 payload，附加 ETL 檔案路徑則可加跑實際檔案。
 
 ### USB／相機 provider 的原始型別明細
 

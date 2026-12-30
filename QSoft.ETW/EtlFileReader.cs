@@ -506,6 +506,11 @@ public sealed partial class EtlFileReader
     unsafe partial void HookPerfInfo(DateTime timestamp, EVENT_RECORD* record, ref bool handled);
     unsafe partial void HookImage(DateTime timestamp, EVENT_RECORD* record, ref bool handled);
     unsafe partial void HookUsb(DateTime timestamp, long rawTimestamp, EVENT_RECORD* record, ref bool handled);
+    unsafe partial void HookAudio(DateTime timestamp, long rawTimestamp, EVENT_RECORD* record, ref bool handled);
+    unsafe partial void HookMmcss(DateTime timestamp, long rawTimestamp, EVENT_RECORD* record, ref bool handled);
+    unsafe partial void HookWhea(DateTime timestamp, long rawTimestamp, EVENT_RECORD* record, ref bool handled);
+    unsafe partial void HookStorage(DateTime timestamp, long rawTimestamp, EVENT_RECORD* record, ref bool handled);
+    unsafe partial void HookTcpipDiagnostic(DateTime timestamp, long rawTimestamp, EVENT_RECORD* record, ref bool handled);
     unsafe partial void HookGpu(DateTime timestamp, long rawTimestamp, EVENT_RECORD* record, ref bool handled);
     unsafe partial void HookKernelClassic(DateTime timestamp, EVENT_RECORD* record);
     unsafe partial void HookProcess(DateTime timestamp, byte opcode, EVENT_RECORD* record, CachedSchema cache);
@@ -532,6 +537,16 @@ public sealed partial class EtlFileReader
         HookImage(timestamp, record, ref handled);
         if (handled) return;
         HookUsb(timestamp, rawTimestamp, record, ref handled);
+        if (handled) return;
+        HookAudio(timestamp, rawTimestamp, record, ref handled);
+        if (handled) return;
+        HookMmcss(timestamp, rawTimestamp, record, ref handled);
+        if (handled) return;
+        HookWhea(timestamp, rawTimestamp, record, ref handled);
+        if (handled) return;
+        HookStorage(timestamp, rawTimestamp, record, ref handled);
+        if (handled) return;
+        HookTcpipDiagnostic(timestamp, rawTimestamp, record, ref handled);
         if (handled) return;
         HookGpu(timestamp, rawTimestamp, record, ref handled);
     }

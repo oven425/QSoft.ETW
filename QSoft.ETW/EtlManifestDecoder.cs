@@ -220,6 +220,17 @@ internal sealed class UsbEventSchema
         };
     }
 
+    internal bool HasScalarType(string name, TdhInType type)
+    {
+        for (int i = 0; i < TopLevelPropertyCount; i++)
+        {
+            UsbSchemaProperty property = Properties[i];
+            if (property.FullName == name)
+                return !property.IsArray && !property.IsStruct && property.InType == type;
+        }
+        return false;
+    }
+
     /// <summary>解出全部欄位時回傳 <see langword="true"/>；遇到不支援的型別或 payload 不足時保留已解出的欄位並回傳 <see langword="false"/>。</summary>
     public bool Decode(ReadOnlySpan<byte> payload, int pointerSize, UsbEventFields fields)
     {
@@ -520,9 +531,7 @@ internal sealed class UsbEventSchema
         int terminator = chars.IndexOf('\0');
         if (terminator < 0)
         {
-            value = Text(new string(chars));
-            offset += chars.Length * 2;
-            return true;
+            return false;
         }
 
         value = Text(new string(chars[..terminator]));
@@ -550,9 +559,7 @@ internal sealed class UsbEventSchema
         int terminator = remaining.IndexOf((byte)0);
         if (terminator < 0)
         {
-            value = Text(Encoding.Latin1.GetString(remaining));
-            offset += remaining.Length;
-            return true;
+            return false;
         }
 
         value = Text(Encoding.Latin1.GetString(remaining[..terminator]));

@@ -1026,6 +1026,10 @@ namespace QSoft.ETW
         public static readonly Guid AlpcProviderGuid = new("45d8cccd-539f-4b72-a8b7-5c683142609a");
         public static readonly Guid WinsockAfdProviderGuid = new("e53c6823-7bb8-44bb-90dc-3f86090d48a6");
         public static readonly Guid DotNetRuntimeProviderGuid = new("e13c0d23-ccbc-4e12-931b-d9cc2eee27e4");
+        /// <summary>Microsoft-Windows-TCPIP manifest provider，與 kernel TCP/IP 事件不同。</summary>
+        public static readonly Guid TcpipDiagnosticProviderGuid = new("2f07e2ee-15db-40f1-90ef-9d7ba282188a");
+        /// <summary>連線、端點、重傳、路由與位址診斷 keyword；可能產生大量事件。</summary>
+        public const ulong TcpipDiagnosticKeywords = 0x1UL | 0x2UL | 0x4UL | 0x8UL | 0x20UL | 0x80UL | 0x400UL | 0x100000000UL | 0x400000000UL | 0x1000000000UL | 0x80000000000UL;
         public const ulong WinsockAfdIoKeywords = 0x2UL | 0x4UL | 0x8UL;
         public const ulong DotNetRuntimeThreadingIoKeywords = 0x10000UL | 0x80000000UL;
         public static readonly ushort[] WinsockAfdIoEventIds =
@@ -1049,6 +1053,19 @@ namespace QSoft.ETW
 
         /// <summary>Microsoft-Windows-Audio(音訊引擎 / audiodg;18 glitch 門檻、26-49 各類 glitch、142 AE glitch)。</summary>
         public static readonly Guid AudioProviderGuid = new("ae4bd3be-f36f-45b6-8d21-bdd6fb832853");
+
+        /// <summary>Microsoft-Windows-MMCSS 多媒體排程事件。</summary>
+        public static readonly Guid MmcssProviderGuid = new("36008301-e154-466c-acec-5f4cbd6b4694");
+
+        /// <summary>Microsoft-Windows-WHEA-Logger 硬體錯誤事件。</summary>
+        public static readonly Guid WheaLoggerProviderGuid = new("c26c4f3c-3f66-4e99-8f8a-39405cfed220");
+
+        public static readonly Guid StorPortProviderGuid = new("c4636a1e-7986-4646-bf10-7bc3b4a76e8e");
+        public static readonly Guid DiskProviderGuid = new("6b4db0bc-9a3d-467d-81b9-a84c6f2f3d40");
+        /// <summary>StorPort reset、port notification、pause/resume，以及 retry、timeout 與 reset keyword。</summary>
+        public const ulong StorPortHealthKeywords = 0x7UL | 0x40000000000UL | 0x80000000000UL | 0x100000000000UL;
+        /// <summary>Disk cache、retry、timeout 與 reset keyword；不包含 read/write 事件。</summary>
+        public const ulong DiskHealthKeywords = 0x1UL | 0x40000000000UL | 0x80000000000UL | 0x100000000000UL;
 
         /// <summary>Microsoft-Windows-Audio glitch 事件所在的 channel keyword(此 provider 沒有一般 keyword)。</summary>
         public const ulong AudioGlitchKeywords =
@@ -1414,9 +1431,29 @@ namespace QSoft.ETW
             => WithProvider(WinsockAfdProviderGuid, TraceLevelVerbose, WinsockAfdIoKeywords)
                 .WithProvider(DotNetRuntimeProviderGuid, TraceLevelVerbose, DotNetRuntimeThreadingIoKeywords);
 
+        /// <summary>啟用 Microsoft-Windows-TCPIP 診斷事件；keyword 0 啟用全部 keyword，可能產生大量事件。</summary>
+        public TraceSessionBuilder WithTcpipDiagnosticMonitoring(ulong keywords = TcpipDiagnosticKeywords)
+            => WithProvider(TcpipDiagnosticProviderGuid, TraceLevelVerbose, keywords);
+
         /// <summary>啟用 Microsoft-Windows-Audio 的 glitch 事件(<see cref="AudioGlitchKeywords"/>,Verbose)。</summary>
         public TraceSessionBuilder WithAudioGlitchMonitoring()
             => WithProvider(AudioProviderGuid, TraceLevelVerbose, AudioGlitchKeywords, excludedEventIds: [.. AudioNoisyEventIds]);
+
+        /// <summary>啟用 Microsoft-Windows-MMCSS 排程及執行緒事件；不自動啟用 kernel context switch。</summary>
+        public TraceSessionBuilder WithMmcssMonitoring()
+            => WithProvider(MmcssProviderGuid, TraceLevelVerbose, 0);
+
+        /// <summary>啟用 Microsoft-Windows-WHEA-Logger；不查詢既有 System Event Log。</summary>
+        public TraceSessionBuilder WithWheaMonitoring()
+            => WithProvider(WheaLoggerProviderGuid, TraceLevelVerbose, 0);
+
+        /// <summary>啟用 StorPort 健康 keyword；includeIoDetails 為 true 時啟用全部 keyword，可能產生大量逐筆事件。</summary>
+        public TraceSessionBuilder WithStorPortMonitoring(bool includeIoDetails = false)
+            => WithProvider(StorPortProviderGuid, TraceLevelVerbose, includeIoDetails ? 0 : StorPortHealthKeywords);
+
+        /// <summary>啟用 Disk 健康 keyword；includeIoDetails 為 true 時啟用全部 keyword，可能產生大量逐筆事件。</summary>
+        public TraceSessionBuilder WithDiskMonitoring(bool includeIoDetails = false)
+            => WithProvider(DiskProviderGuid, TraceLevelVerbose, includeIoDetails ? 0 : DiskHealthKeywords);
 
         /// <summary>啟用 Win32k UI 輸入/訊息處理延遲事件(37/38/172/173)。</summary>
         public TraceSessionBuilder WithWin32kUiMonitoring()

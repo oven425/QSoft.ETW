@@ -8,18 +8,67 @@
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefaultItemExcludes>$(DefaultItemExcludes);NetworkSelfTests.cs;AudioSelfTests.cs;MmcssSelfTests.cs;WheaSelfTests.cs;StorageSelfTests.cs;TcpipDiagnosticSelfTests.cs</DefaultItemExcludes>
   </PropertyGroup>
 
-  <ItemGroup>
+  <PropertyGroup Condition="'$(NetworkSelfTest)' == 'true' Or '$(AudioSelfTest)' == 'true' Or '$(MmcssSelfTest)' == 'true' Or '$(WheaSelfTest)' == 'true' Or '$(StorageSelfTest)' == 'true' Or '$(TcpipDiagnosticSelfTest)' == 'true'">
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <PublishAot>false</PublishAot>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(NetworkSelfTest)' != 'true' And '$(AudioSelfTest)' != 'true' And '$(MmcssSelfTest)' != 'true' And '$(WheaSelfTest)' != 'true' And '$(StorageSelfTest)' != 'true' And '$(TcpipDiagnosticSelfTest)' != 'true'">
     <ProjectReference Include="..\QSoft.ETW\QSoft.ETW.csproj" />
+    <PackageReference Include="Microsoft.Windows.EventTracing.Processing.All" Version="1.12.10" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(NetworkSelfTest)' == 'true'">
+    <Compile Include="..\QSoft.ETW\EtlFileReader.cs" Link="EtlFileReader.cs" />
+    <Compile Include="..\QSoft.ETW\EtlFileReader.Network.cs" Link="EtlFileReader.Network.cs" />
+    <Compile Include="NetworkSelfTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(AudioSelfTest)' == 'true'">
+    <Compile Include="..\QSoft.ETW\EtlFileReader.cs" Link="EtlFileReader.cs" />
+    <Compile Include="..\QSoft.ETW\EtlFileReader.Audio.cs" Link="EtlFileReader.Audio.cs" />
+    <Compile Include="..\QSoft.ETW\EtlFileReader.ManifestKernel.cs" Link="EtlFileReader.ManifestKernel.cs" />
+    <Compile Include="..\QSoft.ETW\EtlManifestDecoder.cs" Link="EtlManifestDecoder.cs" />
+    <Compile Include="AudioSelfTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(MmcssSelfTest)' == 'true'">
+    <Compile Include="..\QSoft.ETW\EtlFileReader.cs" Link="EtlFileReader.cs" />
+    <Compile Include="..\QSoft.ETW\EtlFileReader.Mmcss.cs" Link="EtlFileReader.Mmcss.cs" />
+    <Compile Include="..\QSoft.ETW\EtlFileReader.ManifestKernel.cs" Link="EtlFileReader.ManifestKernel.cs" />
+    <Compile Include="..\QSoft.ETW\EtlManifestDecoder.cs" Link="EtlManifestDecoder.cs" />
+    <Compile Include="MmcssSelfTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(WheaSelfTest)' == 'true'">
+    <Compile Include="..\QSoft.ETW\EtlFileReader.cs" Link="EtlFileReader.cs" />
+    <Compile Include="..\QSoft.ETW\EtlFileReader.Whea.cs" Link="EtlFileReader.Whea.cs" />
+    <Compile Include="..\QSoft.ETW\EtlFileReader.ManifestKernel.cs" Link="EtlFileReader.ManifestKernel.cs" />
+    <Compile Include="..\QSoft.ETW\EtlManifestDecoder.cs" Link="EtlManifestDecoder.cs" />
+    <Compile Include="WheaSelfTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(StorageSelfTest)' == 'true'">
+    <Compile Include="..\QSoft.ETW\EtlFileReader.cs" Link="EtlFileReader.cs" />
+    <Compile Include="..\QSoft.ETW\EtlFileReader.DiskIo.Storage.cs" Link="EtlFileReader.DiskIo.Storage.cs" />
+    <Compile Include="..\QSoft.ETW\EtlFileReader.ManifestKernel.cs" Link="EtlFileReader.ManifestKernel.cs" />
+    <Compile Include="..\QSoft.ETW\EtlManifestDecoder.cs" Link="EtlManifestDecoder.cs" />
+    <Compile Include="StorageSelfTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TcpipDiagnosticSelfTest)' == 'true'">
+    <Compile Include="..\QSoft.ETW\EtlFileReader.cs" Link="EtlFileReader.cs" />
+    <Compile Include="..\QSoft.ETW\EtlFileReader.Network.Tcpip.cs" Link="EtlFileReader.Network.Tcpip.cs" />
+    <Compile Include="..\QSoft.ETW\EtlFileReader.ManifestKernel.cs" Link="EtlFileReader.ManifestKernel.cs" />
+    <Compile Include="..\QSoft.ETW\EtlManifestDecoder.cs" Link="EtlManifestDecoder.cs" />
+    <Compile Include="TcpipDiagnosticSelfTests.cs" />
   </ItemGroup>
 
   <PropertyGroup>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
   </PropertyGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Microsoft.Windows.EventTracing.Processing.All" Version="1.12.10" />
-  </ItemGroup>
 
 </Project>

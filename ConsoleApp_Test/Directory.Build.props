@@ -1,0 +1,26 @@
+<Project>
+  <PropertyGroup Condition="'$(NetworkSelfTest)' == 'true'">
+	<BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)obj\network-self-test\</BaseIntermediateOutputPath>
+	<BaseOutputPath>$(MSBuildThisFileDirectory)bin\network-self-test\</BaseOutputPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(AudioSelfTest)' == 'true'">
+	<BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)obj\audio-self-test\</BaseIntermediateOutputPath>
+	<BaseOutputPath>$(MSBuildThisFileDirectory)bin\audio-self-test\</BaseOutputPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MmcssSelfTest)' == 'true'">
+	<BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)obj\mmcss-self-test\</BaseIntermediateOutputPath>
+	<BaseOutputPath>$(MSBuildThisFileDirectory)bin\mmcss-self-test\</BaseOutputPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(WheaSelfTest)' == 'true'">
+	<BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)obj\whea-self-test\</BaseIntermediateOutputPath>
+	<BaseOutputPath>$(MSBuildThisFileDirectory)bin\whea-self-test\</BaseOutputPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(StorageSelfTest)' == 'true'">
+	<BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)obj\storage-self-test\</BaseIntermediateOutputPath>
+	<BaseOutputPath>$(MSBuildThisFileDirectory)bin\storage-self-test\</BaseOutputPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TcpipDiagnosticSelfTest)' == 'true'">
+	<BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)obj\tcpip-diagnostic-self-test\</BaseIntermediateOutputPath>
+	<BaseOutputPath>$(MSBuildThisFileDirectory)bin\tcpip-diagnostic-self-test\</BaseOutputPath>
+  </PropertyGroup>
+</Project>
