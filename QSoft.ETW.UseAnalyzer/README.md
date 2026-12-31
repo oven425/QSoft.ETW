@@ -31,7 +31,8 @@ GPU Node 的已觀察忙碌比例來自重建的區間，即使為零也不能�
 
 以瀏覽器開啟 `wwwroot\health-report.html` 並選取 `--timeline` 產生的 JSON，可移動秒／分／時
 控制項並選擇視窗；HTML、JavaScript 與 JSON 是獨立檔案，JSON 不會上傳。建置輸出中的
-`wwwroot` 也包含所需頁面與指令碼。目前程序排名涵蓋 CPU、Ready／Waiting、已觀察網路流量及 GPU DMA 區間；長時間追蹤的實際 ETL
+執行檔目錄及 `wwwroot` 均包含所需頁面與指令碼。`--timeline` 的 JSON 位置由指定的輸出路徑決定；
+若要與執行檔放在一起，請將輸出路徑指定到執行檔目錄。目前程序排名涵蓋 CPU、Ready／Waiting、已觀察網路流量及 GPU DMA 區間；長時間追蹤的實際 ETL
 檔案大小與效能尚未驗證。
 時間軸另含 Audio Glitch 相關事件、USBVideo 畫面、所有裝置的 USB 錯誤、GPU TDR 相關事件
 及 WHEA 事件；事件數不是實際故障次數。音訊／相機事件不提供程序因果歸屬或掉幀推估。

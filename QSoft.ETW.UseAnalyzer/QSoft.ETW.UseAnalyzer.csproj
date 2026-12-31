@@ -16,6 +16,10 @@
     <None Update="wwwroot\health-report.html" CopyToOutputDirectory="PreserveNewest" />
     <None Update="wwwroot\health-report.js" CopyToOutputDirectory="PreserveNewest" />
     <None Update="wwwroot\report-data.js" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="wwwroot\health-report.html;wwwroot\health-report.js;wwwroot\report-data.js"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest">
+      <TargetPath>%(Filename)%(Extension)</TargetPath>
+    </Content>
   </ItemGroup>
 
 </Project>
