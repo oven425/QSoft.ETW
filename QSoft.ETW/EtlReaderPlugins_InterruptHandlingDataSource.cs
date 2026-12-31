@@ -116,7 +116,7 @@ internal sealed class InterruptHandlingDataSourceCollector(
             HandlerStackFrameInfo? frame = CreateFrame(data.Routine, module, symbolResolutions);
             _isrIntervals.Add(new InterruptServiceRoutineInterval
             {
-                StartTime = GetStartTime(data.ElapsedTimeMSec, data.InitialTimestamp, data.Timestamp),
+                StartTime = InterruptIntervalTiming.GetStartTime(data.ElapsedTimeMSec, data.InitialTimestamp, data.Timestamp),
                 StopTime = data.Timestamp,
                 Processor = data.ProcessorNumber,
                 HandlerRoutineAddress = data.Routine,
@@ -132,7 +132,7 @@ internal sealed class InterruptHandlingDataSourceCollector(
             HandlerStackFrameInfo? frame = CreateFrame(data.Routine, module, symbolResolutions);
             _dpcIntervals.Add(new DeferredProcedureCallInterval
             {
-                StartTime = GetStartTime(data.ElapsedTimeMSec, data.InitialTimestamp, data.Timestamp),
+                StartTime = InterruptIntervalTiming.GetStartTime(data.ElapsedTimeMSec, data.InitialTimestamp, data.Timestamp),
                 StopTime = data.Timestamp,
                 Processor = data.ProcessorNumber,
                 HandlerRoutineAddress = data.Routine,
@@ -144,9 +144,6 @@ internal sealed class InterruptHandlingDataSourceCollector(
 
         _completed = true;
     }
-
-    private static DateTime GetStartTime(double? elapsedTimeMSec, DateTime? initialTimestamp, DateTime stopTime) =>
-        elapsedTimeMSec is >= 0 ? initialTimestamp ?? stopTime : stopTime;
 
     private void OnImageLoad(in ImageLoadEventInfo info) => AddModule(info, info.Timestamp);
 

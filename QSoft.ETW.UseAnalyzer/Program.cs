@@ -138,7 +138,7 @@ try
     var audioPending = reader.UseAudioData();
     var mmcssPending = reader.UseMmcssData();
     var gpuPending = reader.UseGpuData();
-    var interruptPending = reader.UseInterruptHandlingData();
+    var interruptPending = reader.UseInterruptSeriesData();
     var usbPending = reader.UseUsbData();
     var meterPending = reader.UseEnergyMeterData();
     var processPending = reader.UseProcesses();
@@ -160,8 +160,8 @@ try
     IMmcssDataSource mmcss = mmcssPending.Result;
     IGpuDataSource gpu = gpuPending.Result;
     var gpuSeries = gpu.GetGpuEngineSeries(cpu.Grid);
-    IInterruptHandlingDataSource interrupts = interruptPending.Result;
-    var interruptSeries = interrupts.GetInterruptSeries(cpu.Grid);
+    IInterruptSeriesDataSource interrupts = interruptPending.Result;
+    var interruptSeries = interrupts.Processors;
     IUsbDataSource usb = usbPending.Result;
     var usbSeries = usb.GetUsbCameraSeries(cpu.Grid);
     IEnergyMeterDataSource meter = meterPending.Result;
@@ -219,7 +219,7 @@ try
     Console.WriteLine($"儲存裝置診斷事件={storage.EventCount:N0}，保留健康相關事件={storage.Events.Count:N0}，解碼不完整={storage.DecodeIncompleteCount:N0}；WHEA 事件={whea.Events.Count:N0}，解碼不完整={whea.DecodeIncompleteCount:N0}。");
     Console.WriteLine($"Audio 事件={audio.EventCount:N0}，保留={audio.Events.Count:N0}，解碼不完整={audio.DecodeIncompleteCount:N0}；MMCSS 事件={mmcss.EventCount:N0}，保留={mmcss.Events.Count:N0}，解碼不完整={mmcss.DecodeIncompleteCount:N0}。");
     Console.WriteLine($"GPU Node={gpuSeries.Count:N0}，執行區間={gpu.EngineExecutions.Count:N0}，無法關聯 DMA Submit={gpu.UnresolvedDmaSubmitCount:N0}；未觀察到事件不代表 GPU 閒置。");
-    Console.WriteLine($"ISR={interrupts.InterruptServiceRoutines.Count:N0}，DPC={interrupts.DeferredProcedureCalls.Count:N0}，長 DPC 完成={interruptSeries.Values.Sum(x => x.LongDpcCompletions.Sum()):N0}；缺少事件不代表沒有中斷。");
+    Console.WriteLine($"ISR={interrupts.IsrEvents:N0}，DPC={interrupts.DpcEvents:N0}，長 DPC 完成={interruptSeries.Values.Sum(x => x.LongDpcCompletions.Sum()):N0}；缺少事件不代表沒有中斷。");
     Console.WriteLine($"USBVideo 畫面={usbSeries.VideoFrames.Sum():N0}，USB 錯誤事件={usbSeries.UsbErrors.Sum():N0}；USB 錯誤不一定與相機有關。");
     Console.WriteLine($"能源計量通道={meterSeries.Count:N0}，計量區間={meter.Intervals.Count:N0}；不同通道不可任意相加。");
     string responseP95 = observations.DiskResponseP95Overflow ? "超出直方圖範圍" :

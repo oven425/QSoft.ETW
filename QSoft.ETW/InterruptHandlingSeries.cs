@@ -29,32 +29,49 @@ public static class InterruptHandlingSeriesExtensions
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(grid);
-        var result = new Dictionary<byte, InterruptProcessorSeries>();
-
-        InterruptProcessorSeries GetProcessor(byte processor)
-        {
-            if (!result.TryGetValue(processor, out InterruptProcessorSeries? series))
-                result.Add(processor, series = new InterruptProcessorSeries(processor, grid));
-            return series;
-        }
+        var accumulator = new InterruptSeriesAccumulator(grid);
 
         foreach (InterruptServiceRoutineInterval interval in source.InterruptServiceRoutines)
-        {
-            TimeSeries series = GetProcessor(interval.Processor).IsrSeconds;
-            grid.SpreadInterval(interval.StartTime, interval.StopTime,
-                (index, duration) => series.Add(index, duration.TotalSeconds));
-        }
+            accumulator.AddIsr(interval.Processor, interval.StartTime, interval.StopTime);
 
         foreach (DeferredProcedureCallInterval interval in source.DeferredProcedureCalls)
-        {
-            InterruptProcessorSeries processor = GetProcessor(interval.Processor);
-            TimeSeries series = processor.DpcSeconds[interval.CallType];
-            grid.SpreadInterval(interval.StartTime, interval.StopTime,
-                (index, duration) => series.Add(index, duration.TotalSeconds));
-            int index = grid.IndexOf(interval.StopTime);
-            if (index >= 0 && interval.DurationMSec > 0.1)
-                checked { processor.LongDpcCompletions[index]++; }
-        }
-        return result;
+            accumulator.AddDpc(interval.Processor, interval.StartTime, interval.StopTime, interval.CallType);
+        return accumulator.Processors;
     }
+}
+
+internal sealed class InterruptSeriesAccumulator(TimeGrid grid)
+{
+    private readonly Dictionary<byte, InterruptProcessorSeries> _processors = [];
+
+    public IReadOnlyDictionary<byte, InterruptProcessorSeries> Processors => _processors;
+
+    private InterruptProcessorSeries GetProcessor(byte processor)
+    {
+        if (!_processors.TryGetValue(processor, out InterruptProcessorSeries? series))
+            _processors.Add(processor, series = new InterruptProcessorSeries(processor, grid));
+        return series;
+    }
+
+    public void AddIsr(byte processor, DateTime start, DateTime end)
+    {
+        TimeSeries series = GetProcessor(processor).IsrSeconds;
+        grid.SpreadInterval(start, end, (index, duration) => series.Add(index, duration.TotalSeconds));
+    }
+
+    public void AddDpc(byte processorNumber, DateTime start, DateTime end, EtlDeferredProcedureCallType type)
+    {
+        InterruptProcessorSeries processor = GetProcessor(processorNumber);
+        TimeSeries series = processor.DpcSeconds[type];
+        grid.SpreadInterval(start, end, (index, duration) => series.Add(index, duration.TotalSeconds));
+        int index = grid.IndexOf(end);
+        if (index >= 0 && (end - start).TotalMilliseconds > 0.1)
+            checked { processor.LongDpcCompletions[index]++; }
+    }
+}
+
+internal static class InterruptIntervalTiming
+{
+    public static DateTime GetStartTime(double? elapsedTimeMSec, DateTime? initialTimestamp, DateTime stopTime) =>
+        elapsedTimeMSec is >= 0 ? initialTimestamp ?? stopTime : stopTime;
 }
