@@ -38,6 +38,7 @@ try
     var memoryPending = reader.UseMemoryUtilizationData();
     var processMemoryPending = reader.UseProcessWorkingSetData();
     var diskPending = reader.UseDiskIoData();
+    var processDiskIoPending = reader.UseProcessDiskIoData();
     var faultsPending = reader.UseHardFaultData();
     var networkPending = reader.UseNetworkData();
     var tcpipPending = reader.UseTcpipDiagnosticData();
@@ -57,6 +58,7 @@ try
     IMemoryUtilizationDataSource memory = memoryPending.Result;
     IProcessWorkingSetDataSource processMemory = processMemoryPending.Result;
     IDiskIoDataSource disk = diskPending.Result;
+    IProcessDiskIoDataSource processDiskIo = processDiskIoPending.Result;
     IHardFaultDataSource faults = faultsPending.Result;
     INetworkDataSource network = networkPending.Result;
     ITcpipDiagnosticDataSource tcpip = tcpipPending.Result;
@@ -98,7 +100,7 @@ try
         TimelineReport report = TimelineReport.Create(cpu, disk, network, faults, memorySeries,
             processPending.Result, gpuSeries, gpu.GetGpuProcessExecutionSeries(cpu.Grid), processorPerf, interruptSeries, meterSeries,
             processMemorySeries, new(processMemory.Snapshots.Count, processMemory.Snapshots.Sum(x => x.Processes.Count), pageSize),
-            gpu.EngineExecutions.Count, gpu.UnresolvedDmaSubmitCount, evidence,
+            processDiskIo, gpu.EngineExecutions.Count, gpu.UnresolvedDmaSubmitCount, evidence,
             TimelineEvents.Create(cpu.Grid, audio, tdr, whea, usbSeries, tcpip, storage, mmcss));
         byte[] json = JsonSerializer.SerializeToUtf8Bytes(report, TimelineJsonContext.Default.TimelineReport);
         using var output = new FileStream(args[2], FileMode.CreateNew, FileAccess.Write, FileShare.None);

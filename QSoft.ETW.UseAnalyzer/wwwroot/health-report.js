@@ -126,6 +126,7 @@
         const order = el('rank-order').value;
         const field = { cpu: 'running', ready: 'ready', waiting: 'waiting',
             send: 'networkSendBytes', receive: 'networkReceiveBytes', gpu: 'gpuEngineSeconds',
+            'disk-read': 'diskReadBytes', 'disk-write': 'diskWriteBytes',
             memory: 'privateWorkingSetPeakMiB' }[order];
         const sorted = result.ranking.slice().sort((a, b) => {
             const av = a[field], bv = b[field];
@@ -137,6 +138,8 @@
                 `${format(p.cpuPercentOfOneCore)}%`, format(p.running, 3), format(p.ready, 3), format(p.waiting, 3),
                 p.networkSendBytes === null ? '未知' : mbps(p.networkSendBytes),
                 p.networkReceiveBytes === null ? '未知' : mbps(p.networkReceiveBytes),
+                p.diskReadBytes === null ? '未知' : mbps(p.diskReadBytes),
+                p.diskWriteBytes === null ? '未知' : mbps(p.diskWriteBytes),
                 format(p.gpuEngineSeconds, 3), format(p.workingSetPeakMiB, 1),
                 format(p.privateWorkingSetPeakMiB, 1), p.memorySnapshotCount || '未知'];
             for (const value of values) {
@@ -242,6 +245,10 @@
                 const q = model.data.processMemoryQuality;
                 quality.push(`程序工作集（整段）：${q.snapshotEventCount} 個快照事件（分塊事件可能屬同一快照）、${q.processSamples} 筆程序樣本、分頁 ${q.pageSizeBytes || '未知'} bytes；此數量不代表 coverage`);
             } else quality.push('此舊版報告未提供程序工作集資料。');
+            if (model.data.processDiskIoQuality) {
+                const q = model.data.processDiskIoQuality;
+                quality.push(`程序磁碟 I/O（整段）：讀寫完成 ${q.readWriteCompletionCount}，發出執行緒已映射 ${q.resolvedIssuingThreadCount}、缺 IssuingThreadId ${q.missingIssuingThreadIdCount}、執行緒未映射 ${q.unresolvedIssuingThreadCount}、缺傳輸大小 ${q.missingTransferSizeCount}；不使用完成事件 Header PID`);
+            } else quality.push('此舊版報告未提供程序磁碟 I/O 歸屬資料。');
             if (model.data.events) {
                 const q = model.data.events.quality;
                 quality.push(`整段追蹤解碼不完整：Audio ${q.audioDecodeIncomplete}、TDR ${q.gpuTdrDecodeIncomplete}、WHEA ${q.wheaDecodeIncomplete}`);

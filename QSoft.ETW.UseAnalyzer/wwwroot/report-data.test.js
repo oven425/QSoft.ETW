@@ -44,6 +44,24 @@ test('aggregates weighted CPU and histograms, detects reused PID and unknown GPU
     assert.equal(last.minimumAvailableMiB, null);
 });
 
+test('validates and aggregates per-process disk bytes in schema version 3', () => {
+    const data = fixture();
+    data.schemaVersion = 3;
+    data.processes[0].samples = [0, 1, .2, 0, 1, .25, 0, 0];
+    data.processes[0].diskSamples = [0, 1048576, 0, 1, 0, 2097152];
+    data.processDiskIoQuality = {
+        readWriteCompletionCount: 2, resolvedIssuingThreadCount: 2,
+        missingIssuingThreadIdCount: 0, unresolvedIssuingThreadCount: 0, missingTransferSizeCount: 0
+    };
+
+    const result = analyze(prepare(data), 0, 1);
+    assert.equal(result.ranking[0].diskReadBytes, 1048576);
+    assert.equal(result.ranking[0].diskWriteBytes, 0);
+    assert.throws(() => prepare({ ...data, processDiskIoQuality: {
+        ...data.processDiskIoQuality, unresolvedIssuingThreadCount: 1
+    } }), /程序磁碟資料品質無效/);
+});
+
 test('preserves histogram overflow and rejects inconsistent data', () => {
     const data = fixture();
     data.buckets[1].diskResponseBins[0].upperBoundMicroseconds = null;

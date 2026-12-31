@@ -8,7 +8,7 @@ const ReportData = (() => {
     }
 
     function prepare(data) {
-        if (!data || ![1, 2].includes(data.schemaVersion) || data.bucketSeconds !== 1 ||
+        if (!data || ![1, 2, 3].includes(data.schemaVersion) || data.bucketSeconds !== 1 ||
             !Array.isArray(data.buckets) || data.buckets.length === 0 ||
             !Array.isArray(data.processes) || !Array.isArray(data.gpuEngines) || !data.evidence ||
             typeof data.traceStart !== 'string')
@@ -143,9 +143,35 @@ const ReportData = (() => {
                 }
                 memory = { indexes, working, privateWorking, counts };
             }
-            return { processId: p.processId, lifetimes: p.lifetimes, indexes, running, ready, waiting, network, gpu, memory };
+            let disk = null;
+            if (p.diskSamples !== undefined) {
+                if (!Array.isArray(p.diskSamples) || p.diskSamples.length % 3 !== 0)
+                    throw new Error('程序磁碟樣本資料不完整。');
+                const indexes = [], read = [0], write = [0];
+                for (let i = 0; i < p.diskSamples.length; i += 3) {
+                    const bucket = p.diskSamples[i], readBytes = p.diskSamples[i + 1], writeBytes = p.diskSamples[i + 2];
+                    if (!Number.isInteger(bucket) || bucket < 0 ||
+                        bucket >= data.buckets.length || bucket <= (indexes.at(-1) ?? -1))
+                        throw new Error('程序磁碟樣本的格線索引無效。');
+                    number(readBytes, 'processDiskReadBytes'); number(writeBytes, 'processDiskWriteBytes');
+                    indexes.push(bucket); read.push(read.at(-1) + readBytes); write.push(write.at(-1) + writeBytes);
+                }
+                disk = { indexes, read, write };
+            }
+            return { processId: p.processId, lifetimes: p.lifetimes, indexes, running, ready, waiting,
+                network, gpu, memory, disk };
         });
 
+        if (data.processDiskIoQuality !== undefined) {
+            const quality = data.processDiskIoQuality;
+            if (!quality || ['readWriteCompletionCount', 'resolvedIssuingThreadCount',
+                'missingIssuingThreadIdCount', 'unresolvedIssuingThreadCount', 'missingTransferSizeCount']
+                .some(key => !Number.isSafeInteger(quality[key]) || quality[key] < 0) ||
+                quality.resolvedIssuingThreadCount + quality.missingIssuingThreadIdCount +
+                    quality.unresolvedIssuingThreadCount !== quality.readWriteCompletionCount ||
+                quality.missingTransferSizeCount > quality.resolvedIssuingThreadCount)
+                throw new Error('程序磁碟資料品質無效。');
+        }
         if (data.processMemoryQuality !== undefined) {
             const quality = data.processMemoryQuality;
             if (!quality || !Number.isSafeInteger(quality.snapshotEventCount) || quality.snapshotEventCount < 0 ||
@@ -319,9 +345,13 @@ const ReportData = (() => {
                 privateWorkingSetPeak = Math.max(privateWorkingSetPeak ?? 0, p.memory.privateWorking[i]);
                 memorySnapshotCount += p.memory.counts[i];
             }
+            const diskFirst = p.disk ? lowerBound(p.disk.indexes, start) : 0;
+            const diskLast = p.disk ? lowerBound(p.disk.indexes, end) : 0;
+            const diskReadBytes = p.disk ? p.disk.read[diskLast] - p.disk.read[diskFirst] : null;
+            const diskWriteBytes = p.disk ? p.disk.write[diskLast] - p.disk.write[diskFirst] : null;
             if (running === 0 && processReady === 0 && waiting === 0 && (send ?? 0) === 0 &&
                 (receive ?? 0) === 0 && (gpuSeconds ?? 0) === 0 &&
-                workingSetPeak === null) continue;
+                workingSetPeak === null && (diskReadBytes ?? 0) === 0 && (diskWriteBytes ?? 0) === 0) continue;
             const candidates = p.lifetimes.filter(l =>
                 (l.startSeconds === null || l.startSeconds < durations[end]) &&
                 (l.endSeconds === null || l.endSeconds > durations[start]));
@@ -329,7 +359,8 @@ const ReportData = (() => {
                 ambiguous: candidates.length > 1, running, ready: processReady, waiting,
                 cpuPercentOfOneCore: 100 * running / duration, networkSendBytes: send, networkReceiveBytes: receive,
                 gpuEngineSeconds: gpuSeconds, workingSetPeakMiB: workingSetPeak,
-                privateWorkingSetPeakMiB: privateWorkingSetPeak, memorySnapshotCount });
+                privateWorkingSetPeakMiB: privateWorkingSetPeak, memorySnapshotCount,
+                diskReadBytes, diskWriteBytes });
         }
         ranking.sort((a, b) => b.running - a.running || a.processId - b.processId);
         const gpu = data.gpuEngines.map(engine => {

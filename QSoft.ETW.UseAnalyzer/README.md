@@ -53,6 +53,9 @@ DiskIo 完成事件的回應時間與 Init/Complete 配對時間分開保存；�
 包含成功配對的完成事件，不能視為完整硬體佇列或磁碟使用率。HardFault 依 TID 彙整，
 未直接推斷所屬程序。沒有事件不代表 provider 已啟用。
 
+程序磁碟讀寫只在完成事件提供 `IssuingThreadId` 且能依該完成時間映射到 Thread Start／DCStart
+生命週期時才歸屬 PID；缺欄或未映射的事件保留在資料品質計數，不以完成事件 Header PID 代替發出程序。
+
 網路使用 Kernel TCP/UDP 事件，可能含 loopback；重傳事件數不能直接除以傳輸事件數
 當成封包重傳率。TCPIP 診斷事件的 header PID 不一定是受影響程序，Drop 事件數也不一定
 等於丟失封包數；來源為回呼期間有效的欄位只複製需要的數值。
