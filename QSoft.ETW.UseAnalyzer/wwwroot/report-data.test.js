@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { prepare, analyze, score, scan } = require('./report-data.js');
+const { prepare, analyze, score, scan, scoreSeries } = require('./report-data.js');
 
 function bucket(duration, cpu, memory, bins) {
     return { observations: {
@@ -300,6 +300,21 @@ test('coalesces adjacent matching findings and retains the worst window', () => 
     const episodes = scan(prepare(data), 1, config);
     assert.deepEqual(episodes.map(e => [e.firstPosition, e.lastPosition, e.worstPosition, e.score]),
         [[0, 2, 1, 90], [4, 4, 4, 90]]);
+});
+
+test('score series matches scan worst positions and preserves unknown scores', () => {
+    const data = fixture();
+    data.buckets = [95, 100, 95, 0, 100].map(value => bucket(1, value, null, []));
+    data.gpuEngines = [];
+    const config = { worstWeight: .7, rules: [
+        { id: 'cpu', resource: 'cpu', metric: 'cpu.observedNonIdlePercent', direction: 0,
+            threshold: 90, pointsPerUnit: 1, maximumPoints: 20 }
+    ] };
+    const model = prepare(data), series = scoreSeries(model, 1, config);
+    for (const episode of scan(model, 1, config))
+        assert.equal(series[episode.worstPosition], episode.score);
+    assert.deepEqual(scoreSeries(model, 2, { ...config, rules: [] }), [null, null, null, null, null]);
+    assert.throws(() => scoreSeries(model, 0, config), /長度無效/);
 });
 
 test('ranks per-process peak working set and keeps absent samples unknown', () => {

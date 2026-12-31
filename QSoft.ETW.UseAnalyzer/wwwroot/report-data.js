@@ -505,9 +505,9 @@ const ReportData = (() => {
             resources: rows, deductions: deductions.sort((a, b) => b.points - a.points) };
     }
 
-    function scan(model, width, config) {
+    function forEachWindowScore(model, width, config, visit) {
         if (!Number.isInteger(width) || width <= 0) throw new Error('掃描視窗長度無效。');
-        const buckets = model.data.buckets, bins = new Map(), episodes = [];
+        const buckets = model.data.buckets, bins = new Map();
         const bounds = [...new Set(buckets.flatMap(b => b.diskResponseBins.map(bin => bin.upperBoundMicroseconds)))]
             .sort((a, b) => a === null ? 1 : b === null ? -1 : a - b);
         let observed = 0, busy = 0, cpuBuckets = 0, samples = 0, duration = 0, hardFaults = 0, minimumHead = 0;
@@ -552,7 +552,20 @@ const ReportData = (() => {
             const result = score({ duration, hardFaults, memoryAvailablePercent,
                 observedNonIdlePercent: cpuBuckets > 0 ? 100 * busy / observed : null,
                 diskResponseP95Milliseconds: p95 }, model.data.evidence, config);
-            if (!result.deductions.length) continue;
+            visit(result, position);
+        }
+    }
+
+    function scoreSeries(model, width, config) {
+        const series = [];
+        forEachWindowScore(model, width, config, result => series.push(result.score));
+        return series;
+    }
+
+    function scan(model, width, config) {
+        const episodes = [];
+        forEachWindowScore(model, width, config, (result, position) => {
+            if (!result.deductions.length) return;
             const signature = result.deductions.map(item => item.ruleId).sort().join('\0');
             let episode = episodes.at(-1);
             if (!episode || episode.lastPosition !== position - 1 || episode.signature !== signature) {
@@ -566,11 +579,11 @@ const ReportData = (() => {
                     episode.isPartial = result.isPartial; episode.deductions = result.deductions;
                 }
             }
-        }
+        });
         return episodes;
     }
 
-    return { prepare, analyze, score, scan };
+    return { prepare, analyze, score, scan, scoreSeries };
 })();
 
 if (typeof module !== 'undefined') module.exports = ReportData;
