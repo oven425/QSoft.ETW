@@ -83,11 +83,11 @@
         </section>
         <section class="panel">
             <h2>程序資源排名</h2>
-            <label>排序 <select id="rank-order" disabled><option value="cpu">CPU</option><option value="ready">Ready</option><option value="waiting">Waiting</option><option value="send">網路傳送</option><option value="receive">網路接收</option><option value="gpu">GPU 區間</option></select></label>
+            <label>排序 <select id="rank-order" disabled><option value="cpu">CPU</option><option value="ready">Ready</option><option value="waiting">Waiting</option><option value="send">網路傳送</option><option value="receive">網路接收</option><option value="gpu">GPU 區間</option><option value="memory">私用工作集峰值</option></select></label>
             <p class="hint">僅計已觀察事件；CPU 百分比以一個核心為 100%，網路可能含 loopback。Ready／Waiting 是程序內執行緒時間的加總，可能超過視窗長度；Waiting 不等於 I/O 等待。排名不代表問題成因或受害者。</p>
             <div class="table-wrap">
                 <p class="hint">GPU 為可歸屬 Context 且已完成的 DMA 送出至中斷區間；非實際 GPU 執行時間或使用率，不同 Node 相加，未完成區間不計。</p>
-                <table><thead><tr><th>程序</th><th>PID</th><th>CPU（一核心）</th><th>執行秒</th><th>Ready 秒</th><th>Waiting 秒</th><th>傳送 MiB/s</th><th>接收 MiB/s</th><th>GPU 區間秒</th></tr></thead>
+                <table><thead><tr><th>程序</th><th>PID</th><th>CPU（一核心）</th><th>執行秒</th><th>Ready 秒</th><th>Waiting 秒</th><th>傳送 MiB/s</th><th>接收 MiB/s</th><th>GPU 區間秒</th><th>工作集峰值 MiB</th><th>私用工作集峰值 MiB</th><th>記憶體快照數</th></tr></thead>
                 <tbody id="ranking"></tbody></table>
             </div>
         </section>

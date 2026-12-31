@@ -125,7 +125,8 @@
 
         const order = el('rank-order').value;
         const field = { cpu: 'running', ready: 'ready', waiting: 'waiting',
-            send: 'networkSendBytes', receive: 'networkReceiveBytes', gpu: 'gpuEngineSeconds' }[order];
+            send: 'networkSendBytes', receive: 'networkReceiveBytes', gpu: 'gpuEngineSeconds',
+            memory: 'privateWorkingSetPeakMiB' }[order];
         const sorted = result.ranking.slice().sort((a, b) => {
             const av = a[field], bv = b[field];
             return (bv ?? -1) - (av ?? -1) || a.processId - b.processId;
@@ -136,7 +137,8 @@
                 `${format(p.cpuPercentOfOneCore)}%`, format(p.running, 3), format(p.ready, 3), format(p.waiting, 3),
                 p.networkSendBytes === null ? '未知' : mbps(p.networkSendBytes),
                 p.networkReceiveBytes === null ? '未知' : mbps(p.networkReceiveBytes),
-                format(p.gpuEngineSeconds, 3)];
+                format(p.gpuEngineSeconds, 3), format(p.workingSetPeakMiB, 1),
+                format(p.privateWorkingSetPeakMiB, 1), p.memorySnapshotCount || '未知'];
             for (const value of values) {
                 const td = document.createElement('td'); td.textContent = value; tr.append(td);
             }
@@ -236,6 +238,10 @@
             }
             if (model.data.cpuFrequency)
                 quality.push(`頻率事件（整段）：${model.data.cpuFrequency.eventCount}，無效時間 ${model.data.cpuFrequency.invalidDurationCount}；來源缺欄可能為零，區間可能重疊`);
+            if (model.data.processMemoryQuality) {
+                const q = model.data.processMemoryQuality;
+                quality.push(`程序工作集（整段）：${q.snapshotEventCount} 個快照事件（分塊事件可能屬同一快照）、${q.processSamples} 筆程序樣本、分頁 ${q.pageSizeBytes || '未知'} bytes；此數量不代表 coverage`);
+            } else quality.push('此舊版報告未提供程序工作集資料。');
             if (model.data.events) {
                 const q = model.data.events.quality;
                 quality.push(`整段追蹤解碼不完整：Audio ${q.audioDecodeIncomplete}、TDR ${q.gpuTdrDecodeIncomplete}、WHEA ${q.wheaDecodeIncomplete}`);

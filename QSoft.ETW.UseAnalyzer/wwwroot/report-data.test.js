@@ -233,3 +233,18 @@ test('coalesces adjacent matching findings and retains the worst window', () => 
     assert.deepEqual(episodes.map(e => [e.firstPosition, e.lastPosition, e.worstPosition, e.score]),
         [[0, 2, 1, 90], [4, 4, 4, 90]]);
 });
+
+test('ranks per-process peak working set and keeps absent samples unknown', () => {
+    const data = fixture();
+    assert.equal(analyze(prepare(data), 0, 2).ranking[0].privateWorkingSetPeakMiB, null);
+    data.processMemoryQuality = { snapshotEventCount: 2, processSamples: 4, pageSizeBytes: 4096 };
+    data.processes[0].memorySamples = [0, 20, 10, 1, 1, 30, 15, 2];
+    data.processes.push({ processId: 99, lifetimes: [], samples: [], memorySamples: [1, 50, 40, 1] });
+    const rows = analyze(prepare(data), 0, 2).ranking;
+    assert.equal(rows.find(p => p.processId === 42).workingSetPeakMiB, 30);
+    assert.equal(rows.find(p => p.processId === 42).privateWorkingSetPeakMiB, 15);
+    assert.equal(rows.find(p => p.processId === 42).memorySnapshotCount, 3);
+    assert.equal(rows.find(p => p.processId === 99).privateWorkingSetPeakMiB, 40);
+    data.processes[1].memorySamples.push(1);
+    assert.throws(() => prepare(data), /不完整/);
+});

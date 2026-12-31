@@ -40,9 +40,14 @@ public class TimelineReportTests
         var meter = new EnergyMeterSeries(ulong.MaxValue, grid);
         meter.EnergyMillijoules[0] = 100;
         meter.ObservedSeconds[0] = .5;
+        var processMemory = new ProcessWorkingSetSeries(grid);
+        processMemory.WorkingSetMiB.Add(0, 1);
+        processMemory.PrivateWorkingSetMiB.Add(0, .5);
         var report = TimelineReport.Create(cpu, disk, network, new HardFaultAccumulator(grid),
             null, processes, [], gpu, frequency, new Dictionary<byte, InterruptProcessorSeries> { [1] = interrupt },
             new Dictionary<ulong, EnergyMeterSeries> { [ulong.MaxValue] = meter },
+            new Dictionary<uint, ProcessWorkingSetSeries> { [42] = processMemory },
+            new TimelineProcessMemoryQuality(3, 10, 4096),
             0, 0, evidence, EmptyEvents(grid));
 
         using JsonDocument json = JsonDocument.Parse(
@@ -74,6 +79,9 @@ public class TimelineReportTests
         Assert.Equal(.2, root.GetProperty("interruptProcessors")[0].GetProperty("dpcSeconds")[1].GetDouble());
         Assert.Equal("18446744073709551615", root.GetProperty("energyMeters")[0].GetProperty("meterId").GetString());
         Assert.Equal(100, root.GetProperty("energyMeters")[0].GetProperty("energyMillijoules")[0].GetDouble());
+        Assert.Equal(1, process.GetProperty("memorySamples")[1].GetDouble());
+        Assert.Equal(.5, process.GetProperty("memorySamples")[2].GetDouble());
+        Assert.Equal(4096u, root.GetProperty("processMemoryQuality").GetProperty("pageSizeBytes").GetUInt32());
         JsonElement gpuOnly = root.GetProperty("processes").EnumerateArray().Single(p => p.GetProperty("processId").GetUInt32() == 55);
         Assert.Equal(1, gpuOnly.GetProperty("gpuSamples")[1].GetDouble());
         JsonElement networkOnly = root.GetProperty("processes").EnumerateArray().Single(p => p.GetProperty("processId").GetUInt32() == 99);
@@ -94,6 +102,7 @@ public class TimelineReportTests
             null, processes, [], new GpuProcessExecutionSeries(new Dictionary<uint, IReadOnlyList<double>>(), 0, 0, 0),
             new ProcessorPerformanceAccumulator(grid), new Dictionary<byte, InterruptProcessorSeries>(),
             new Dictionary<ulong, EnergyMeterSeries>(),
+            new Dictionary<uint, ProcessWorkingSetSeries>(), new TimelineProcessMemoryQuality(0, 0, 0),
             0, 0, evidence, EmptyEvents(grid)));
     }
 

@@ -125,9 +125,34 @@ const ReportData = (() => {
                 }
                 gpu = { indexes, seconds };
             }
-            return { processId: p.processId, lifetimes: p.lifetimes, indexes, running, ready, waiting, network, gpu };
+            let memory = null;
+            if (p.memorySamples !== undefined) {
+                if (!Array.isArray(p.memorySamples) || p.memorySamples.length % 4 !== 0)
+                    throw new Error('程序記憶體樣本資料不完整。');
+                const indexes = [], working = [], privateWorking = [], counts = [];
+                for (let i = 0; i < p.memorySamples.length; i += 4) {
+                    const bucket = p.memorySamples[i], ws = p.memorySamples[i + 1],
+                        privateWs = p.memorySamples[i + 2], count = p.memorySamples[i + 3];
+                    if (!Number.isInteger(bucket) || bucket < 0 ||
+                        bucket >= data.buckets.length || bucket <= (indexes.at(-1) ?? -1))
+                        throw new Error('程序記憶體樣本的格線索引無效。');
+                    number(ws, 'workingSetMiB'); number(privateWs, 'privateWorkingSetMiB');
+                    if (!Number.isSafeInteger(count) || count <= 0)
+                        throw new Error('程序記憶體快照數量無效。');
+                    indexes.push(bucket); working.push(ws); privateWorking.push(privateWs); counts.push(count);
+                }
+                memory = { indexes, working, privateWorking, counts };
+            }
+            return { processId: p.processId, lifetimes: p.lifetimes, indexes, running, ready, waiting, network, gpu, memory };
         });
 
+        if (data.processMemoryQuality !== undefined) {
+            const quality = data.processMemoryQuality;
+            if (!quality || !Number.isSafeInteger(quality.snapshotEventCount) || quality.snapshotEventCount < 0 ||
+                !Number.isSafeInteger(quality.processSamples) || quality.processSamples < 0 ||
+                !Number.isSafeInteger(quality.pageSizeBytes) || quality.pageSizeBytes < 0)
+                throw new Error('程序記憶體資料品質無效。');
+        }
         if (data.gpuProcessQuality !== undefined) {
             if (!data.gpuProcessQuality || ['missingProcessCount', 'incompleteCount', 'invalidIntervalCount']
                 .some(key => !Number.isSafeInteger(data.gpuProcessQuality[key]) || data.gpuProcessQuality[key] < 0))
@@ -286,15 +311,25 @@ const ReportData = (() => {
             const gpuFirst = p.gpu ? lowerBound(p.gpu.indexes, start) : 0;
             const gpuLast = p.gpu ? lowerBound(p.gpu.indexes, end) : 0;
             const gpuSeconds = p.gpu ? p.gpu.seconds[gpuLast] - p.gpu.seconds[gpuFirst] : null;
+            const memoryFirst = p.memory ? lowerBound(p.memory.indexes, start) : 0;
+            const memoryLast = p.memory ? lowerBound(p.memory.indexes, end) : 0;
+            let workingSetPeak = null, privateWorkingSetPeak = null, memorySnapshotCount = 0;
+            if (p.memory) for (let i = memoryFirst; i < memoryLast; i++) {
+                workingSetPeak = Math.max(workingSetPeak ?? 0, p.memory.working[i]);
+                privateWorkingSetPeak = Math.max(privateWorkingSetPeak ?? 0, p.memory.privateWorking[i]);
+                memorySnapshotCount += p.memory.counts[i];
+            }
             if (running === 0 && processReady === 0 && waiting === 0 && (send ?? 0) === 0 &&
-                (receive ?? 0) === 0 && (gpuSeconds ?? 0) === 0) continue;
+                (receive ?? 0) === 0 && (gpuSeconds ?? 0) === 0 &&
+                workingSetPeak === null) continue;
             const candidates = p.lifetimes.filter(l =>
                 (l.startSeconds === null || l.startSeconds < durations[end]) &&
                 (l.endSeconds === null || l.endSeconds > durations[start]));
             ranking.push({ processId: p.processId, name: candidates.length === 1 ? candidates[0].imageName : null,
                 ambiguous: candidates.length > 1, running, ready: processReady, waiting,
                 cpuPercentOfOneCore: 100 * running / duration, networkSendBytes: send, networkReceiveBytes: receive,
-                gpuEngineSeconds: gpuSeconds });
+                gpuEngineSeconds: gpuSeconds, workingSetPeakMiB: workingSetPeak,
+                privateWorkingSetPeakMiB: privateWorkingSetPeak, memorySnapshotCount });
         }
         ranking.sort((a, b) => b.running - a.running || a.processId - b.processId);
         const gpu = data.gpuEngines.map(engine => {

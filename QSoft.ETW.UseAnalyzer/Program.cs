@@ -36,6 +36,7 @@ try
     var reader = new EtlFileReader();
     var cpuPending = reader.UseCpuSchedulingData();
     var memoryPending = reader.UseMemoryUtilizationData();
+    var processMemoryPending = reader.UseProcessWorkingSetData();
     var diskPending = reader.UseDiskIoData();
     var faultsPending = reader.UseHardFaultData();
     var networkPending = reader.UseNetworkData();
@@ -54,6 +55,7 @@ try
     reader.ProcessFile(path);
     ICpuSchedulingDataSource cpu = cpuPending.Result;
     IMemoryUtilizationDataSource memory = memoryPending.Result;
+    IProcessWorkingSetDataSource processMemory = processMemoryPending.Result;
     IDiskIoDataSource disk = diskPending.Result;
     IHardFaultDataSource faults = faultsPending.Result;
     INetworkDataSource network = networkPending.Result;
@@ -72,6 +74,8 @@ try
     var meterSeries = meter.GetEnergyMeterSeries(cpu.Grid);
     uint pageSize = reader.Result.MemoryPageSizeBytes;
     MemoryUtilizationSeries? memorySeries = pageSize > 0 ? memory.GetMemorySeries(cpu.Grid, pageSize) : null;
+    var processMemorySeries = pageSize > 0 ? processMemory.GetProcessWorkingSetSeries(cpu.Grid, pageSize) :
+        new Dictionary<uint, ProcessWorkingSetSeries>();
     int windowEnd = snapshot ? endBucket : cpu.Grid.Count;
     var windowAnalyzer = new WindowAnalyzer(cpu, disk, network, faults, memorySeries);
     WindowObservations observations = windowAnalyzer.Analyze(startBucket, windowEnd);
@@ -93,6 +97,7 @@ try
     {
         TimelineReport report = TimelineReport.Create(cpu, disk, network, faults, memorySeries,
             processPending.Result, gpuSeries, gpu.GetGpuProcessExecutionSeries(cpu.Grid), processorPerf, interruptSeries, meterSeries,
+            processMemorySeries, new(processMemory.Snapshots.Count, processMemory.Snapshots.Sum(x => x.Processes.Count), pageSize),
             gpu.EngineExecutions.Count, gpu.UnresolvedDmaSubmitCount, evidence,
             TimelineEvents.Create(cpu.Grid, audio, tdr, whea, usbSeries, tcpip, storage, mmcss));
         byte[] json = JsonSerializer.SerializeToUtf8Bytes(report, TimelineJsonContext.Default.TimelineReport);
