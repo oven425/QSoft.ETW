@@ -502,9 +502,11 @@ const ReportData = (() => {
         const buckets = model.data.buckets, bins = new Map(), episodes = [];
         const bounds = [...new Set(buckets.flatMap(b => b.diskResponseBins.map(bin => bin.upperBoundMicroseconds)))]
             .sort((a, b) => a === null ? 1 : b === null ? -1 : a - b);
-        let observed = 0, busy = 0, cpuBuckets = 0, samples = 0;
+        let observed = 0, busy = 0, cpuBuckets = 0, samples = 0, duration = 0, hardFaults = 0;
         function adjust(bucket, direction) {
             const o = bucket.observations;
+            duration += direction * o.durationSeconds;
+            hardFaults += direction * o.observedHardFaults;
             observed += direction * o.observedCoreSeconds;
             if (o.observedNonIdlePercent !== null) {
                 busy += direction * o.observedCoreSeconds * o.observedNonIdlePercent / 100;
@@ -526,7 +528,8 @@ const ReportData = (() => {
                     break;
                 }
             }
-            const result = score({ observedNonIdlePercent: cpuBuckets > 0 ? 100 * busy / observed : null,
+            const result = score({ duration, hardFaults,
+                observedNonIdlePercent: cpuBuckets > 0 ? 100 * busy / observed : null,
                 diskResponseP95Milliseconds: p95 }, model.data.evidence, config);
             if (!result.deductions.length) continue;
             const signature = result.deductions.map(item => item.ruleId).sort().join('\0');

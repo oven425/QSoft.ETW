@@ -115,10 +115,12 @@ test('scores observed hard fault rate but does not score a window with no fault 
     const evaluated = score(result, data.evidence, config);
     assert.equal(evaluated.resources[0].score, 65);
     assert.equal(evaluated.deductions[0].points, 35);
+    assert.deepEqual(scan(prepare(data), 1, config).map(e => [e.firstPosition, e.worstPosition]), [[0, 0]]);
 
     data.buckets[0].observations.observedHardFaults = 0;
     const quiet = score(analyze(prepare(data), 0, 1), data.evidence, config);
     assert.equal(quiet.resources[0].score, null);
+    assert.deepEqual(scan(prepare(data), 1, config), []);
 });
 
 test('aggregates event categories without interpreting them as incident counts', () => {
