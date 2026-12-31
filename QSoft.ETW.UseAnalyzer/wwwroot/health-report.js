@@ -26,22 +26,27 @@
         const enabled = el('score-enabled').checked && !!config;
         const cpuRule = config?.rules.find(r => r.metric === 'cpu.observedNonIdlePercent');
         const diskRule = config?.rules.find(r => r.metric === 'disk.responseP95Milliseconds');
+        const memoryRule = config?.rules.find(r => r.metric === 'memory.availablePercent');
         const hardFaultRule = config?.rules.find(r => r.metric === 'memory.hardFaultsPerSecond');
         el('cpu-threshold').disabled = !enabled || !cpuRule;
         el('disk-threshold').disabled = !enabled || !diskRule;
+        el('memory-threshold').disabled = !enabled || !memoryRule;
         el('hardfault-threshold').disabled = !enabled || !hardFaultRule;
         el('scan').disabled = !enabled;
         if (!enabled) return { config: null, error: null };
         const cpuThreshold = el('cpu-threshold').valueAsNumber, diskThreshold = el('disk-threshold').valueAsNumber,
+            memoryThreshold = el('memory-threshold').valueAsNumber,
             hardFaultThreshold = el('hardfault-threshold').valueAsNumber;
         if ((cpuRule && (!Number.isFinite(cpuThreshold) || cpuThreshold < 0 || cpuThreshold > 100)) ||
             (diskRule && (!Number.isFinite(diskThreshold) || diskThreshold < 0)) ||
+            (memoryRule && (!Number.isFinite(memoryThreshold) || memoryThreshold < 0 || memoryThreshold > 100)) ||
             (hardFaultRule && (!Number.isFinite(hardFaultThreshold) || hardFaultThreshold < 0)))
-            return { config: null, error: '門檻無效：CPU 必須在 0–100，磁碟與 Hard Fault 必須為非負數。' };
+            return { config: null, error: '門檻無效：CPU 與可用記憶體比例必須在 0–100，磁碟與 Hard Fault 必須為非負數。' };
         const rules = config.rules.map(rule => ({ ...rule, threshold:
             rule.metric === 'cpu.observedNonIdlePercent' ? cpuThreshold :
                 rule.metric === 'disk.responseP95Milliseconds' ? diskThreshold :
-                    rule.metric === 'memory.hardFaultsPerSecond' ? hardFaultThreshold : rule.threshold }));
+                    rule.metric === 'memory.availablePercent' ? memoryThreshold :
+                        rule.metric === 'memory.hardFaultsPerSecond' ? hardFaultThreshold : rule.threshold }));
         return { config: { ...config, rules }, error: null };
     }
 
@@ -64,8 +69,12 @@
         el('score-value').textContent = score.score === null ? '未知' : String(score.score);
         const resources = score.resources.map(r => `${r.resource} ${r.score ?? '未知'}（${r.evaluatedRules}/${r.totalRules}）`).join('；');
         el('score-details').textContent = `${score.isPartial ? '部分規則無法評估；' : ''}${resources}。資料完整性仍未知。`;
-        const findings = score.deductions.map(d =>
-            `${d.resource}：觀察值 ${format(d.value, 2)}，門檻 ${format(d.threshold, 2)}，示意扣 ${d.points} 分。`);
+        const findings = score.deductions.map(d => {
+            const unit = ['cpu.observedNonIdlePercent', 'memory.availablePercent'].includes(d.metric) ? '%' :
+                d.metric === 'disk.responseP95Milliseconds' ? ' ms' :
+                    d.metric === 'memory.hardFaultsPerSecond' ? '/s' : '';
+            return `${d.resource}：觀察值 ${format(d.value, 2)}${unit}，門檻 ${format(d.threshold, 2)}${unit}，示意扣 ${d.points} 分。`;
+        });
         const first = result.ranking.find(p => p.running > 0);
         if (score.deductions.some(d => d.metric === 'cpu.observedNonIdlePercent') && first) {
             findings.push(`同時段 CPU 排名第一：${first.name ?? `PID ${first.processId}`}；不代表造成問題。`);
@@ -119,6 +128,7 @@
                 `Ready：${format(result.observedReadySeconds, 3)} 秒（已觀察）`,
                 `DeliveredFrequency 加權平均：${format(result.frequencyPercent)}${result.frequencyPercent === null ? '' : '%'}（不等於節流）`]),
             metric('記憶體', [`可用快照最低：${format(result.minimumAvailableMiB)}${result.minimumAvailableMiB === null ? '' : ' MiB'}`,
+                `可用記憶體比例最低：${format(result.memoryAvailablePercent)}${result.memoryAvailablePercent === null ? '' : '%'}`,
                 `快照：${result.memorySamples}；HardFault：${result.hardFaults} 個已觀察事件`]),
             metric('網路', [`傳送：${mbps(result.networkSendBytes)} MiB/s`, `接收：${mbps(result.networkReceiveBytes)} MiB/s`,
                 `TCP 重傳：${result.tcpRetransmitEvents} 個已觀察事件`,
@@ -227,7 +237,8 @@
         const items = episodes.slice(0, 100).map(episode => {
             const button = document.createElement('button');
             button.type = 'button';
-            button.textContent = `+${time(episode.firstPosition)}–${time(episode.lastPosition)}：${episode.deductions.map(x => x.resource).join('、')}，最低示意分數 ${episode.score}${episode.isPartial ? '（部分規則）' : ''}`;
+            const episodeEnd = Math.min(episode.lastPosition + Number(el('window').value), model.data.buckets.length);
+            button.textContent = `+${time(episode.firstPosition)}–${time(episodeEnd)}：${episode.deductions.map(x => x.resource).join('、')}，最低示意分數 ${episode.score}${episode.isPartial ? '（部分規則）' : ''}`;
             button.addEventListener('click', () => { stop(); move(episode.worstPosition); });
             return button;
         });
@@ -249,6 +260,7 @@
             el('score-enabled').disabled = !config;
             el('cpu-threshold').value = config?.rules.find(r => r.metric === 'cpu.observedNonIdlePercent')?.threshold ?? '';
             el('disk-threshold').value = config?.rules.find(r => r.metric === 'disk.responseP95Milliseconds')?.threshold ?? '';
+            el('memory-threshold').value = config?.rules.find(r => r.metric === 'memory.availablePercent')?.threshold ?? '';
             el('hardfault-threshold').value = config?.rules.find(r => r.metric === 'memory.hardFaultsPerSecond')?.threshold ?? '';
             el('hour').max = Math.floor((model.data.buckets.length - 1) / 3600);
             for (const id of controls) el(id).disabled = false;
@@ -292,7 +304,7 @@
         el(id).addEventListener('input', () => move(Number(el('hour').value) * 3600 + Number(el('minute').value) * 60 + Number(el('second').value)));
     el('window').addEventListener('change', () => { clearScan(); render(); });
     el('rank-order').addEventListener('change', render);
-    for (const id of ['score-enabled', 'cpu-threshold', 'disk-threshold', 'hardfault-threshold'])
+    for (const id of ['score-enabled', 'cpu-threshold', 'disk-threshold', 'memory-threshold', 'hardfault-threshold'])
         el(id).addEventListener('input', () => { clearScan(); render(); });
     el('previous').addEventListener('click', () => move(position - 1));
     el('next').addEventListener('click', () => move(position + 1));

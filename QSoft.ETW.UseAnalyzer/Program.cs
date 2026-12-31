@@ -167,6 +167,9 @@ try
     IEnergyMeterDataSource meter = meterPending.Result;
     var meterSeries = meter.GetEnergyMeterSeries(cpu.Grid);
     uint pageSize = reader.Result.MemoryPageSizeBytes;
+    double? usableMemoryMiB = reader.Result.UsableMemorySizeBytes > 0
+        ? reader.Result.UsableMemorySizeBytes / 1048576d
+        : null;
     MemoryUtilizationSeries? memorySeries = pageSize > 0 ? memory.GetMemorySeries(cpu.Grid, pageSize) : null;
     var processMemorySeries = pageSize > 0 ? processMemory.GetProcessWorkingSetSeries(cpu.Grid, pageSize) :
         new Dictionary<uint, ProcessWorkingSetSeries>();
@@ -180,7 +183,7 @@ try
     if (snapshot)
     {
         SnapshotReport report = SnapshotReport.Create(cpu.Grid, startBucket, windowEnd, observations, processRanking,
-            gpuSeries, gpu.EngineExecutions.Count, gpu.UnresolvedDmaSubmitCount, evidence);
+            gpuSeries, gpu.EngineExecutions.Count, gpu.UnresolvedDmaSubmitCount, evidence, usableMemoryMiB);
         byte[] json = JsonSerializer.SerializeToUtf8Bytes(report, SnapshotJsonContext.Default.SnapshotReport);
         using var output = new FileStream(args[4], FileMode.CreateNew, FileAccess.Write, FileShare.None);
         output.Write(json);
@@ -193,7 +196,7 @@ try
             processPending.Result, gpuSeries, gpu.GetGpuProcessExecutionSeries(cpu.Grid), processorPerf, interruptSeries, meterSeries,
             processMemorySeries, new(processMemory.Snapshots.Count, processMemory.Snapshots.Sum(x => x.Processes.Count), pageSize),
             processDiskIo, processFaults, gpu.EngineExecutions.Count, gpu.UnresolvedDmaSubmitCount, evidence,
-            TimelineEvents.Create(cpu.Grid, audio, tdr, whea, usbSeries, tcpip, storage, mmcss));
+            TimelineEvents.Create(cpu.Grid, audio, tdr, whea, usbSeries, tcpip, storage, mmcss), usableMemoryMiB);
         byte[] json = JsonSerializer.SerializeToUtf8Bytes(report, TimelineJsonContext.Default.TimelineReport);
         using var output = new FileStream(args[2], FileMode.CreateNew, FileAccess.Write, FileShare.None);
         output.Write(json);

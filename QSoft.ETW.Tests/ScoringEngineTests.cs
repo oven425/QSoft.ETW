@@ -97,4 +97,26 @@ public class ScoringEngineTests
         ScoringResult quietScore = ExperimentalScoring.Evaluate(quiet, evidence);
         Assert.Null(quietScore.Resources.Single(r => r.Resource == "memory").Score);
     }
+
+    [Fact]
+    public void ExperimentalMemoryScoreFlagsLowAvailableMemoryOnlyWithKnownCapacityAndCompleteEvidence()
+    {
+        var good = new ObservationEvidence(100, false, []);
+        var evidence = new TraceEvidence(good, good, good, good, good, good);
+        var low = new WindowObservations(1, 0, null, 0, 40, 1, 0, 0, 0, 0, 0, 0, 0, 0, null, false);
+
+        ScoringResult score = ExperimentalScoring.Evaluate(low, evidence, 1000);
+
+        Assert.Equal(93, score.Resources.Single(r => r.Resource == "memory").Score);
+        var deduction = Assert.Single(score.Deductions, d => d.RuleId == "memory.available");
+        Assert.Equal(4, deduction.Value);
+        Assert.Equal(7, deduction.Points);
+        Assert.Null(ExperimentalScoring.Evaluate(low, evidence).Resources.Single(r => r.Resource == "memory").Score);
+        Assert.Throws<ArgumentOutOfRangeException>(() => ExperimentalScoring.Evaluate(low with { MinimumAvailableMiB = 0 },
+            evidence, 0));
+
+        var incomplete = evidence with { Memory = new ObservationEvidence(100, true, []) };
+        Assert.DoesNotContain(ExperimentalScoring.Evaluate(low, incomplete, 1000).Deductions,
+            d => d.RuleId == "memory.available");
+    }
 }

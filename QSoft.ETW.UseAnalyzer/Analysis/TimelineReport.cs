@@ -33,7 +33,7 @@ internal sealed record TimelineReport(
     ProcessDiskIoQuality ProcessDiskIoQuality,
     ProcessHardFaultQuality ProcessHardFaultQuality,
     TraceEvidence Evidence, ScoringConfiguration ExperimentalScoringConfiguration,
-    TimelineEvents Events)
+    TimelineEvents Events, double? UsableMemoryMiB)
 {
     public static TimelineReport Create(ICpuSchedulingDataSource cpu, IDiskIoDataSource disk,
         INetworkDataSource network, IHardFaultDataSource faults, MemoryUtilizationSeries? memory,
@@ -42,7 +42,8 @@ internal sealed record TimelineReport(
         IReadOnlyDictionary<ulong, EnergyMeterSeries> energy,
         IReadOnlyDictionary<uint, ProcessWorkingSetSeries> processMemory, TimelineProcessMemoryQuality processMemoryQuality,
         IProcessDiskIoDataSource processDiskIo, IProcessHardFaultDataSource processFaults,
-        int gpuExecutionIntervals, int gpuUnresolvedDmaSubmissions, TraceEvidence evidence, TimelineEvents events)
+        int gpuExecutionIntervals, int gpuUnresolvedDmaSubmissions, TraceEvidence evidence, TimelineEvents events,
+        double? usableMemoryMiB = null)
     {
         TimeGrid grid = cpu.Grid;
         var analyzer = new WindowAnalyzer(cpu, disk, network, faults, memory);
@@ -198,7 +199,7 @@ internal sealed record TimelineReport(
                 processDiskIo.MissingIssuingThreadIdCount, processDiskIo.UnresolvedIssuingThreadCount,
                 processDiskIo.MissingTransferSizeCount),
             new(processFaults.EventCount, processFaults.ResolvedThreadCount, processFaults.UnresolvedThreadCount),
-            evidence, ExperimentalScoring.Configuration, events);
+            evidence, ExperimentalScoring.Configuration, events, usableMemoryMiB);
     }
 
     private static double? Offset(DateTime? time, TimeGrid grid)

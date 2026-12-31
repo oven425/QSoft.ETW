@@ -17,7 +17,8 @@ internal sealed record SnapshotReport(
 {
     public static SnapshotReport Create(TimeGrid grid, int start, int end, WindowObservations observations,
         IReadOnlyList<ProcessCpuObservation> ranking, IReadOnlyList<GpuEngineSeries> gpu,
-        int gpuExecutionIntervals, int gpuUnresolvedDmaSubmissions, TraceEvidence evidence)
+        int gpuExecutionIntervals, int gpuUnresolvedDmaSubmissions, TraceEvidence evidence,
+        double? usableMemoryMiB = null)
     {
         ArgumentNullException.ThrowIfNull(grid);
         ArgumentOutOfRangeException.ThrowIfNegative(start);
@@ -45,7 +46,7 @@ internal sealed record SnapshotReport(
         }
         return new(1, grid.Start, grid.End, grid.Bucket.TotalSeconds, start, end, windowStart, windowEnd,
             observations, ranking, engines, gpuExecutionIntervals, gpuUnresolvedDmaSubmissions, evidence,
-            ExperimentalScoring.Configuration, ExperimentalScoring.Evaluate(observations, evidence));
+            ExperimentalScoring.Configuration, ExperimentalScoring.Evaluate(observations, evidence, usableMemoryMiB));
     }
 }
 

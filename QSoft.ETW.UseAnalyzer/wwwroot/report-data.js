@@ -13,6 +13,10 @@ const ReportData = (() => {
             !Array.isArray(data.processes) || !Array.isArray(data.gpuEngines) || !data.evidence ||
             typeof data.traceStart !== 'string')
             throw new Error('不是支援的時間軸報告格式。');
+        if (data.usableMemoryMiB !== undefined && data.usableMemoryMiB !== null) {
+            number(data.usableMemoryMiB, 'usableMemoryMiB');
+            if (data.usableMemoryMiB === 0) throw new Error('usableMemoryMiB 必須大於零。');
+        }
         for (const key of ['cpu', 'readyThread', 'memory', 'disk', 'network', 'hardFault']) {
             const evidence = data.evidence[key];
             if (!evidence || typeof evidence.isKnownIncomplete !== 'boolean' || !Array.isArray(evidence.limitations))
@@ -28,7 +32,7 @@ const ReportData = (() => {
                 if (!rule || typeof rule.id !== 'string' || !rule.id.trim() || ids.has(rule.id) ||
                     !['cpu', 'disk', 'memory'].includes(rule.resource) ||
                     !['cpu.observedNonIdlePercent', 'disk.responseP95Milliseconds',
-                        'memory.hardFaultsPerSecond'].includes(rule.metric) ||
+                        'memory.availablePercent', 'memory.hardFaultsPerSecond'].includes(rule.metric) ||
                     !rule.metric.startsWith(`${rule.resource}.`) ||
                     ![0, 1].includes(rule.direction) || !Number.isFinite(rule.threshold) ||
                     !Number.isFinite(rule.pointsPerUnit) || rule.pointsPerUnit < 0 ||
@@ -449,7 +453,10 @@ const ReportData = (() => {
         } : null;
         return { start, end, duration, observedCoreSeconds: observed,
             observedNonIdlePercent: observed > 0 ? 100 * busy / observed : null,
-            observedReadySeconds: ready, minimumAvailableMiB: memory, memorySamples, hardFaults: faults,
+            observedReadySeconds: ready, minimumAvailableMiB: memory,
+            memoryAvailablePercent: memory !== null && data.usableMemoryMiB > 0
+                ? 100 * memory / data.usableMemoryMiB : null,
+            memorySamples, hardFaults: faults,
             networkSendBytes: send, networkReceiveBytes: receive, tcpRetransmitEvents: retransmits,
             diskReadBytes: read, diskWriteBytes: write, diskCompletions: completions,
             diskResponseSamples: samples, diskResponseP95Milliseconds: p95, diskResponseP95Overflow: overflow,
@@ -465,6 +472,7 @@ const ReportData = (() => {
         const metrics = {
             'cpu.observedNonIdlePercent': { value: result.observedNonIdlePercent, incomplete: evidence.cpu.isKnownIncomplete },
             'disk.responseP95Milliseconds': { value: result.diskResponseP95Milliseconds, incomplete: evidence.disk.isKnownIncomplete },
+            'memory.availablePercent': { value: result.memoryAvailablePercent, incomplete: evidence.memory.isKnownIncomplete },
             'memory.hardFaultsPerSecond': {
                 value: result.hardFaults > 0 ? result.hardFaults / result.duration : null,
                 incomplete: evidence.hardFault.isKnownIncomplete
@@ -502,11 +510,20 @@ const ReportData = (() => {
         const buckets = model.data.buckets, bins = new Map(), episodes = [];
         const bounds = [...new Set(buckets.flatMap(b => b.diskResponseBins.map(bin => bin.upperBoundMicroseconds)))]
             .sort((a, b) => a === null ? 1 : b === null ? -1 : a - b);
-        let observed = 0, busy = 0, cpuBuckets = 0, samples = 0, duration = 0, hardFaults = 0;
-        function adjust(bucket, direction) {
+        let observed = 0, busy = 0, cpuBuckets = 0, samples = 0, duration = 0, hardFaults = 0, minimumHead = 0;
+        const minimumIndexes = [];
+        function adjust(bucket, direction, index) {
             const o = bucket.observations;
             duration += direction * o.durationSeconds;
             hardFaults += direction * o.observedHardFaults;
+            if (direction > 0 && o.minimumAvailableMiB !== null) {
+                while (minimumIndexes.length > minimumHead &&
+                    buckets[minimumIndexes.at(-1)].observations.minimumAvailableMiB >= o.minimumAvailableMiB)
+                    minimumIndexes.pop();
+                minimumIndexes.push(index);
+            } else if (direction < 0 && minimumIndexes[minimumHead] === index) {
+                minimumHead++;
+            }
             observed += direction * o.observedCoreSeconds;
             if (o.observedNonIdlePercent !== null) {
                 busy += direction * o.observedCoreSeconds * o.observedNonIdlePercent / 100;
@@ -518,8 +535,8 @@ const ReportData = (() => {
             }
         }
         for (let position = 0; position < buckets.length; position++) {
-            adjust(buckets[position], 1);
-            if (position >= width) adjust(buckets[position - width], -1);
+            adjust(buckets[position], 1, position);
+            if (position >= width) adjust(buckets[position - width], -1, position - width);
             let cumulative = 0, p95 = null;
             if (samples > 0) for (const upper of bounds) {
                 cumulative += bins.get(upper) ?? 0;
@@ -528,7 +545,11 @@ const ReportData = (() => {
                     break;
                 }
             }
-            const result = score({ duration, hardFaults,
+            const minimumAvailableMiB = minimumHead < minimumIndexes.length
+                ? buckets[minimumIndexes[minimumHead]].observations.minimumAvailableMiB : null;
+            const memoryAvailablePercent = minimumAvailableMiB !== null && model.data.usableMemoryMiB > 0
+                ? 100 * minimumAvailableMiB / model.data.usableMemoryMiB : null;
+            const result = score({ duration, hardFaults, memoryAvailablePercent,
                 observedNonIdlePercent: cpuBuckets > 0 ? 100 * busy / observed : null,
                 diskResponseP95Milliseconds: p95 }, model.data.evidence, config);
             if (!result.deductions.length) continue;

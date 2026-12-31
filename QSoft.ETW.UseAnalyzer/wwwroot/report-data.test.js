@@ -123,6 +123,30 @@ test('scores observed hard fault rate but does not score a window with no fault 
     assert.deepEqual(scan(prepare(data), 1, config), []);
 });
 
+test('scores low available memory only when the report has physical memory capacity', () => {
+    const data = fixture();
+    data.usableMemoryMiB = 1000;
+    data.buckets[0].observations.minimumAvailableMiB = 40;
+    const config = { worstWeight: .7, rules: [
+        { id: 'memory.available', resource: 'memory', metric: 'memory.availablePercent',
+            direction: 1, threshold: 5, pointsPerUnit: 7, maximumPoints: 35 }
+    ] };
+    const model = prepare(data), result = analyze(model, 0, 1);
+    assert.equal(result.memoryAvailablePercent, 4);
+    const evaluated = score(result, data.evidence, config);
+    assert.equal(evaluated.resources[0].score, 93);
+    assert.equal(evaluated.deductions[0].points, 7);
+    const episodes = scan(model, 1, config);
+    assert.deepEqual(episodes.map(e => e.firstPosition), [0]);
+    assert.equal(episodes[0].score, 93);
+
+    delete data.usableMemoryMiB;
+    const oldModel = prepare(data), unknown = analyze(oldModel, 0, 1);
+    assert.equal(unknown.memoryAvailablePercent, null);
+    assert.equal(score(unknown, data.evidence, config).score, null);
+    assert.throws(() => prepare({ ...data, usableMemoryMiB: 0 }), /大於零/);
+});
+
 test('aggregates event categories without interpreting them as incident counts', () => {
     const data = fixture();
     data.events = {

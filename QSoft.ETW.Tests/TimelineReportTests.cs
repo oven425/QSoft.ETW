@@ -55,12 +55,13 @@ public class TimelineReportTests
             new Dictionary<uint, ProcessWorkingSetSeries> { [42] = processMemory },
             new TimelineProcessMemoryQuality(3, 10, 4096),
             processDiskIo, processFaults,
-            0, 0, evidence, EmptyEvents(grid));
+            0, 0, evidence, EmptyEvents(grid), 16_000);
 
         using JsonDocument json = JsonDocument.Parse(
             JsonSerializer.SerializeToUtf8Bytes(report, TimelineJsonContext.Default.TimelineReport));
         JsonElement root = json.RootElement;
         Assert.Equal(4, root.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(16_000, root.GetProperty("usableMemoryMiB").GetDouble());
         Assert.Equal(3, root.GetProperty("buckets").GetArrayLength());
         Assert.Equal(1, root.GetProperty("cpuProcessors").GetArrayLength());
         Assert.Equal(1, root.GetProperty("cpuProcessors")[0].GetProperty("busySeconds")[0].GetDouble());
