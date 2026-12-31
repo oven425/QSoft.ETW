@@ -26,8 +26,9 @@ const ReportData = (() => {
             const ids = new Set();
             for (const rule of config.rules) {
                 if (!rule || typeof rule.id !== 'string' || !rule.id.trim() || ids.has(rule.id) ||
-                    !['cpu', 'disk'].includes(rule.resource) ||
-                    !['cpu.observedNonIdlePercent', 'disk.responseP95Milliseconds'].includes(rule.metric) ||
+                    !['cpu', 'disk', 'memory'].includes(rule.resource) ||
+                    !['cpu.observedNonIdlePercent', 'disk.responseP95Milliseconds',
+                        'memory.hardFaultsPerSecond'].includes(rule.metric) ||
                     !rule.metric.startsWith(`${rule.resource}.`) ||
                     ![0, 1].includes(rule.direction) || !Number.isFinite(rule.threshold) ||
                     !Number.isFinite(rule.pointsPerUnit) || rule.pointsPerUnit < 0 ||
@@ -463,7 +464,11 @@ const ReportData = (() => {
     function score(result, evidence, config) {
         const metrics = {
             'cpu.observedNonIdlePercent': { value: result.observedNonIdlePercent, incomplete: evidence.cpu.isKnownIncomplete },
-            'disk.responseP95Milliseconds': { value: result.diskResponseP95Milliseconds, incomplete: evidence.disk.isKnownIncomplete }
+            'disk.responseP95Milliseconds': { value: result.diskResponseP95Milliseconds, incomplete: evidence.disk.isKnownIncomplete },
+            'memory.hardFaultsPerSecond': {
+                value: result.hardFaults > 0 ? result.hardFaults / result.duration : null,
+                incomplete: evidence.hardFault.isKnownIncomplete
+            }
         };
         const resources = new Map(), deductions = [];
         for (const rule of config.rules) {

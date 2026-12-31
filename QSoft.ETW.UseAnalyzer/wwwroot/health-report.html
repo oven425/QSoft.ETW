@@ -57,9 +57,10 @@
         <h2>視窗示意評分</h2>
         <label><input id="score-enabled" type="checkbox" disabled> 啟用探索性評分</label>
         <div id="score-value" class="score">—</div>
-        <p class="hint">僅 CPU 已觀察非 Idle 與磁碟完成事件 p95；未涵蓋其他資源。門檻未經診斷驗證，分數不代表健康狀態。</p>
+        <p class="hint">探索性指標限於 CPU 已觀察非 Idle、磁碟完成延遲 p95、觀察到的 Hard Fault 速率；門檻未經診斷驗證，分數不代表健康狀態。</p>
         <label class="hint">CPU 門檻 (%) <input id="cpu-threshold" type="number" min="0" max="100" step="1" disabled></label>
         <label class="hint">磁碟 p95 門檻 (ms) <input id="disk-threshold" type="number" min="0" step="1" disabled></label>
+        <label class="hint">Hard Fault 門檻 (/s) <input id="hardfault-threshold" type="number" min="0" step="1" disabled></label>
         <div id="score-details" class="hint">需先載入支援評分設定的報告。</div>
         <h3>門檻觸發的觀察</h3>
         <div id="findings" class="hint">尚未啟用。</div>

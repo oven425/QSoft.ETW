@@ -26,17 +26,22 @@
         const enabled = el('score-enabled').checked && !!config;
         const cpuRule = config?.rules.find(r => r.metric === 'cpu.observedNonIdlePercent');
         const diskRule = config?.rules.find(r => r.metric === 'disk.responseP95Milliseconds');
+        const hardFaultRule = config?.rules.find(r => r.metric === 'memory.hardFaultsPerSecond');
         el('cpu-threshold').disabled = !enabled || !cpuRule;
         el('disk-threshold').disabled = !enabled || !diskRule;
+        el('hardfault-threshold').disabled = !enabled || !hardFaultRule;
         el('scan').disabled = !enabled;
         if (!enabled) return { config: null, error: null };
-        const cpuThreshold = el('cpu-threshold').valueAsNumber, diskThreshold = el('disk-threshold').valueAsNumber;
+        const cpuThreshold = el('cpu-threshold').valueAsNumber, diskThreshold = el('disk-threshold').valueAsNumber,
+            hardFaultThreshold = el('hardfault-threshold').valueAsNumber;
         if ((cpuRule && (!Number.isFinite(cpuThreshold) || cpuThreshold < 0 || cpuThreshold > 100)) ||
-            (diskRule && (!Number.isFinite(diskThreshold) || diskThreshold < 0)))
-            return { config: null, error: '門檻無效：CPU 必須在 0–100，磁碟必須為非負數。' };
+            (diskRule && (!Number.isFinite(diskThreshold) || diskThreshold < 0)) ||
+            (hardFaultRule && (!Number.isFinite(hardFaultThreshold) || hardFaultThreshold < 0)))
+            return { config: null, error: '門檻無效：CPU 必須在 0–100，磁碟與 Hard Fault 必須為非負數。' };
         const rules = config.rules.map(rule => ({ ...rule, threshold:
             rule.metric === 'cpu.observedNonIdlePercent' ? cpuThreshold :
-                rule.metric === 'disk.responseP95Milliseconds' ? diskThreshold : rule.threshold }));
+                rule.metric === 'disk.responseP95Milliseconds' ? diskThreshold :
+                    rule.metric === 'memory.hardFaultsPerSecond' ? hardFaultThreshold : rule.threshold }));
         return { config: { ...config, rules }, error: null };
     }
 
@@ -64,6 +69,21 @@
         const first = result.ranking.find(p => p.running > 0);
         if (score.deductions.some(d => d.metric === 'cpu.observedNonIdlePercent') && first) {
             findings.push(`同時段 CPU 排名第一：${first.name ?? `PID ${first.processId}`}；不代表造成問題。`);
+        }
+        if (score.deductions.some(d => d.metric === 'disk.responseP95Milliseconds')) {
+            const diskLeader = result.ranking.slice()
+                .filter(p => p.diskReadBytes !== null || p.diskWriteBytes !== null)
+                .sort((a, b) => ((b.diskReadBytes ?? 0) + (b.diskWriteBytes ?? 0)) -
+                    ((a.diskReadBytes ?? 0) + (a.diskWriteBytes ?? 0)))[0];
+            if (diskLeader)
+                findings.push(`同時段已映射發出執行緒中的磁碟位元組排名第一：${diskLeader.name ?? `PID ${diskLeader.processId}`}；僅表示關聯流量，不代表造成延遲。`);
+            else findings.push('磁碟延遲觸發門檻，但沒有可歸屬至程序的發出執行緒資料。');
+        }
+        if (score.deductions.some(d => d.metric === 'memory.hardFaultsPerSecond')) {
+            const faultLeader = result.ranking.slice().sort((a, b) => (b.hardFaults ?? -1) - (a.hardFaults ?? -1))[0];
+            if (faultLeader?.hardFaults > 0)
+                findings.push(`同時段 fault 執行緒映射到的 Hard Fault 事件最多：${faultLeader.name ?? `PID ${faultLeader.processId}`}；不代表該程序造成記憶體壓力。`);
+            else findings.push('Hard Fault 速率觸發門檻，但沒有可歸屬至程序的 fault 執行緒資料。');
         }
         el('findings').replaceChildren(...(findings.length ? findings : ['沒有達到扣分條件；不代表沒有問題。'])
             .map(text => { const p = document.createElement('p'); p.textContent = text; return p; }));
@@ -229,6 +249,7 @@
             el('score-enabled').disabled = !config;
             el('cpu-threshold').value = config?.rules.find(r => r.metric === 'cpu.observedNonIdlePercent')?.threshold ?? '';
             el('disk-threshold').value = config?.rules.find(r => r.metric === 'disk.responseP95Milliseconds')?.threshold ?? '';
+            el('hardfault-threshold').value = config?.rules.find(r => r.metric === 'memory.hardFaultsPerSecond')?.threshold ?? '';
             el('hour').max = Math.floor((model.data.buckets.length - 1) / 3600);
             for (const id of controls) el(id).disabled = false;
             el('trace').textContent = `起點：${model.data.traceStart}；${model.data.buckets.length} 格`;
@@ -271,7 +292,7 @@
         el(id).addEventListener('input', () => move(Number(el('hour').value) * 3600 + Number(el('minute').value) * 60 + Number(el('second').value)));
     el('window').addEventListener('change', () => { clearScan(); render(); });
     el('rank-order').addEventListener('change', render);
-    for (const id of ['score-enabled', 'cpu-threshold', 'disk-threshold'])
+    for (const id of ['score-enabled', 'cpu-threshold', 'disk-threshold', 'hardfault-threshold'])
         el(id).addEventListener('input', () => { clearScan(); render(); });
     el('previous').addEventListener('click', () => move(position - 1));
     el('next').addEventListener('click', () => move(position + 1));

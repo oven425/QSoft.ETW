@@ -28,7 +28,7 @@ internal sealed record TraceEvidence(
         var memoryLimits = new List<string> { "快照之間不插值。" };
         var diskLimits = new List<string> { "配對區間不代表完整的硬體佇列或忙碌時間。" };
         var networkLimits = new List<string> { "可能包含 loopback；重傳事件數不等於封包重傳率。" };
-        var faultLimits = new List<string> { "依執行緒而非程序記錄；沒有事件不代表沒有 hard fault。" };
+        var faultLimits = new List<string> { "來源以 fault 執行緒識別；程序映射另有未解析品質計數。沒有事件不代表沒有 hard fault。" };
         if (loss)
         {
             const string message = "追蹤記錄有事件或緩衝區遺失。";

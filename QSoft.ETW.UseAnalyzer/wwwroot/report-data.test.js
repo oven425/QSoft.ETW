@@ -103,6 +103,24 @@ test('matches capped score rules and skips known incomplete observations', () =>
     assert.deepEqual(full.deductions.map(x => x.points), [10, 8]);
 });
 
+test('scores observed hard fault rate but does not score a window with no fault events', () => {
+    const data = fixture();
+    const config = { worstWeight: .7, rules: [
+        { id: 'memory.hardFaults', resource: 'memory', metric: 'memory.hardFaultsPerSecond',
+            direction: 0, threshold: 100, pointsPerUnit: 1 / 30, maximumPoints: 35 }
+    ] };
+    data.experimentalScoringConfiguration = config;
+    data.buckets[0].observations.observedHardFaults = 1300;
+    const result = analyze(prepare(data), 0, 1);
+    const evaluated = score(result, data.evidence, config);
+    assert.equal(evaluated.resources[0].score, 65);
+    assert.equal(evaluated.deductions[0].points, 35);
+
+    data.buckets[0].observations.observedHardFaults = 0;
+    const quiet = score(analyze(prepare(data), 0, 1), data.evidence, config);
+    assert.equal(quiet.resources[0].score, null);
+});
+
 test('aggregates event categories without interpreting them as incident counts', () => {
     const data = fixture();
     data.events = {

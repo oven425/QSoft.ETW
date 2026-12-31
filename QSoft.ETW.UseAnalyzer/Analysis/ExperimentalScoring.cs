@@ -8,7 +8,8 @@ internal static class ExperimentalScoring
     public static ScoringConfiguration Configuration => new(.7,
     [
         new("cpu.observed", "cpu", "cpu.observedNonIdlePercent", ThresholdDirection.Above, 90, 1.5, 15),
-        new("disk.response", "disk", "disk.responseP95Milliseconds", ThresholdDirection.Above, 20, 1d / 3, 25)
+        new("disk.response", "disk", "disk.responseP95Milliseconds", ThresholdDirection.Above, 20, 1d / 3, 25),
+        new("memory.hardFaults", "memory", "memory.hardFaultsPerSecond", ThresholdDirection.Above, 100, 1d / 30, 35)
     ]);
 
     public static ScoringResult Evaluate(WindowObservations observations, TraceEvidence evidence)
@@ -17,7 +18,10 @@ internal static class ExperimentalScoring
         var metrics = new Dictionary<string, ScoreMetric>
         {
             ["cpu.observedNonIdlePercent"] = new(observations.ObservedNonIdlePercent, evidence.Cpu.IsKnownIncomplete),
-            ["disk.responseP95Milliseconds"] = new(observations.ObservedDiskResponseP95Milliseconds, evidence.Disk.IsKnownIncomplete)
+            ["disk.responseP95Milliseconds"] = new(observations.ObservedDiskResponseP95Milliseconds, evidence.Disk.IsKnownIncomplete),
+            ["memory.hardFaultsPerSecond"] = new(
+                observations.ObservedHardFaults > 0 ? observations.ObservedHardFaults / observations.DurationSeconds : null,
+                evidence.HardFault.IsKnownIncomplete || !evidence.HardFault.HasObservations)
         };
         return new ScoringEngine(config.Rules, config.WorstWeight).Evaluate(metrics);
     }

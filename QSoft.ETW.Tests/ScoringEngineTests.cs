@@ -80,4 +80,21 @@ public class ScoringEngineTests
         Assert.Equal("cpu.observed", Assert.Single(score.Deductions).RuleId);
         Assert.Null(score.Resources.Single(r => r.Resource == "disk").Score);
     }
+
+    [Fact]
+    public void ExperimentalMemoryScoreUsesObservedHardFaultRateAndKeepsMissingWindowsUnknown()
+    {
+        var good = new ObservationEvidence(100, false, []);
+        var evidence = new TraceEvidence(good, good, good, good, good, good);
+        var loaded = new WindowObservations(1, 0, null, 0, null, 0, 1300, 0, 0, 0, 0, 0, 0, 0, null, false);
+
+        ScoringResult loadedScore = ExperimentalScoring.Evaluate(loaded, evidence);
+
+        Assert.Equal(65, loadedScore.Resources.Single(r => r.Resource == "memory").Score);
+        Assert.Equal(35, Assert.Single(loadedScore.Deductions, d => d.Resource == "memory").Points);
+
+        var quiet = loaded with { ObservedHardFaults = 0 };
+        ScoringResult quietScore = ExperimentalScoring.Evaluate(quiet, evidence);
+        Assert.Null(quietScore.Resources.Single(r => r.Resource == "memory").Score);
+    }
 }
