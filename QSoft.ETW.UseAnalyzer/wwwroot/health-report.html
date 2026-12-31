@@ -1,119 +1,198 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ETW USE 時間軸分析</title>
+<title>系統健康分析</title>
 <style>
-    :root { color-scheme: dark; font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; background: #1e1e1e; color: #e8e8e8; }
-    * { box-sizing: border-box; }
-    body { margin: 0; }
-    header { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: .8rem 1rem; background: #252526; border-bottom: 1px solid #444; }
-    h1 { font-size: 1.1rem; margin: 0; }
-    h2 { font-size: 1rem; margin: .2rem 0 .7rem; }
-    h3 { font-size: .9rem; margin: .7rem 0 .3rem; }
-    button, select, input { font: inherit; }
-    button, select, input[type=file] { color: inherit; background: #38383c; border: 1px solid #666; border-radius: 3px; padding: .3rem; }
-    #message { padding: .65rem 1rem; color: #f0c975; background: #3b321d; }
-    main { padding: 1rem; display: grid; grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); gap: 1rem; }
-    .panel { background: #252526; padding: 1rem; border: 1px solid #3c3c3c; border-radius: 4px; min-width: 0; }
-    .score { font-size: 2rem; color: #a7abb0; }
-    .hint { color: #b7b7b7; font-size: .85rem; line-height: 1.5; }
-    .content { display: grid; gap: 1rem; min-width: 0; }
-    .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .6rem; }
-    .metric { padding: .65rem; background: #303034; border-left: 3px solid #4bb3ef; }
-    .metric strong { display: block; margin-bottom: .35rem; }
-    .metric div { font-size: .88rem; line-height: 1.5; overflow-wrap: anywhere; }
-    .cores { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: .3rem; }
-    .cores span { background: #303034; padding: .3rem; font-size: .85rem; }
-    .episodes { display: grid; gap: .3rem; max-height: 220px; overflow: auto; }
-    .episodes button { text-align: left; }
-    .table-wrap { max-height: 250px; overflow: auto; }
-    table { border-collapse: collapse; width: 100%; font-size: .88rem; }
-    th, td { padding: .35rem .5rem; border-bottom: 1px solid #3c3c3c; text-align: right; white-space: nowrap; }
-    th:first-child, td:first-child { text-align: left; }
-    th { position: sticky; top: 0; background: #303034; }
-    .timeline { margin: 0 1rem 1rem; }
-    .controls { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
-    .time-label { font-family: Consolas, monospace; color: #73c8ff; }
-    .lane { display: grid; grid-template-columns: 3rem minmax(0, 1fr) 8rem; align-items: center; gap: .5rem; margin-top: .6rem; }
-    .lane canvas { display: block; width: 100%; height: 35px; background: #202024; }
-    .lane input { width: 100%; }
-    .lane span { font-family: Consolas, monospace; font-size: .83rem; }
-    @media (max-width: 720px) { main { grid-template-columns: 1fr; } .lane { grid-template-columns: 2rem minmax(0, 1fr) 5rem; } }
+  :root { --bg:#1e1e1e; --panel:#252526; --panel2:#2d2d30; --line:#3c3c3c; --fg:#e6e6e6; --dim:#9da3ab; --acc:#4cc2ff;
+          --cpu:#1890ff; --mem:#a24fd6; --disk:#4caf50; --net:#d97f2f; --gpu:#2bb3a3; --media:#e0559b;
+          --ok:#3fb950; --warn:#d29922; --bad:#f0883e; --crit:#f85149; --na:#555; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:13px "Segoe UI","Microsoft JhengHei",sans-serif; height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:14px; padding:6px 12px; background:var(--panel); border-bottom:1px solid var(--line); }
+  header h1 { font-size:14px; margin:0; font-weight:600; }
+  header .meta { color:var(--dim); font-size:12px; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  button, select { background:#3a3a3d; color:var(--fg); border:1px solid #555; border-radius:4px; padding:3px 9px; cursor:pointer; font:inherit; }
+  button:hover { background:#46464a; }
+  .warnbar { background:#4b3a12; color:#f3d27a; padding:4px 12px; font-size:12px; display:none; }
+
+  /* 上半部：時間窗快照 */
+  .snap { flex:1; min-height:0; display:grid; grid-template-columns:300px 1fr; grid-template-rows:minmax(0,1fr) auto; gap:0; }
+  .scorecard { grid-row:1 / span 2; background:var(--panel); border-right:1px solid var(--line); padding:12px; overflow:auto; }
+  .gauge { display:flex; align-items:center; gap:14px; }
+  .gauge svg { width:110px; height:110px; flex:none; }
+  .gauge .lbl { color:var(--dim); font-size:12px; }
+  .gauge .win { font:600 14px Consolas,monospace; color:var(--acc); }
+  .rscores { margin-top:10px; display:grid; grid-template-columns:auto 1fr 34px; gap:4px 8px; align-items:center; }
+  .rscores .bar { height:8px; background:#333; border-radius:4px; overflow:hidden; }
+  .rscores .bar div { height:100%; }
+  .rscores .n { text-align:right; font-family:Consolas,monospace; }
+  h3 { font-size:12px; color:var(--dim); font-weight:400; margin:14px 0 6px; text-transform:none; }
+  .ded { list-style:none; margin:0; padding:0; }
+  .ded li { display:flex; gap:8px; padding:3px 0; border-bottom:1px solid #2f2f2f; font-size:12px; }
+  .ded .pts { font:600 12px Consolas,monospace; color:var(--crit); min-width:30px; text-align:right; }
+  .ded .tag { font-size:10px; padding:0 4px; border-radius:3px; background:#3a3a3d; color:var(--dim); align-self:center; }
+  .empty { color:var(--dim); font-size:12px; }
+
+  .right { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:auto; }
+  .apps { padding:8px 12px; }
+  table { border-collapse:collapse; width:100%; white-space:nowrap; }
+  thead th { background:var(--panel); border-bottom:1px solid var(--line); padding:3px 8px; text-align:right; font-weight:normal; color:var(--dim); cursor:pointer; position:sticky; top:0; }
+  thead th.l { text-align:left; } thead th.sorted { color:var(--acc); }
+  tbody td { padding:3px 8px; text-align:right; font-family:Consolas,"Microsoft JhengHei",monospace; font-size:12px; border-bottom:1px solid #2a2a2a; }
+  tbody td.l { text-align:left; font-family:"Segoe UI","Microsoft JhengHei",sans-serif; }
+  tbody tr:hover td { background:#2a2d2e; }
+  td.heat { position:relative; }
+  .impact { display:inline-block; height:8px; background:var(--acc); border-radius:2px; vertical-align:middle; margin-right:6px; }
+  .role { font-size:11px; padding:1px 6px; border-radius:9px; cursor:pointer; }
+  .role.culprit { background:#5a1d1d; color:#ffb3ad; } .role.victim { background:#1d3a5a; color:#9fd0ff; }
+
+  .use { padding:4px 12px 10px; }
+  .use table td { font-size:12px; vertical-align:middle; }
+  .use .res { display:flex; align-items:center; gap:8px; font-family:"Segoe UI","Microsoft JhengHei",sans-serif; font-size:13px; }
+  .use .sw { width:4px; height:26px; border-radius:2px; }
+  .cell { display:flex; flex-direction:column; align-items:flex-end; gap:2px; }
+  .cell .v { font-size:13px; } .cell .s { color:var(--dim); font-size:11px; font-family:"Segoe UI","Microsoft JhengHei",sans-serif; }
+  .cell.na .v { color:var(--na); }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-left:6px; }
+  .cores { display:flex; gap:2px; align-items:flex-end; height:26px; }
+  .cores div { width:7px; background:var(--cpu); border-radius:1px; }
+  .findings { padding:0 12px 10px; }
+  .finding { display:grid; grid-template-columns:auto 1fr auto; gap:2px 10px; padding:6px 8px; margin-bottom:6px; background:var(--panel2); border-left:3px solid var(--warn); border-radius:3px; cursor:pointer; }
+  .finding:hover { background:#34343a; }
+  .finding .t { font-weight:600; } .finding .tm { color:var(--dim); font-family:Consolas,monospace; font-size:12px; }
+  .finding .ev { grid-column:1 / span 3; color:var(--dim); font-size:12px; }
+  .finding .who { grid-column:1 / span 3; font-size:12px; }
+  .evlist { padding:0 12px 10px; font-size:12px; }
+  .evlist div { padding:2px 0; border-bottom:1px solid #2a2a2a; cursor:pointer; } .evlist div:hover { background:#2a2d2e; }
+  .evlist .tm { font-family:Consolas,monospace; color:var(--dim); margin-right:8px; }
+  .cols2 { display:grid; grid-template-columns:1fr 1fr; gap:0; }
+
+  /* 下半部：時間軸 */
+  .timeline { flex:none; background:var(--panel2); border-top:1px solid var(--line); padding:6px 12px 8px; }
+  .tbar { display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+  #clock { font:600 18px Consolas,monospace; color:var(--acc); min-width:92px; }
+  #offset { color:var(--dim); font-family:Consolas,monospace; min-width:150px; }
+  .tbar .sp { flex:1; }
+  .hint { color:var(--dim); font-size:11px; }
+  .scorecard details { margin-top:12px; }
+  .scorecard summary { cursor:pointer; color:var(--dim); }
+  .scorecard label { display:block; margin:4px 0; }
+  .scorecard input[type=number] { width:5em; color:var(--fg); background:#3a3a3d; border:1px solid #555; }
+  #tl { width:100%; display:block; cursor:pointer; }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid #555; padding:4px 8px; font-size:12px; border-radius:3px; display:none; z-index:10; max-width:360px; }
+
+  /* 載入 */
+  #loader { position:fixed; inset:0; background:rgba(20,20,20,.94); display:flex; align-items:center; justify-content:center; z-index:20; }
+  #loader .box { border:2px dashed #666; border-radius:8px; padding:40px 60px; text-align:center; max-width:560px; }
+  #loader.drag .box { border-color:var(--acc); background:#1b2733; }
+  #loader p { color:var(--dim); }
+  #loader .err { color:var(--crit); }
 </style>
 <script defer src="report-data.js"></script>
+<script defer src="report-view.js"></script>
 <script defer src="health-report.js"></script>
 </head>
 <body>
 <header>
-    <h1>ETW USE 時間軸分析</h1>
-    <label>開啟時間軸 JSON <input id="file" type="file" accept=".json,application/json"></label>
-    <span id="trace" class="hint">尚未載入</span>
+  <h1>系統健康分析</h1>
+  <div class="meta" id="meta">尚未載入報告</div>
+  <button id="openBtn" title="開啟另一份 JSON 報告">開啟報告…</button>
 </header>
-<div id="message" role="status">請選擇以 --timeline 產生的 JSON。檔案不會上傳。</div>
-<main>
-    <aside class="panel">
-        <h2>視窗示意評分</h2>
-        <label><input id="score-enabled" type="checkbox" disabled> 啟用探索性評分</label>
-        <div id="score-value" class="score">—</div>
-        <p class="hint">探索性指標限於 CPU 已觀察非 Idle、磁碟完成延遲 p95、可用實體記憶體比例、觀察到的 Hard Fault 速率；門檻未經診斷驗證，分數不代表健康狀態。</p>
-        <label class="hint">CPU 門檻 (%) <input id="cpu-threshold" type="number" min="0" max="100" step="1" disabled></label>
-        <label class="hint">磁碟 p95 門檻 (ms) <input id="disk-threshold" type="number" min="0" step="1" disabled></label>
-        <label class="hint">可用記憶體門檻 (%) <input id="memory-threshold" type="number" min="0" max="100" step="0.5" disabled></label>
-        <label class="hint">Hard Fault 門檻 (/s) <input id="hardfault-threshold" type="number" min="0" step="1" disabled></label>
-        <div id="score-details" class="hint">需先載入支援評分設定的報告。</div>
-        <h3>門檻觸發的觀察</h3>
-        <div id="findings" class="hint">尚未啟用。</div>
-        <h3>整段探索性掃描</h3>
-        <button id="scan" type="button" disabled>掃描整段</button>
-        <p id="scan-status" class="hint">啟用示意評分後可依目前視窗與門檻掃描。</p>
-        <div id="episodes" class="episodes"></div>
-        <h3>資料限制</h3>
-        <div id="quality" class="hint">尚未載入。</div>
-    </aside>
-    <div class="content">
-        <section class="panel">
-            <h2>資源觀察快照</h2>
-            <div class="metrics" id="metrics"></div>
-            <h3>每處理器已觀察非 Idle 佔比</h3>
-            <div class="cores" id="cores"></div>
-            <p class="hint">尚未區分 processor group，未修正 DPC／ISR；無觀察時顯示未知。</p>
-            <p class="hint">中斷區間可能巢狀或重疊，時間總和不等於 CPU 使用率；沒有事件不代表沒有中斷。</p>
-            <p class="hint">能源通道分別依已觀察時間加權，不可相加；讀數重置可能被來源記為零耗能。</p>
-            <p class="hint">數值僅代表觀察到的事件；沒有事件不證明 provider 已啟用或資源閒置。</p>
-        </section>
-        <section class="panel">
-            <h2>程序資源排名</h2>
-            <label>排序 <select id="rank-order" disabled><option value="cpu">CPU</option><option value="ready">Ready</option><option value="waiting">Waiting</option><option value="send">網路傳送</option><option value="receive">網路接收</option><option value="disk-read">磁碟讀取</option><option value="disk-write">磁碟寫入</option><option value="hard-faults">Hard Fault</option><option value="gpu">GPU 區間</option><option value="memory">私用工作集峰值</option></select></label>
-            <p class="hint">僅計已觀察事件；CPU 百分比以一個核心為 100%，網路可能含 loopback。Ready／Waiting 是程序內執行緒時間的加總，可能超過視窗長度；Waiting 不等於 I/O 等待。Hard Fault 是事件數，依 fault 執行緒歸屬程序，不代表該程序造成記憶體壓力。排名不代表問題成因或受害者。</p>
-            <div class="table-wrap">
-                <p class="hint">GPU 為可歸屬 Context 且已完成的 DMA 送出至中斷區間；非實際 GPU 執行時間或使用率，不同 Node 相加，未完成區間不計。</p>
-                <table><thead><tr><th>程序</th><th>PID</th><th>CPU（一核心）</th><th>執行秒</th><th>Ready 秒</th><th>Waiting 秒</th><th>傳送 MiB/s</th><th>接收 MiB/s</th><th>磁碟讀取 MiB/s</th><th>磁碟寫入 MiB/s</th><th>Hard Fault 次數</th><th>GPU 區間秒</th><th>工作集峰值 MiB</th><th>私用工作集峰值 MiB</th><th>記憶體快照數</th></tr></thead>
-                <tbody id="ranking"></tbody></table>
-            </div>
-        </section>
+<div class="warnbar" id="warnbar"></div>
+
+<div class="snap">
+  <aside class="scorecard">
+    <div class="gauge">
+      <svg viewBox="0 0 120 120" id="gauge"></svg>
+      <div>
+        <div class="lbl">探索性評分</div>
+        <div class="win" id="winLabel">—</div>
+        <div class="lbl" id="formula"></div>
+      </div>
     </div>
-</main>
-<section class="panel timeline">
-    <h2>時間軸 <span class="hint">三層以相對追蹤起點的秒／分／時定位，圖形顯示已觀察非 Idle 佔比。</span></h2>
-    <div class="controls">
-        <button id="previous" type="button" disabled>◀ 上一秒</button>
-        <button id="play" type="button" disabled>▶ 播放</button>
-        <button id="next" type="button" disabled>下一秒 ▶</button>
-        <label>視窗
-            <select id="window" disabled>
-                <option value="1">1 秒</option><option value="10" selected>10 秒</option>
-                <option value="30">30 秒</option><option value="60">1 分</option>
-                <option value="300">5 分</option><option value="3600">1 小時</option>
-            </select>
-        </label>
-        <span id="position" class="time-label">—</span>
-        <span id="window-label" class="hint"></span>
+    <div class="rscores" id="rscores"></div>
+    <h3>扣分原因</h3>
+    <ul class="ded" id="ded"></ul>
+    <details id="scoreCfg">
+      <summary>評分設定（實驗性）</summary>
+      <label><input id="score-enabled" type="checkbox" disabled> 啟用探索性評分</label>
+      <p class="hint">探索性指標限於 CPU 已觀察非 Idle、磁碟完成延遲 p95、可用實體記憶體比例、觀察到的 Hard Fault 速率；門檻未經診斷驗證，分數不代表健康狀態。</p>
+      <label class="hint">CPU 門檻 (%) <input id="cpu-threshold" type="number" min="0" max="100" step="1" disabled></label>
+      <label class="hint">磁碟 p95 門檻 (ms) <input id="disk-threshold" type="number" min="0" step="1" disabled></label>
+      <label class="hint">可用記憶體門檻 (%) <input id="memory-threshold" type="number" min="0" max="100" step="0.5" disabled></label>
+      <label class="hint">Hard Fault 門檻 (/s) <input id="hardfault-threshold" type="number" min="0" step="1" disabled></label>
+      <div id="score-details" class="hint">需先載入支援評分設定的報告。</div>
+      <button id="scan" type="button" disabled>掃描整段</button>
+      <p id="scan-status" class="hint">啟用示意評分後可依目前視窗與門檻掃描。</p>
+      <div id="episodes"></div>
+    </details>
+    <details id="limits">
+      <summary>資料限制與注意事項</summary>
+      <div id="quality" class="hint">尚未載入。</div>
+      <p class="hint">尚未區分 processor group，未修正 DPC／ISR；無觀察時顯示未知。</p>
+      <p class="hint">中斷區間可能巢狀或重疊，時間總和不等於 CPU 使用率；沒有事件不代表沒有中斷。</p>
+      <p class="hint">能源通道分別依已觀察時間加權，不可相加；讀數重置可能被來源記為零耗能。</p>
+      <p class="hint">數值僅代表觀察到的事件；沒有事件不證明 provider 已啟用或資源閒置。</p>
+      <p class="hint">僅計已觀察事件；CPU 百分比以一個核心為 100%，網路可能含 loopback。Ready／Waiting 是程序內執行緒時間的加總，可能超過視窗長度；Waiting 不等於 I/O 等待。Hard Fault 是事件數，依 fault 執行緒歸屬程序，不代表該程序造成記憶體壓力。排名不代表問題成因或受害者。</p>
+      <p class="hint">GPU 為可歸屬 Context 且已完成的 DMA 送出至中斷區間；非實際 GPU 執行時間或使用率，不同 Node 相加，未完成區間不計。</p>
+    </details>
+  </aside>
+
+  <section class="right">
+    <div class="apps">
+      <h3 style="margin-top:4px">最消耗資源的 app（時間窗平均）</h3>
+      <table id="appTbl">
+        <thead><tr>
+          <th class="l" data-k="name">app</th><th data-k="impact">影響</th><th data-k="cpuPct">CPU</th><th data-k="wsMB">記憶體</th>
+          <th data-k="diskMBps">磁碟</th><th data-k="netMBps">網路</th><th data-k="gpuPct">GPU</th><th data-k="readyMs">Ready</th><th class="l" data-k="role">角色</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
     </div>
-    <div class="lane"><label for="second">秒</label><div><canvas id="seconds-chart"></canvas><input id="second" type="range" min="0" max="59" value="0" disabled></div><span id="second-label">—</span></div>
-    <div class="lane"><label for="minute">分</label><div><canvas id="minutes-chart"></canvas><input id="minute" type="range" min="0" max="59" value="0" disabled></div><span id="minute-label">—</span></div>
-    <div class="lane"><label for="hour">時</label><div><canvas id="hours-chart"></canvas><input id="hour" type="range" min="0" max="0" value="0" disabled></div><span id="hour-label">—</span></div>
-</section>
+    <div class="use">
+      <h3>資源 USE 快照</h3>
+      <table id="useTbl">
+        <thead><tr><th class="l">資源</th><th>使用率 (U)</th><th>飽和度 (S)</th><th>錯誤 (E)</th><th>分數</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="cols2">
+      <div class="findings"><h3>時間窗內的問題</h3><div id="findings"></div></div>
+      <div class="evlist"><h3>時間窗內的錯誤事件</h3><div id="events"></div></div>
+    </div>
+  </section>
+</div>
+
+<div class="timeline">
+  <div class="tbar">
+    <button id="play" title="播放／暫停（空白鍵）">▶</button>
+    <button id="prev" title="上一秒（←，Shift+← 10 秒）">◀</button>
+    <button id="next" title="下一秒（→，Shift+→ 10 秒）">▶|</button>
+    <select id="speed" title="播放速度"><option value="1">1×</option><option value="5" selected>5×</option><option value="10">10×</option><option value="30">30×</option></select>
+    <label class="hint">時間窗</label>
+    <select id="winSel" title="時間窗長度（由分析程式預先計算）"></select>
+    <span id="clock">--:--:--</span><span id="offset"></span>
+    <span class="sp"></span>
+    <label class="hint">秒層範圍</label>
+    <select id="spanSel" title="秒層一次顯示多長的時間"><option value="60">1 分鐘</option><option value="300">5 分鐘</option><option value="600" selected>10 分鐘</option><option value="1200">20 分鐘</option></select>
+    <span class="hint" style="min-width:0;overflow:hidden;text-overflow:ellipsis" title="秒層：點選／拖動移動時間窗、滾輪平移；分層：拖動藍框；時層：點選跳到該時段">秒層：點選／拖動、滾輪平移 ｜ 分層：拖藍框 ｜ 時層：點選跳轉</span>
+  </div>
+  <canvas id="tl"></canvas>
+</div>
+<div id="tip"></div>
+
+<div id="loader">
+  <div class="box">
+    <h2 style="margin-top:0">載入分析報告</h2>
+    <p>把 <b>health-report.json</b> 拖放到這裡，或</p>
+    <button id="pickBtn">選擇 JSON 檔…</button>
+    <p class="hint">從 file:// 開啟時，瀏覽器不允許網頁自行讀取本機檔案，所以需要手動選擇；<br>若以 HTTP 伺服器提供此頁，會自動載入同資料夾的 health-report.json，或使用 ?src=檔名。</p>
+    <p class="err" id="loadErr"></p>
+  </div>
+</div>
+<input type="file" id="file" accept=".json,application/json" hidden>
+
 </body>
 </html>
