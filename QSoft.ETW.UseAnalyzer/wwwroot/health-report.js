@@ -126,7 +126,7 @@
         const order = el('rank-order').value;
         const field = { cpu: 'running', ready: 'ready', waiting: 'waiting',
             send: 'networkSendBytes', receive: 'networkReceiveBytes', gpu: 'gpuEngineSeconds',
-            'disk-read': 'diskReadBytes', 'disk-write': 'diskWriteBytes',
+            'disk-read': 'diskReadBytes', 'disk-write': 'diskWriteBytes', 'hard-faults': 'hardFaults',
             memory: 'privateWorkingSetPeakMiB' }[order];
         const sorted = result.ranking.slice().sort((a, b) => {
             const av = a[field], bv = b[field];
@@ -140,6 +140,7 @@
                 p.networkReceiveBytes === null ? '未知' : mbps(p.networkReceiveBytes),
                 p.diskReadBytes === null ? '未知' : mbps(p.diskReadBytes),
                 p.diskWriteBytes === null ? '未知' : mbps(p.diskWriteBytes),
+                p.hardFaults === null ? '未知' : p.hardFaults,
                 format(p.gpuEngineSeconds, 3), format(p.workingSetPeakMiB, 1),
                 format(p.privateWorkingSetPeakMiB, 1), p.memorySnapshotCount || '未知'];
             for (const value of values) {
@@ -249,6 +250,10 @@
                 const q = model.data.processDiskIoQuality;
                 quality.push(`程序磁碟 I/O（整段）：讀寫完成 ${q.readWriteCompletionCount}，發出執行緒已映射 ${q.resolvedIssuingThreadCount}、缺 IssuingThreadId ${q.missingIssuingThreadIdCount}、執行緒未映射 ${q.unresolvedIssuingThreadCount}、缺傳輸大小 ${q.missingTransferSizeCount}；不使用完成事件 Header PID`);
             } else quality.push('此舊版報告未提供程序磁碟 I/O 歸屬資料。');
+            if (model.data.processHardFaultQuality) {
+                const q = model.data.processHardFaultQuality;
+                quality.push(`程序 Hard Fault（整段）：${q.eventCount} 個事件，執行緒已映射 ${q.resolvedThreadCount}、未映射 ${q.unresolvedThreadCount}；PID 依發生事件執行緒及事件時間推得`);
+            } else quality.push('此舊版報告未提供程序 Hard Fault 歸屬資料。');
             if (model.data.events) {
                 const q = model.data.events.quality;
                 quality.push(`整段追蹤解碼不完整：Audio ${q.audioDecodeIncomplete}、TDR ${q.gpuTdrDecodeIncomplete}、WHEA ${q.wheaDecodeIncomplete}`);

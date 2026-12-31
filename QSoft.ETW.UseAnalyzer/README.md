@@ -55,6 +55,7 @@ DiskIo 完成事件的回應時間與 Init/Complete 配對時間分開保存；�
 
 程序磁碟讀寫只在完成事件提供 `IssuingThreadId` 且能依該完成時間映射到 Thread Start／DCStart
 生命週期時才歸屬 PID；缺欄或未映射的事件保留在資料品質計數，不以完成事件 Header PID 代替發出程序。
+程序 Hard Fault 則以 fault 執行緒及事件時間映射 PID；未映射事件仍列入總計與品質資訊，但不強行歸屬程序。
 
 網路使用 Kernel TCP/UDP 事件，可能含 loopback；重傳事件數不能直接除以傳輸事件數
 當成封包重傳率。TCPIP 診斷事件的 header PID 不一定是受影響程序，Drop 事件數也不一定

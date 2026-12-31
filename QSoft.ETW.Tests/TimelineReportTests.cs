@@ -46,18 +46,21 @@ public class TimelineReportTests
         var processDiskIo = new ProcessDiskIoAccumulator(grid);
         processDiskIo.Add(new DiskIoCompleteEventInfo { Timestamp = start, Kind = DiskIoKind.Read,
             IssuingThreadId = 10, TransferSizeValue = 4096 }, 42);
+        var processFaults = new ProcessHardFaultAccumulator(grid);
+        processFaults.Add(new HardFaultEventInfo { Timestamp = start, ThreadId = 10, ByteCount = 8192,
+            ProcessorNumber = 0, ReadOffset = 0, VirtualAddress = 0, FileObject = 0 }, 42);
         var report = TimelineReport.Create(cpu, disk, network, new HardFaultAccumulator(grid),
             null, processes, [], gpu, frequency, new Dictionary<byte, InterruptProcessorSeries> { [1] = interrupt },
             new Dictionary<ulong, EnergyMeterSeries> { [ulong.MaxValue] = meter },
             new Dictionary<uint, ProcessWorkingSetSeries> { [42] = processMemory },
             new TimelineProcessMemoryQuality(3, 10, 4096),
-            processDiskIo,
+            processDiskIo, processFaults,
             0, 0, evidence, EmptyEvents(grid));
 
         using JsonDocument json = JsonDocument.Parse(
             JsonSerializer.SerializeToUtf8Bytes(report, TimelineJsonContext.Default.TimelineReport));
         JsonElement root = json.RootElement;
-        Assert.Equal(3, root.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal(4, root.GetProperty("schemaVersion").GetInt32());
         Assert.Equal(3, root.GetProperty("buckets").GetArrayLength());
         Assert.Equal(1, root.GetProperty("cpuProcessors").GetArrayLength());
         Assert.Equal(1, root.GetProperty("cpuProcessors")[0].GetProperty("busySeconds")[0].GetDouble());
@@ -87,6 +90,8 @@ public class TimelineReportTests
         Assert.Equal(.5, process.GetProperty("memorySamples")[2].GetDouble());
         Assert.Equal(4096, process.GetProperty("diskSamples")[1].GetDouble());
         Assert.Equal(1, root.GetProperty("processDiskIoQuality").GetProperty("resolvedIssuingThreadCount").GetInt64());
+        Assert.Equal(1, process.GetProperty("hardFaultSamples")[1].GetDouble());
+        Assert.Equal(1, root.GetProperty("processHardFaultQuality").GetProperty("resolvedThreadCount").GetInt64());
         Assert.Equal(4096u, root.GetProperty("processMemoryQuality").GetProperty("pageSizeBytes").GetUInt32());
         JsonElement gpuOnly = root.GetProperty("processes").EnumerateArray().Single(p => p.GetProperty("processId").GetUInt32() == 55);
         Assert.Equal(1, gpuOnly.GetProperty("gpuSamples")[1].GetDouble());
@@ -110,6 +115,7 @@ public class TimelineReportTests
             new Dictionary<ulong, EnergyMeterSeries>(),
             new Dictionary<uint, ProcessWorkingSetSeries>(), new TimelineProcessMemoryQuality(0, 0, 0),
             new ProcessDiskIoAccumulator(grid),
+            new ProcessHardFaultAccumulator(grid),
             0, 0, evidence, EmptyEvents(grid)));
     }
 

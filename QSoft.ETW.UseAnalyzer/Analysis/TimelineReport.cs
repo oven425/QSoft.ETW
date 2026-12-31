@@ -8,7 +8,7 @@ internal sealed record TimelineBucket(WindowObservations Observations, IReadOnly
 internal sealed record TimelineProcessLifetime(double? StartSeconds, double? EndSeconds, string? ImageName);
 internal sealed record TimelineProcess(uint ProcessId, IReadOnlyList<TimelineProcessLifetime> Lifetimes,
     IReadOnlyList<double> Samples, IReadOnlyList<double> NetworkSamples, IReadOnlyList<double> GpuSamples,
-    IReadOnlyList<double> MemorySamples, IReadOnlyList<double> DiskSamples);
+    IReadOnlyList<double> MemorySamples, IReadOnlyList<double> DiskSamples, IReadOnlyList<double> HardFaultSamples);
 internal sealed record TimelineGpuEngine(int AdapterId, uint NodeOrdinal, string Name, IReadOnlyList<double?> BusySeconds);
 internal sealed record TimelineCpuProcessor(byte ProcessorNumber, IReadOnlyList<double> ObservedSeconds, IReadOnlyList<double> BusySeconds);
 internal sealed record TimelineGpuProcessQuality(int MissingProcessCount, int IncompleteCount, int InvalidIntervalCount);
@@ -31,6 +31,7 @@ internal sealed record TimelineReport(
     IReadOnlyList<TimelineInterruptProcessor> InterruptProcessors, IReadOnlyList<TimelineEnergyMeter> EnergyMeters,
     TimelineProcessMemoryQuality ProcessMemoryQuality,
     ProcessDiskIoQuality ProcessDiskIoQuality,
+    ProcessHardFaultQuality ProcessHardFaultQuality,
     TraceEvidence Evidence, ScoringConfiguration ExperimentalScoringConfiguration,
     TimelineEvents Events)
 {
@@ -40,7 +41,7 @@ internal sealed record TimelineReport(
         IProcessorPerformanceDataSource frequency, IReadOnlyDictionary<byte, InterruptProcessorSeries> interrupts,
         IReadOnlyDictionary<ulong, EnergyMeterSeries> energy,
         IReadOnlyDictionary<uint, ProcessWorkingSetSeries> processMemory, TimelineProcessMemoryQuality processMemoryQuality,
-        IProcessDiskIoDataSource processDiskIo,
+        IProcessDiskIoDataSource processDiskIo, IProcessHardFaultDataSource processFaults,
         int gpuExecutionIntervals, int gpuUnresolvedDmaSubmissions, TraceEvidence evidence, TimelineEvents events)
     {
         TimeGrid grid = cpu.Grid;
@@ -59,7 +60,7 @@ internal sealed record TimelineReport(
                 string.IsNullOrWhiteSpace(p.ImageFileName) ? null : p.ImageFileName)).ToArray());
         var processData = new List<TimelineProcess>();
         foreach (uint pid in cpu.Processes.Keys.Concat(network.Processes.Keys).Concat(gpuProcesses.EngineSeconds.Keys)
-                     .Concat(processMemory.Keys).Concat(processDiskIo.Processes.Keys).Distinct())
+                     .Concat(processMemory.Keys).Concat(processDiskIo.Processes.Keys).Concat(processFaults.Processes.Keys).Distinct())
         {
             if (pid == 0) continue;
             var samples = new List<double>();
@@ -130,10 +131,23 @@ internal sealed record TimelineReport(
                     diskSamples.Add(write);
                 }
             }
+            var hardFaultSamples = new List<double>();
+            if (processFaults.Processes.TryGetValue(pid, out ProcessHardFaultSeries? faultSeries))
+            {
+                WindowAnalyzer.EnsureSameGrid(grid, faultSeries.Grid);
+                for (int i = 0; i < grid.Count; i++)
+                {
+                    long count = faultSeries.Counts[i];
+                    if (count == 0) continue;
+                    hardFaultSamples.Add(i);
+                    hardFaultSamples.Add(count);
+                    hardFaultSamples.Add(faultSeries.Bytes[i]);
+                }
+            }
             if (samples.Count > 0 || networkSamples.Count > 0 || gpuSamples.Count > 0 ||
-                memorySamples.Count > 0 || diskSamples.Count > 0)
+                memorySamples.Count > 0 || diskSamples.Count > 0 || hardFaultSamples.Count > 0)
                 processData.Add(new(pid, lifetimes.GetValueOrDefault(pid) ?? [], samples, networkSamples,
-                    gpuSamples, memorySamples, diskSamples));
+                    gpuSamples, memorySamples, diskSamples, hardFaultSamples));
         }
 
         var engines = new List<TimelineGpuEngine>();
@@ -175,7 +189,7 @@ internal sealed record TimelineReport(
             energyMeters.Add(new(item.Key.ToString(CultureInfo.InvariantCulture),
                 item.Value.EnergyMillijoules, item.Value.ObservedSeconds));
         }
-        return new(3, grid.Start, grid.End, grid.Bucket.TotalSeconds, buckets, processData,
+        return new(4, grid.Start, grid.End, grid.Bucket.TotalSeconds, buckets, processData,
             engines, processors, gpuExecutionIntervals, gpuUnresolvedDmaSubmissions,
             new(gpuProcesses.MissingProcessCount, gpuProcesses.IncompleteCount, gpuProcesses.InvalidIntervalCount),
             new(frequency.EventCount, frequency.InvalidDurationCount, frequencies),
@@ -183,6 +197,7 @@ internal sealed record TimelineReport(
             new(processDiskIo.ReadWriteCompletionCount, processDiskIo.ResolvedIssuingThreadCount,
                 processDiskIo.MissingIssuingThreadIdCount, processDiskIo.UnresolvedIssuingThreadCount,
                 processDiskIo.MissingTransferSizeCount),
+            new(processFaults.EventCount, processFaults.ResolvedThreadCount, processFaults.UnresolvedThreadCount),
             evidence, ExperimentalScoring.Configuration, events);
     }
 

@@ -44,22 +44,28 @@ test('aggregates weighted CPU and histograms, detects reused PID and unknown GPU
     assert.equal(last.minimumAvailableMiB, null);
 });
 
-test('validates and aggregates per-process disk bytes in schema version 3', () => {
+test('validates and aggregates per-process disk and hard fault samples in schema version 4', () => {
     const data = fixture();
-    data.schemaVersion = 3;
+    data.schemaVersion = 4;
     data.processes[0].samples = [0, 1, .2, 0, 1, .25, 0, 0];
     data.processes[0].diskSamples = [0, 1048576, 0, 1, 0, 2097152];
+    data.processes[0].hardFaultSamples = [0, 5, 20480];
     data.processDiskIoQuality = {
         readWriteCompletionCount: 2, resolvedIssuingThreadCount: 2,
         missingIssuingThreadIdCount: 0, unresolvedIssuingThreadCount: 0, missingTransferSizeCount: 0
     };
+    data.processHardFaultQuality = { eventCount: 5, resolvedThreadCount: 4, unresolvedThreadCount: 1 };
 
     const result = analyze(prepare(data), 0, 1);
     assert.equal(result.ranking[0].diskReadBytes, 1048576);
     assert.equal(result.ranking[0].diskWriteBytes, 0);
+    assert.equal(result.ranking[0].hardFaults, 5);
     assert.throws(() => prepare({ ...data, processDiskIoQuality: {
         ...data.processDiskIoQuality, unresolvedIssuingThreadCount: 1
     } }), /程序磁碟資料品質無效/);
+    assert.throws(() => prepare({ ...data, processHardFaultQuality: {
+        ...data.processHardFaultQuality, unresolvedThreadCount: 2
+    } }), /程序 hard fault 資料品質無效/);
 });
 
 test('preserves histogram overflow and rejects inconsistent data', () => {

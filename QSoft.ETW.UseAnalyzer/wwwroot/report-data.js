@@ -8,7 +8,7 @@ const ReportData = (() => {
     }
 
     function prepare(data) {
-        if (!data || ![1, 2, 3].includes(data.schemaVersion) || data.bucketSeconds !== 1 ||
+        if (!data || ![1, 2, 3, 4].includes(data.schemaVersion) || data.bucketSeconds !== 1 ||
             !Array.isArray(data.buckets) || data.buckets.length === 0 ||
             !Array.isArray(data.processes) || !Array.isArray(data.gpuEngines) || !data.evidence ||
             typeof data.traceStart !== 'string')
@@ -158,10 +158,34 @@ const ReportData = (() => {
                 }
                 disk = { indexes, read, write };
             }
+            let hardFault = null;
+            if (p.hardFaultSamples !== undefined) {
+                if (!Array.isArray(p.hardFaultSamples) || p.hardFaultSamples.length % 3 !== 0)
+                    throw new Error('程序 hard fault 樣本資料不完整。');
+                const indexes = [], counts = [0], bytes = [0];
+                for (let i = 0; i < p.hardFaultSamples.length; i += 3) {
+                    const bucket = p.hardFaultSamples[i], count = p.hardFaultSamples[i + 1], size = p.hardFaultSamples[i + 2];
+                    if (!Number.isInteger(bucket) || bucket < 0 ||
+                        bucket >= data.buckets.length || bucket <= (indexes.at(-1) ?? -1))
+                        throw new Error('程序 hard fault 樣本的格線索引無效。');
+                    if (!Number.isSafeInteger(count) || count <= 0)
+                        throw new Error('程序 hard fault 計數無效。');
+                    number(size, 'processHardFaultBytes');
+                    indexes.push(bucket); counts.push(counts.at(-1) + count); bytes.push(bytes.at(-1) + size);
+                }
+                hardFault = { indexes, counts, bytes };
+            }
             return { processId: p.processId, lifetimes: p.lifetimes, indexes, running, ready, waiting,
-                network, gpu, memory, disk };
+                network, gpu, memory, disk, hardFault };
         });
 
+        if (data.processHardFaultQuality !== undefined) {
+            const quality = data.processHardFaultQuality;
+            if (!quality || ['eventCount', 'resolvedThreadCount', 'unresolvedThreadCount']
+                .some(key => !Number.isSafeInteger(quality[key]) || quality[key] < 0) ||
+                quality.resolvedThreadCount + quality.unresolvedThreadCount !== quality.eventCount)
+                throw new Error('程序 hard fault 資料品質無效。');
+        }
         if (data.processDiskIoQuality !== undefined) {
             const quality = data.processDiskIoQuality;
             if (!quality || ['readWriteCompletionCount', 'resolvedIssuingThreadCount',
@@ -349,9 +373,13 @@ const ReportData = (() => {
             const diskLast = p.disk ? lowerBound(p.disk.indexes, end) : 0;
             const diskReadBytes = p.disk ? p.disk.read[diskLast] - p.disk.read[diskFirst] : null;
             const diskWriteBytes = p.disk ? p.disk.write[diskLast] - p.disk.write[diskFirst] : null;
+            const faultFirst = p.hardFault ? lowerBound(p.hardFault.indexes, start) : 0;
+            const faultLast = p.hardFault ? lowerBound(p.hardFault.indexes, end) : 0;
+            const processHardFaults = p.hardFault ? p.hardFault.counts[faultLast] - p.hardFault.counts[faultFirst] : null;
             if (running === 0 && processReady === 0 && waiting === 0 && (send ?? 0) === 0 &&
                 (receive ?? 0) === 0 && (gpuSeconds ?? 0) === 0 &&
-                workingSetPeak === null && (diskReadBytes ?? 0) === 0 && (diskWriteBytes ?? 0) === 0) continue;
+                workingSetPeak === null && (diskReadBytes ?? 0) === 0 && (diskWriteBytes ?? 0) === 0 &&
+                (processHardFaults ?? 0) === 0) continue;
             const candidates = p.lifetimes.filter(l =>
                 (l.startSeconds === null || l.startSeconds < durations[end]) &&
                 (l.endSeconds === null || l.endSeconds > durations[start]));
@@ -360,7 +388,7 @@ const ReportData = (() => {
                 cpuPercentOfOneCore: 100 * running / duration, networkSendBytes: send, networkReceiveBytes: receive,
                 gpuEngineSeconds: gpuSeconds, workingSetPeakMiB: workingSetPeak,
                 privateWorkingSetPeakMiB: privateWorkingSetPeak, memorySnapshotCount,
-                diskReadBytes, diskWriteBytes });
+                diskReadBytes, diskWriteBytes, hardFaults: processHardFaults });
         }
         ranking.sort((a, b) => b.running - a.running || a.processId - b.processId);
         const gpu = data.gpuEngines.map(engine => {
