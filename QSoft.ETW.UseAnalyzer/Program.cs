@@ -9,6 +9,7 @@ if (args is ["--help"] or ["-h"])
     Console.WriteLine("用法：QSoft.ETW.UseAnalyzer --probe <file.etl>");
     Console.WriteLine("      QSoft.ETW.UseAnalyzer --snapshot <file.etl> <起始格> <結束格不含> <output.json>");
     Console.WriteLine("      QSoft.ETW.UseAnalyzer --timeline <file.etl> <output.json>");
+    Console.WriteLine("      QSoft.ETW.UseAnalyzer --capture <秒數> <output.etl>（需系統管理員）");
     Console.WriteLine("輸出為觀察資料，尚非互動式報表或健康診斷。");
     return 0;
 }
@@ -16,10 +17,99 @@ if (args is ["--help"] or ["-h"])
 bool snapshot = args.Length == 5 && args[0] == "--snapshot";
 bool probe = args.Length == 2 && args[0] == "--probe";
 bool timeline = args.Length == 3 && args[0] == "--timeline";
-if (!snapshot && !probe && !timeline)
+bool capture = args.Length == 3 && args[0] == "--capture";
+if (!snapshot && !probe && !timeline && !capture)
 {
     Console.Error.WriteLine("參數錯誤；使用 --help 查看用法。");
     return 1;
+}
+
+if (capture)
+{
+    if (!int.TryParse(args[1], out int seconds) || seconds is < 1 or > 3600)
+    {
+        Console.Error.WriteLine("擷取秒數必須介於 1 到 3600 秒。");
+        return 1;
+    }
+
+    string outputPath = Path.GetFullPath(args[2]);
+    if (!string.Equals(Path.GetExtension(outputPath), ".etl", StringComparison.OrdinalIgnoreCase))
+    {
+        Console.Error.WriteLine("追蹤輸出路徑必須使用 .etl 副檔名。");
+        return 1;
+    }
+    if (File.Exists(outputPath) || Directory.Exists(outputPath))
+    {
+        Console.Error.WriteLine($"拒絕覆寫既有追蹤檔：{outputPath}");
+        return 1;
+    }
+
+    try
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
+        using var cancellation = new CancellationTokenSource();
+        ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; cancellation.Cancel(); };
+        Console.CancelKeyPress += handler;
+        try
+        {
+            using TraceSession session = new TraceSessionBuilder()
+                .WithConfig(KernelTraceFlags.EVENT_TRACE_FLAG_PROCESS |
+                    KernelTraceFlags.EVENT_TRACE_FLAG_PROCESS_COUNTERS |
+                    KernelTraceFlags.EVENT_TRACE_FLAG_THREAD |
+                    KernelTraceFlags.EVENT_TRACE_FLAG_CSWITCH |
+                    KernelTraceFlags.EVENT_TRACE_FLAG_DISPATCHER |
+                    KernelTraceFlags.EVENT_TRACE_FLAG_DPC |
+                    KernelTraceFlags.EVENT_TRACE_FLAG_INTERRUPT |
+                    KernelTraceFlags.EVENT_TRACE_FLAG_DISK_IO |
+                    KernelTraceFlags.EVENT_TRACE_FLAG_DISK_IO_INIT |
+                    KernelTraceFlags.EVENT_TRACE_FLAG_MEMORY_HARD_FAULTS |
+                    KernelTraceFlags.EVENT_TRACE_FLAG_NETWORK_TCPIP)
+                .WithProvider(TraceSessionBuilder.KernelMemoryProviderGuid,
+                    TraceSessionBuilder.KernelMemoryMemInfoKeyword | TraceSessionBuilder.KernelMemoryMemInfoExKeyword)
+                .WithSystemPowerMonitoring(includeProcessorDeliveredFrequency: true)
+                .WithGpuMonitoring()
+                .WithCameraMonitoring()
+                .WithAudioGlitchMonitoring(includeStreamEvents: true)
+                .WithMmcssMonitoring()
+                .WithStorPortMonitoring()
+                .WithDiskMonitoring()
+                .WithNetworkIoMonitoring()
+                .WithTcpipDiagnosticMonitoring()
+                .WithWheaMonitoring()
+                .WithPnPMonitoring()
+                .WithEtwFileCompression()
+                .WithSessionNamePrefix("UseAnalyzer")
+                .WithOutputPath(outputPath)
+                .Build();
+            if (!session.IsElevated())
+                throw new UnauthorizedAccessException("ETW 擷取需要以系統管理員身分執行。");
+
+            session.Start();
+            try
+            {
+                Console.WriteLine($"擷取中：{seconds} 秒；輸出 {outputPath}");
+                await Task.Delay(TimeSpan.FromSeconds(seconds), cancellation.Token);
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                Console.WriteLine("收到取消要求，正在停止追蹤。");
+            }
+            finally
+            {
+                session.Stop();
+            }
+            return cancellation.IsCancellationRequested ? 2 : 0;
+        }
+        finally
+        {
+            Console.CancelKeyPress -= handler;
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"{ex.GetType().Name}: {ex.Message}");
+        return 1;
+    }
 }
 
 string path = args[1];
